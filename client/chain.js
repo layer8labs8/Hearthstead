@@ -13,7 +13,7 @@
     },
   };
   const NET = NETWORKS[params.get("chain")] || NETWORKS.local;
-  const SESSION_HOURS = 168;          // one approval lasts a week
+  const SESSION_HOURS = 72;           // one approval lasts 3 days
   const SESSION_FUND = 20000000;      // ugnot sent to the session key for fees
   const SESSION_LOW = 5000000;        // top up below this
   const POLL_MS = 2500;

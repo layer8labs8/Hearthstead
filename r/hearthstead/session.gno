@@ -14,7 +14,7 @@ import (
 // Transfer HEARTH, Give resources, or create other sessions.
 
 const (
-	MaxSessionHours = 7 * 24
+	MaxSessionHours = 3 * 24
 	WalkTilesPerSec = 6   // how fast Walk lets a villager move
 	MaxWalk         = 128 // tiles per Walk call
 )

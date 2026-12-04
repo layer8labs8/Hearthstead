@@ -235,8 +235,8 @@ node tools/export-client.mjs   # regenerate client/data.js after changing the re
 node tools/serve.mjs           # then open http://127.0.0.1:5175/client/
 ```
 
-### Play on chain, one signature a week
-With `?chain=local` the client reads the realm's `api/live/<address>` and sends real transactions. Signing every chop would be unplayable, so the client keeps a **game key** in the browser: your wallet approves it once with `AuthorizeSession` (plus a small GNOT top-up for fees), and from then on the game key signs `Walk` + action transactions silently for up to 7 days. The realm treats the game key as you for playing, but it can never `Transfer`, `Give` or authorize other keys. Your position is sent with each action and when you stop walking, so everyone sees each other move.
+### Play on chain, one signature every 3 days
+With `?chain=local` the client reads the realm's `api/live/<address>` and sends real transactions. Signing every chop would be unplayable, so the client keeps a **game key** in the browser: your wallet approves it once with `AuthorizeSession` (plus a small GNOT top-up for fees), and from then on the game key signs `Walk` + action transactions silently for up to 3 days. The realm treats the game key as you for playing, but it can never `Transfer`, `Give` or authorize other keys. Your position is sent with each action and when you stop walking, so everyone sees each other move.
 ```bash
 gnodev local ./r/hearthstead   # local chain with the realm loaded
 node tools/serve.mjs           # open http://127.0.0.1:5175/client/?chain=local (Adena wallet)
