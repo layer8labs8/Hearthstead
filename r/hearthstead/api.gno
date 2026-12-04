@@ -338,7 +338,13 @@ func renderAPI(parts []string, now time.Time) string {
 		x, y := atoiOr(parts[2], -1), atoiOr(parts[3], -1)
 		return renderAPITile(x, y)
 	}
-	return `{"endpoints":["api/world","api/v/<name>","api/tile/<x>/<y>"]}`
+	if len(parts) == 2 && parts[1] == "live" {
+		return renderAPILive("", now)
+	}
+	if len(parts) == 3 && parts[1] == "live" {
+		return renderAPILive(parts[2], now)
+	}
+	return `{"endpoints":["api/world","api/v/<name>","api/tile/<x>/<y>","api/live","api/live/<name>"]}`
 }
 
 func renderAPIWorld(now time.Time) string {

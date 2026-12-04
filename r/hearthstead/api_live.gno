@@ -1,0 +1,135 @@
+package hearthstead
+
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+// api/live and api/live/<name> give the game client everything it draws in
+// one compact JSON document: what is built, growing, chopped and who is where.
+// Times are Unix milliseconds.
+
+const maxLiveVillagers = 400
+
+func ms(t time.Time) string {
+	if t.IsZero() {
+		return "0"
+	}
+	return strconv.FormatInt(t.UnixNano()/1000000, 10)
+}
+
+func jsonInts(vals ...int64) string {
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		parts[i] = strconv.FormatInt(v, 10)
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+func nameOf(a address) string {
+	if v, ok := villagers[a]; ok {
+		return v.Name
+	}
+	return ""
+}
+
+// lookupVillager finds a villager by name or by wallet address.
+func lookupVillager(s string) (address, bool) {
+	if strings.HasPrefix(s, "g1") {
+		a := address(s)
+		if _, ok := villagers[a]; ok && a.IsValid() {
+			return a, true
+		}
+		return "", false
+	}
+	if s == "" || !validName(s) {
+		return "", false
+	}
+	a, ok := byName[lowerStr(s)]
+	return a, ok
+}
+
+func renderAPILive(name string, now time.Time) string {
+	var sb strings.Builder
+	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)))
+
+	sb.WriteString(`,"buildings":[`)
+	for i, b := range buildings {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y)))
+	}
+	sb.WriteString(`],"sites":[`)
+	for i, s := range sites {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"id":` + itoa(s.ID) + `,"kind":` + itoa(s.Kind) + `,"x":` + itoa(s.X) + `,"y":` + itoa(s.Y) +
+			`,"need":` + jsonInts(s.Need[0], s.Need[1], s.Need[2], s.Need[3]) + `,"paid":` + jsonInts(s.Paid[0], s.Paid[1], s.Paid[2], s.Paid[3]) +
+			`,"by":` + strconv.Quote(nameOf(s.By)) + `}`)
+	}
+	sb.WriteString(`],"plots":[`)
+	for i, p := range plots {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"id":` + itoa(p.ID) + `,"crop":` + itoa(p.Crop) + `,"x":` + itoa(p.X) + `,"y":` + itoa(p.Y) +
+			`,"owner":` + strconv.Quote(nameOf(p.Owner)) + `,"planted":` + ms(p.Planted) + `,"readyAt":` + ms(p.ReadyAt) +
+			`,"watered":` + jsonBool(p.Watered) + `}`)
+	}
+	sb.WriteString(`],"stumps":[`)
+	first := true
+	for k, until := range stumps {
+		if !now.Before(until) {
+			continue
+		}
+		if !first {
+			sb.WriteString(",")
+		}
+		first = false
+		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
+	}
+	sb.WriteString(`],"mined":[`)
+	first = true
+	for k, until := range minedRocks {
+		if !now.Before(until) {
+			continue
+		}
+		if !first {
+			sb.WriteString(",")
+		}
+		first = false
+		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
+	}
+	sb.WriteString(`],"villagers":[`)
+	n := 0
+	for i := len(joinOrder) - 1; i >= 0 && n < maxLiveVillagers; i-- {
+		v := villagers[joinOrder[i]]
+		if n > 0 {
+			sb.WriteString(",")
+		}
+		n++
+		l := v.Look
+		say := ""
+		if recentSpeaker(v, now) {
+			say = v.LastSaid
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
+			`,"look":` + jsonInts(int64(l.Skin), int64(l.Hair), int64(l.HairColor), int64(l.Shirt), int64(l.Pants), int64(l.Hat), int64(l.Gloves), int64(l.Tool)) +
+			`,"say":` + strconv.Quote(say) + `}`)
+	}
+	sb.WriteString(`]`)
+
+	if a, ok := lookupVillager(name); ok {
+		v := villagers[a]
+		sess, until := SessionOf(a)
+		sb.WriteString(`,"me":{"name":` + strconv.Quote(v.Name) + `,"addr":"` + a.String() + `","x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
+			`,"res":` + jsonInts(v.Res[0], v.Res[1], v.Res[2], v.Res[3]) + `,"iron":` + i64(v.Iron) + `,"rep":` + i64(v.Rep) +
+			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
+			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) + `}`)
+	}
+	sb.WriteString(`}`)
+	return sb.String()
+}

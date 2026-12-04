@@ -58,6 +58,8 @@ func reset() {
 	stumps = map[int]time.Time{}
 	minedRocks = map[int]time.Time{}
 	events = nil
+	sessions = map[address]*Session{}
+	sessionOf = map[address]address{}
 }
 
 func skip(d time.Duration) { testing.SkipHeights(int64(d/(5*time.Second)) + 1) }

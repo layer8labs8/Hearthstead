@@ -56,7 +56,7 @@ func TotalSupply() int64 {
 
 // Transfer sends HEARTH directly to another villager's Gno address (GRC20 style).
 func Transfer(cur realm, to address, amount int64) {
-	v := mustVillager(caller())
+	v := mustVillager(ownerOnly())
 	now := time.Now()
 	rollDay(now)
 	if to == v.Addr {

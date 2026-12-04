@@ -19,7 +19,8 @@ const KIND_RADIUS = [0, 0, 6, 6, 6, 8, 10, 10, 2, 12, 16, 3];
 const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 const LEVEL_NAMES = ["", "Hamlet", "Village", "Town", "City"];
 const RULES = D.rules;
-const PROPOSE_FEE = 5, BOOST_RADIUS = 6, MAX_OWN_PLOTS = 6, MAX_OWN_SITES = 2;
+const PROPOSE_FEE = 5, BOOST_RADIUS = 6, MAX_OWN_SITES = 2;
+let MAX_OWN_PLOTS = 6;
 const GRASS = [["#86cf5a", "#6fb848"], ["#6fbf45", "#5aa536"], ["#c4a24a", "#a98a3a"], ["#e8f0f4", "#cfdbe2"]];
 const ROAD = [["#c29f6d", "#9e7c4f"], ["#c29f6d", "#9e7c4f"], ["#a4acb4", "#7e8790"], ["#b2bac2", "#87919c"], ["#dfe4e8", "#c9b37e"]];
 const MM_COLORS = ["#7ec850", "#2f7d32", "#8a8f96", "#2b6cb0", "#e8d59a", "#9bd46a"];
@@ -121,6 +122,8 @@ async function weatherFor(ms) {
 }
 
 // ---------------------------------------------------------------- demo world state
+// ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
+const LIVE = new URLSearchParams(location.search).has("chain");
 const SAVE_KEY = "hearthstead-demo-v2";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.TAVERN, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63], [K.WINDMILL, 58, 69],
@@ -150,11 +153,14 @@ function newWorld() {
   });
   return s;
 }
-let S = load() || newWorld();
+function emptyWorld() {
+  return { buildings: [], sites: [], plots: [], stumps: {}, mined: {}, nextSite: 1, nextPlot: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [] };
+}
+let S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.buildings ? s : null; } catch { return null; }
 }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
+function save() { if (LIVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
 
 // ---------------------------------------------------------------- lookups
 function buildingAt(x, y) { return S.buildings.find((b) => b.x === x && b.y === y); }
@@ -333,6 +339,7 @@ function run(name, ...args) {
     const [ax, ay] = onTile ? args.slice(-2) : [S.player.px, S.player.py];
     got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
     if (name === "chop" || name === "mine") burst(args[0], args[1], name === "chop" ? "#8a5a2b" : "#9e9e9e");
+    if (LIVE) window.HSChain.send(name, args, got);
     save();
     return true;
   } catch (e) {
@@ -501,10 +508,11 @@ function openCreator(first) {
     if (first) {
       const name = $("#name").value.trim();
       if (!/^[A-Za-z0-9_-]{3,16}$/.test(name)) { $("#err").textContent = "Names are 3-16 letters, digits, _ or -."; return; }
-      if (NPC_NAMES.some((n) => n.toLowerCase() === name.toLowerCase())) { $("#err").textContent = "That name is taken."; return; }
+      if (!LIVE && NPC_NAMES.some((n) => n.toLowerCase() === name.toLowerCase())) { $("#err").textContent = "That name is taken."; return; }
       join(name, look);
     } else {
       S.player.look = look;
+      if (LIVE) window.HSChain.setLook(look);
       save();
     }
     closeModal();
@@ -513,6 +521,7 @@ function openCreator(first) {
   if (first) setTimeout(() => $("#name").focus(), 50);
 }
 function join(name, look) {
+  if (LIVE) { window.HSChain.join(name, look); return; }
   const spot = findPath(64, 64, (x, y) => (terrainAt(x, y) === T.GRASS) && !buildingAt(x, y) && dist(x, y, 64, 65) >= 3) || [];
   const [x, y] = spot.length ? spot[spot.length - 1] : [64, 64];
   S.player = { name, look, px: x, py: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 0, rep: 0, energyDay: -1, energyUsed: 0 };
@@ -604,6 +613,15 @@ function update(dt) {
       n.moving = true;
     } else {
       n.moving = false;
+      if (n.goal) {
+        // a real player: walk to where the chain last saw them
+        const [gx, gy] = n.goal;
+        if (Math.round(n.px) !== gx || Math.round(n.py) !== gy) {
+          n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 2000) || [];
+          if (!n.path.length) { n.px = gx; n.py = gy; }
+        }
+        continue;
+      }
       if (now > n.next) {
         n.next = now + 3000 + Math.random() * 6000;
         const gx = 63 + Math.floor(Math.random() * 7) - 3, gy = 65 + Math.floor(Math.random() * 7) - 3;
@@ -894,5 +912,6 @@ function frame(tMs) {
   updateHUD(tMs);
   requestAnimationFrame(frame);
 }
-if (S.player) $("#hud").classList.remove("hidden"); else openCreator(true);
+if (LIVE) window.HSChain.start();
+else if (S.player) $("#hud").classList.remove("hidden"); else openCreator(true);
 requestAnimationFrame(frame);

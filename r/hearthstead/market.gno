@@ -90,7 +90,7 @@ func Swap(cur realm, giveRes, wantRes string, amount int64) int64 {
 
 // Give sends resources directly from your inventory to another villager by name.
 func Give(cur realm, toName, resource string, amount int64) {
-	v := mustVillager(caller())
+	v := mustVillager(ownerOnly())
 	now := time.Now()
 	rollDay(now)
 	if !validName(toName) {

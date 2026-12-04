@@ -235,6 +235,14 @@ node tools/export-client.mjs   # regenerate client/data.js after changing the re
 node tools/serve.mjs           # then open http://127.0.0.1:5175/client/
 ```
 
+### Play on chain, one signature a week
+With `?chain=local` the client reads the realm's `api/live/<address>` and sends real transactions. Signing every chop would be unplayable, so the client keeps a **game key** in the browser: your wallet approves it once with `AuthorizeSession` (plus a small GNOT top-up for fees), and from then on the game key signs `Walk` + action transactions silently for up to 7 days. The realm treats the game key as you for playing, but it can never `Transfer`, `Give` or authorize other keys. Your position is sent with each action and when you stop walking, so everyone sees each other move.
+```bash
+gnodev local ./r/hearthstead   # local chain with the realm loaded
+node tools/serve.mjs           # open http://127.0.0.1:5175/client/?chain=local (Adena wallet)
+```
+For local testing without a wallet, put a gnodev test mnemonic in `client/dev-key.js` (gitignored) as `window.HS_DEV_MNEMONIC = "..."` and open `?chain=local&dev=1`; `dev=2`, `dev=3`... are extra players for multi-tab tests. `client/vendor/gno.js` is the Gno JS client bundled by `tools/build-vendor.sh`.
+
 ---
 
 ## 🚀 Deploying to Gno.land Onyx Testnet

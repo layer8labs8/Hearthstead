@@ -52,6 +52,7 @@ type Villager struct {
 	Harvests      int64 // crop plots harvested
 	LastSaid      string
 	LastSaidAt    time.Time
+	LastMove      time.Time // when Walk last moved this villager
 	MerchantSeen  int64 // season index of last Wandering Merchant deal (-1 = none)
 	Jobs          int64 // jobs completed
 	TavernDays    int64
@@ -171,10 +172,6 @@ func indexVillager(v *Villager) {
 	updateTopBoard(v)
 }
 
-func caller() address {
-	return unsafe.PreviousRealm().Address()
-}
-
 func mustVillager(a address) *Villager {
 	v, ok := villagers[a]
 	if !ok {
@@ -246,7 +243,7 @@ func Join(cur realm, name string) {
 		panic("that name is taken")
 	}
 	x, y := spawnPoint(len(joinOrder))
-	v := &Villager{Addr: who, Name: name, Look: defaultLook(len(joinOrder)), X: x, Y: y, FromX: x, FromY: y, Res: StartBundle, Job: noJob, Joined: now, MerchantSeen: -1}
+	v := &Villager{Addr: who, Name: name, Look: defaultLook(len(joinOrder)), X: x, Y: y, FromX: x, FromY: y, Res: StartBundle, Job: noJob, Joined: now, MerchantSeen: -1, LastMove: now}
 	indexVillager(v)
 	logEvent(name + " arrived at " + coordName(x, y))
 	chain.Emit("Join", "villager", who.String(), "name", name)
