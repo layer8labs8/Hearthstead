@@ -1,0 +1,59 @@
+#!/bin/sh
+# Deploy Hearthstead to Gno.land Onyx testnet and seed a welcoming Genesis Hamlet.
+# Usage:
+#   NAMESPACE=yourname KEY=mykey ./tools/deploy-onyx.sh
+set -e
+
+NAMESPACE="${NAMESPACE:?Set NAMESPACE to your registered Gno username (e.g. NAMESPACE=alice)}"
+KEY="${KEY:?Set KEY to your gnokey account name}"
+REMOTE="${REMOTE:-https://rpc.onyx.gno.land:443}"
+CHAINID="${CHAINID:-onyx}"
+PKGPATH="gno.land/r/${NAMESPACE}/hearthstead"
+
+echo "1) Verifying all unit tests pass before deploy..."
+gno test ./r/hearthstead
+
+echo "2) Updating r/hearthstead/gnomod.toml -> ${PKGPATH}"
+cat > r/hearthstead/gnomod.toml <<EOF
+module = "${PKGPATH}"
+gno = "0.9"
+EOF
+
+echo "3) Deploying realm to ${CHAINID} (${REMOTE})..."
+gnokey maketx addpkg \
+  -pkgpath "${PKGPATH}" \
+  -pkgdir ./r/hearthstead \
+  -gas-fee 1000000ugnot \
+  -gas-wanted 80000000 \
+  -broadcast \
+  -chainid "${CHAINID}" \
+  -remote "${REMOTE}" \
+  "${KEY}"
+
+echo "4) Seeding a welcoming Genesis villager, planted crop, greeting & open House site..."
+call() {
+  fn="$1"
+  shift
+  gnokey maketx call \
+    -pkgpath "${PKGPATH}" \
+    -func "${fn}" \
+    -gas-fee 1000000ugnot \
+    -gas-wanted 18000000 \
+    -broadcast \
+    -chainid "${CHAINID}" \
+    -remote "${REMOTE}" \
+    "$@" \
+    "${KEY}"
+}
+
+call Join -args "Founder"
+call Forage
+call Forage
+call Say -args "Welcome to Hearthstead! Help finish our first House!"
+call Plant -args "turnip" -args "63" -args "64"
+call Propose -args "House" -args "65" -args "64"
+# Leave 10 wood needed so the very first judge/visitor can finish the first House in 1 click!
+call ContributeBundle -args "1" -args "30" -args "10" -args "0" -args "0"
+
+echo "Done! Visit your live realm in gnoweb:"
+echo "  https://onyx.gno.land/r/${NAMESPACE}/hearthstead"
