@@ -1,0 +1,41 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4ecd8; font: 14px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: pointer; }
+.hidden { display: none !important; }
+.panel { background: rgba(28, 22, 16, .88); border: 2px solid #6b4f2a; box-shadow: 0 0 0 2px #1a120a, 0 6px 18px rgba(0,0,0,.45); border-radius: 4px; }
+kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; padding: 0 4px; font-size: 11px; color: #e8c97a; }
+
+#res { position: fixed; top: 12px; left: 12px; padding: 8px 12px; display: flex; gap: 14px; align-items: center; }
+#res .r { display: flex; gap: 4px; align-items: center; font-weight: bold; }
+#res .energy { letter-spacing: 1px; color: #ffd76a; }
+#clock { position: fixed; top: 12px; right: 152px; padding: 8px 12px; text-align: right; }
+#minimap { position: fixed; top: 12px; right: 12px; width: 128px; height: 128px; image-rendering: pixelated; padding: 0; }
+#hint { position: fixed; left: 12px; bottom: 70px; padding: 6px 10px; max-width: 46vw; color: #d8ccb0; }
+#bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
+#bar button, .card button { background: #4a3520; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 6px 10px; font: inherit; cursor: pointer; }
+#bar button:hover, .card button:hover { background: #5e4428; border-color: #e8c97a; }
+#mode { position: fixed; right: 12px; bottom: 12px; padding: 6px 10px; font-size: 12px; color: #c9b37e; }
+#toasts { position: fixed; top: 64px; left: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+#toasts div { background: rgba(28,22,16,.92); border-left: 4px solid #e8c97a; padding: 5px 10px; border-radius: 3px; animation: fade 4s forwards; }
+#toasts div.bad { border-left-color: #d64541; }
+@keyframes fade { 0%, 80% { opacity: 1 } 100% { opacity: 0 } }
+#tip { position: fixed; padding: 5px 8px; pointer-events: none; font-size: 12px; white-space: nowrap; }
+
+#modal { position: fixed; inset: 0; background: rgba(5, 8, 12, .55); display: flex; align-items: center; justify-content: center; }
+.card { padding: 18px 20px; min-width: 340px; max-width: 640px; max-height: 86vh; overflow: auto; }
+.card h2 { margin: 0 0 10px; color: #e8c97a; font-size: 18px; }
+.card p { margin: 6px 0 12px; color: #d8ccb0; }
+.card .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.card .row label { width: 96px; color: #c9b37e; }
+.card .row .val { width: 150px; text-align: center; }
+.card .row button { padding: 2px 10px; }
+.card input[type=text] { background: #1b140c; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 6px 8px; font: inherit; width: 220px; }
+.card .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.card .grid button { text-align: left; }
+.card .grid button small { display: block; color: #c9b37e; }
+.card .grid button[disabled] { opacity: .45; cursor: not-allowed; }
+.card .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.creator { display: flex; gap: 20px; align-items: flex-start; }
+.creator canvas { width: 160px; height: 160px; image-rendering: pixelated; background: #e9f3e1; border: 2px solid #8a6a3a; border-radius: 4px; }
+.err { color: #ff8a80; min-height: 1.2em; }
+.ico { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; }

@@ -228,6 +228,13 @@ node .\tools\serve.mjs
 node ./tools/serve.mjs
 ```
 
+### Play the web client (demo mode)
+`client/` is a real-time canvas client: walk with WASD or by clicking, chop trees, mine rocks, plant, water and harvest crops, propose buildings and pay into sites. The world, sprites, palettes and avatar shapes in `client/data.js` are exported from the realm itself (`TestExportClient`), so the client draws exactly what the realm computes. In demo mode the realm's rules run locally in the browser.
+```bash
+node tools/export-client.mjs   # regenerate client/data.js after changing the realm
+node tools/serve.mjs           # then open http://127.0.0.1:5175/client/
+```
+
 ---
 
 ## 🚀 Deploying to Gno.land Onyx Testnet

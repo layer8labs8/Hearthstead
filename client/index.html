@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthstead</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="res" class="panel"></div>
+  <div id="clock" class="panel"></div>
+  <canvas id="minimap" width="128" height="128" class="panel"></canvas>
+  <div id="hint" class="panel"></div>
+  <div id="toasts"></div>
+  <div id="tip" class="panel hidden"></div>
+  <div id="bar" class="panel">
+    <button data-act="forage" title="Forage where you stand (F)">🧺 Forage <kbd>F</kbd></button>
+    <button data-act="build" title="Propose a building (B)">🏗️ Build <kbd>B</kbd></button>
+    <button data-act="plant" title="Choose a seed to plant (P)">🌱 Seeds <kbd>P</kbd></button>
+    <button data-act="wardrobe" title="Change your look (C)">👕 Look <kbd>C</kbd></button>
+    <button data-act="night" title="Preview day or night (N)">🌙 <kbd>N</kbd></button>
+  </div>
+  <div id="mode" class="panel">Demo mode · actions are simulated in your browser</div>
+</div>
+
+<div id="modal" class="hidden"><div class="panel card" id="modal-body"></div></div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

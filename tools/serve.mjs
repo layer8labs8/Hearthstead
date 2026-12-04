@@ -11,8 +11,9 @@ createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^([\\/])+/, "");
   if (path.includes("..")) { res.writeHead(403).end(); return; }
   try {
-    const body = await readFile(join(root, path || "preview.html"));
-    res.writeHead(200, { "Content-Type": types[extname(path)] || "text/html; charset=utf-8" }).end(body);
+    const file = !path ? "preview.html" : /[\\/]$/.test(path) ? path + "index.html" : path;
+    const body = await readFile(join(root, file));
+    res.writeHead(200, { "Content-Type": types[extname(file)] || "text/html; charset=utf-8" }).end(body);
   } catch {
     res.writeHead(404).end("not found");
   }

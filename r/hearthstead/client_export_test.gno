@@ -1,0 +1,128 @@
+package hearthstead
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// TestExportClient prints one CLIENT|<json> line that tools/export-client.mjs
+// turns into client/data.js: the world, sprites, palettes and avatar layers
+// exactly as the realm computes them, so the web client draws the same game.
+
+func jsonStr(s string) string { return strconv.Quote(s) }
+
+func jsonStrList(list []string) string {
+	q := make([]string, len(list))
+	for i, s := range list {
+		q[i] = jsonStr(s)
+	}
+	return "[" + strings.Join(q, ",") + "]"
+}
+
+func jsonColorMap(m map[byte]string) string {
+	var parts []string
+	for c := 0; c < 256; c++ {
+		if v, ok := m[byte(c)]; ok {
+			parts = append(parts, jsonStr(string([]byte{byte(c)}))+":"+jsonStr(v))
+		}
+	}
+	return "{" + strings.Join(parts, ",") + "}"
+}
+
+func TestExportClient(t *testing.T) {
+	reset()
+	var sb strings.Builder
+	sb.WriteString(`{"world":{"w":` + itoa(WorldW) + `,"h":` + itoa(WorldH) + `,"terrain":"`)
+	land := make([]byte, 0, WorldW*WorldH)
+	for y := 0; y < WorldH; y++ {
+		for x := 0; x < WorldW; x++ {
+			tr := terrainAt(x, y)
+			sb.WriteByte(byte('0' + tr))
+			land = append(land, byte('0'+landmarkOnTile(x, y, tr)))
+		}
+	}
+	sb.WriteString(`","landmarks":"` + string(land) + `","terrainNames":` + jsonStrList(terrainNames[:]) + `,"landmarkNames":` + jsonStrList(landmarkNames[:]) + `}`)
+
+	sb.WriteString(`,"sprites":{`)
+	for i, name := range allSpriteNames() {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(jsonStr(name) + ":" + jsonStrList(spriteRows(name)))
+	}
+	sb.WriteString(`}`)
+
+	sb.WriteString(`,"palettes":{`)
+	first := true
+	for era := 1; era <= 4; era++ {
+		for s := 0; s < numSeasons; s++ {
+			if !first {
+				sb.WriteString(",")
+			}
+			first = false
+			sb.WriteString(`"` + itoa(era) + `-` + itoa(s) + `":` + jsonColorMap(paletteFor(era, s, false)))
+		}
+	}
+	sb.WriteString(`}`)
+
+	var kindNames, kindSprites []string
+	var kindCosts []string
+	for _, k := range kinds {
+		kindNames = append(kindNames, k.Name)
+		kindSprites = append(kindSprites, kindSpriteName(k.ID))
+		kindCosts = append(kindCosts, "["+i64(k.Cost[0])+","+i64(k.Cost[1])+","+i64(k.Cost[2])+","+i64(k.Cost[3])+"]")
+	}
+	sb.WriteString(`,"kinds":{"names":` + jsonStrList(kindNames) + `,"sprites":` + jsonStrList(kindSprites) + `,"costs":[` + strings.Join(kindCosts, ",") + `]}`)
+
+	var cropList []string
+	for _, c := range crops {
+		cropList = append(cropList, `{"name":`+jsonStr(c.Name)+`,"seedRes":`+itoa(c.SeedRes)+`,"seedCost":`+i64(c.SeedCost)+`,"growSec":`+i64(int64(c.GrowTime.Seconds()))+`,"yieldRes":`+itoa(c.YieldRes)+`,"out":`+i64(c.BaseOut)+`,"sprite":`+jsonStr(c.Name)+`}`)
+	}
+	sb.WriteString(`,"crops":[` + strings.Join(cropList, ",") + `]`)
+
+	// Avatars: option names, colour tables and the assembled bitmap of every
+	// hair x hat x tool combination (colours are applied by letter).
+	sb.WriteString(`,"avatar":{"options":[`)
+	for slot := 0; slot <= 6; slot++ {
+		if slot > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(jsonStrList(avatarOptions(slot)))
+	}
+	sb.WriteString(`],"hex":[`)
+	sizes := []int{numSkins, numHairColors, numClothColors, numHats, numHats}
+	for table, n := range sizes {
+		if table > 0 {
+			sb.WriteString(",")
+		}
+		var list []string
+		for i := 0; i < n; i++ {
+			list = append(list, avatarHex(table, i))
+		}
+		sb.WriteString(jsonStrList(list))
+	}
+	sb.WriteString(`],"rows":{`)
+	first = true
+	for hair := 0; hair < numHairStyles; hair++ {
+		for hat := 0; hat < numHats; hat++ {
+			for tool := 0; tool < numTools; tool++ {
+				if !first {
+					sb.WriteString(",")
+				}
+				first = false
+				sb.WriteString(`"` + itoa(hair) + `-` + itoa(hat) + `-` + itoa(tool) + `":` + jsonStrList(avatarRows(Look{Hair: hair, Hat: hat, Tool: tool})))
+			}
+		}
+	}
+	sb.WriteString(`}}`)
+
+	sb.WriteString(`,"rules":{"startBundle":[` + i64(StartBundle[0]) + `,` + i64(StartBundle[1]) + `,` + i64(StartBundle[2]) + `,` + i64(StartBundle[3]) + `],"maxEnergy":` + itoa(MaxEnergy) + `,"gatherReach":` + itoa(GatherReach) + `,"buildReach":` + itoa(BuildReach) + `,"regrowSec":` + i64(int64(RegrowTime.Seconds())) + `,"seasonSec":` + i64(int64(SeasonLength.Seconds())) + `}`)
+	sb.WriteString(`}`)
+
+	out := sb.String()
+	if len(out) < 20000 {
+		t.Fatal("export looks too small")
+	}
+	println("CLIENT|" + out)
+}
