@@ -115,6 +115,18 @@ func Walk(cur realm, x, y int) {
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}
+	if v.onIsland() {
+		if !isleWalkable(x, y) {
+			panic("you cannot stand there on the island")
+		}
+		d := dist(v.IX, v.IY, x, y)
+		if d > walkBudget(v, now) {
+			panic("too far to walk so quickly")
+		}
+		v.IX, v.IY = x, y
+		v.LastMove = now
+		return
+	}
 	if !inWorld(x, y) {
 		panic("that is outside the world")
 	}
@@ -127,10 +139,7 @@ func Walk(cur realm, x, y int) {
 	if d == 0 {
 		return
 	}
-	budget := 2 + int(now.Sub(v.LastMove)/time.Second)*WalkTilesPerSec
-	if budget > MaxWalk {
-		budget = MaxWalk
-	}
+	budget := walkBudget(v, now)
 	if d > budget {
 		panic("too far to walk so quickly: " + strconv.Itoa(d) + " tiles, at most " + strconv.Itoa(budget) + " now")
 	}
@@ -142,4 +151,13 @@ func Walk(cur realm, x, y int) {
 		removeVillagerFromChunk(v.Addr, oldC)
 		addVillagerToChunk(v.Addr, newC)
 	}
+}
+
+// walkBudget is how many tiles a villager may have walked since their last move.
+func walkBudget(v *Villager, now time.Time) int {
+	budget := 2 + int(now.Sub(v.LastMove)/time.Second)*WalkTilesPerSec
+	if budget > MaxWalk {
+		budget = MaxWalk
+	}
+	return budget
 }

@@ -29,11 +29,11 @@ func TestHearthTokenAndUpgrades(cur realm, t *testing.T) {
 	mustAbort(t, "yourself", func() { Transfer(cross(cur), alice, 1) })
 	mustAbort(t, "not a Hearthstead villager", func() { Transfer(cross(cur), carol, 1) })
 
-	// ExpandFarm twice: 6 -> 8 -> 10 plots; HEARTH flows to treasury (supply conserved).
+	// ExpandFarm twice: 8 -> 10 -> 12 plots; HEARTH flows to treasury (supply conserved).
 	ExpandFarm(cross(cur))
-	eq(t, "plots after 1st expand", int64(villagers[alice].maxPlots()), 8)
+	eq(t, "plots after 1st expand", int64(villagers[alice].maxPlots()), 10)
 	ExpandFarm(cross(cur))
-	eq(t, "plots after 2nd expand", int64(villagers[alice].maxPlots()), 10)
+	eq(t, "plots after 2nd expand", int64(villagers[alice].maxPlots()), 12)
 	mustAbort(t, "at maximum", func() { ExpandFarm(cross(cur)) })
 
 	// UpgradeEnergy twice: 4 -> 5 -> 6 daily energy.
@@ -44,16 +44,18 @@ func TestHearthTokenAndUpgrades(cur realm, t *testing.T) {
 	eq(t, "supply conserved after treasury upgrades", TotalSupply(), supplyBefore)
 
 	// Fertilize a growing crop: costs 6 HEARTH, slashes grow time 60%, boosts yield +35%.
-	hx, hy := homeTile()
-	place(alice, hx, hy)
-	Plant(cross(cur), "wheat", hx+1, hy)
-	p := plotAt[key(hx+1, hy)]
+	GoHome(cross(cur))
+	give(alice, Bundle{Gold: 10, Food: 10})
+	supplyBefore = TotalSupply()
+	BuyPlot(cross(cur), 6, 7)
+	Plant(cross(cur), "wheat", 6, 7)
+	p := islands[alice].plotAt(6, 7)
 	readyBefore := p.ReadyAt
-	Fertilize(cross(cur), hx+1, hy)
+	Fertilize(cross(cur), 6, 7)
 	if !p.Fertilized || !p.ReadyAt.Before(readyBefore) {
 		t.Fatal("Fertilize did not mark crop fertilized or shorten grow time")
 	}
-	mustAbort(t, "already fertilized", func() { Fertilize(cross(cur), hx+1, hy) })
+	mustAbort(t, "already fertilized", func() { Fertilize(cross(cur), 6, 7) })
 	eq(t, "supply conserved after fertilize", TotalSupply(), supplyBefore)
 	noNegatives(t)
 }

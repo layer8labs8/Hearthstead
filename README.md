@@ -86,13 +86,15 @@ All images below were generated straight from `r/hearthstead` unit tests (`TestP
 
 ### 4. Native `HEARTH` Utility Token & Growth Bank (`:bank`)
 - **GRC20-Compatible Pure-Gno Token:** `TokenName()` (`Hearthstead Coin`), `TokenSymbol()` (`HEARTH`), `TotalSupply()`, `BalanceOf(addr)`, `Transfer(to, amount)`, and `BuyToken()` (**Onyx Faucet GNOT → `HEARTH` at `1 GNOT = 50 HEARTH`**).
-- **Real Spending & Growth Sinks (fees flow to Town Treasury):** `CraftTool`, `ExpandFarm` (6 → 10 crop plots), `UpgradeEnergy` (4 → 6 daily instant actions), `Fertilize` (`-60%` crop grow time & `+35%` yield), `UpgradeHouse`, Wardrobe cosmetics, and 24h Town Festivals.
+- **Real Spending & Growth Sinks (fees flow to Town Treasury):** `CraftTool`, `ExpandFarm` (8 → 12 island plots), `UpgradeEnergy` (4 → 6 daily instant actions), `Fertilize` (`-60%` crop grow time & `+35%` yield), `UpgradeHouse`, Wardrobe cosmetics, and 24h Town Festivals.
 
-### 5. Interactive Farming (`:farm` — Plant, Water & Harvest!)
-Sow **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h, +3 🪙 in Autumn)**, or **Sunberries (6h, cash crop)** directly on open grass or meadow tiles!
-- Watch crops grow through **3 animated pixel-art stages** (sprout → swaying stalks → ripe harvest with golden sparkles) right on the live SVG map.
-- **Cooperative Watering (`Water`):** Cuts remaining grow time by **40%** and boosts yield **+25%**; watering a **neighbour's** plot awards **+2 🪙 & +8 rep** (capped at 4 rewarded waterings/day to prevent alt-farming). Rainy days auto-water new plots, and Wells within 4 tiles speed growth 20%.
-- **Low-Fee Batch `HarvestAll()`:** Reap all of your ripe plots across the island in **1 single transaction**.
+### 5. Island Farms (`:farm`): your own island, plots and a depot
+The shared valley is for gathering and building together; farming happens at home. Every villager gets a private 14×10 island with a house, a depot and a jetty.
+- **`GoHome` / `GoValley` / `Visit(name)`:** sail between the valley and islands. Chopping, mining, foraging, jobs and building only work in the valley.
+- **`BuyPlot(x, y)`:** buy plots of soil with gold (3, 8, 15, 25... up to 8 plots, 12 with `ExpandFarm`) and lay them where you like on your island's grass. The gold goes to the Town Treasury.
+- **`Plant` / `Water` / `Harvest` / `HarvestAll`:** sow **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)** or **Sunberries (6h)** on your plots. Harvests go into your depot as produce; watering, fertilizer, summer, festivals and a good hoe add one each.
+- **Depot (`Sell`, `Cook`, `UpgradeDepot`):** sell produce for gold or cook it into food; upgrade the depot with wood and stone to store more (60 → 150 → 400 → 1000).
+- **Cooperative watering:** sail to a friend's island and water their crops for **+2 🪙 & +8 rep** (4 rewarded waterings a day).
 
 ### 6. On-Chain Town Square Chat, Speech Bubbles & Direct Mail (`:chat`)
 - **`Say(message)`:** Post in the live Town Square chat (ring-buffered to 24 messages for O(1) bounded storage, strictly sanitized against HTML/Markdown/SVG/JSON injection, 10s anti-spam cooldown) — and pop an **animated pixel speech bubble (`...`)** right above your villager on the map for 30 minutes!
@@ -130,7 +132,7 @@ r/hearthstead/
 ├── token.gno      # GRC20-compatible HEARTH token, BuyToken (GNOT->HEARTH), ExpandFarm, UpgradeEnergy, Fertilize
 ├── gather.gno     # Real tree Chop (stump -> sapling -> tree) & mountain Mine (Stone + Iron)
 ├── craft.gno      # Workshop Craft (Planks/Bricks/Nails), 4-tier Tools, DeliverPart, Stone Manor upgrades
-├── crops.gno      # Plant, Water (cooperative neighbour rewards), Harvest, HarvestAll (4 crops, 3 stages)
+├── crops.gno      # Islands: GoHome/Visit, BuyPlot, Plant, Water, Harvest into the depot, Sell, Cook
 ├── chat.gno       # Town Square Say (map speech bubbles), Whisper direct mail, Mason SetMotto
 ├── market.gno     # Constant-product AMM Swap, SwapQuote, P2P Give
 ├── festival.gno   # Town Treasury Festivals, Mason TreasuryGrant, Seasonal Wandering Merchant
@@ -175,12 +177,12 @@ Measured live via `gnokey maketx call` against a running local `gnodev` blockcha
 | `CraftTool(tool)` / `Say(message)` / `StartJob(job)` | `~9.36M – 9.76M` | Bounded 24-msg chat ring buffer + zero-alloc stack `scan3x3` |
 | `Forage()` / `ContributeBundle(...)` | `~10.41M` | Zero-alloc `[9]int` batch-lattice `scan3x3`; **4 resources in 1 tx** |
 | `Chop(x, y)` / `StartFestival()` | `~10.77M – 11.00M` | Single-tx regrowing tree stump & community 24h festival |
-| `Plant(crop, x, y)` | `~13.05M` | Sparse `map[int]` 16×16 spatial plot chunk index |
+| `Plant(crop, x, y)` | `~13.05M` | Small per-island plot list (no world index) |
 
 Key engineering wins:
 - **Zero Read-Only Realm Storage Bloat:** All 34 pixel sprites (`544` strings), era/season palettes, and avatar option tables are compiled into pure functions instead of package-level mutable `var`s — keeping Realm persistent storage tiny and cutting `Dress` gas by **-20%**.
 - **Power-of-2 Value Noise + Zero-Alloc Batch Lattice:** `minimapSVG` hashes **684 lattice points** instead of **65,536**; `scan3x3` uses stack `[9]int` lattices (zero heap allocations); `findNearestSpots` scans 3 terrains in one batch pass.
-- **Sparse 16×16 Spatial Chunking (`map[int]`):** Viewport rendering, building proximity (`countNear`), crop lookups, and villager lists stay O(1) local without storing empty chunk arrays.
+- **Sparse 16×16 Spatial Chunking (`map[int]`):** Viewport rendering, building proximity (`countNear`) and villager lists stay O(1) local without storing empty chunk arrays.
 - **O(1) Pre-Baked Layered Avatars & Cached Leaderboard:** `writeAvatarTiered` emits constant `<path>` primitives directly and deduplicates looks in `<defs>`, while `topBoard` and `v.Carved` eliminate O(N) scans during `Render`.
 
 ---
@@ -229,7 +231,7 @@ node ./tools/serve.mjs
 ```
 
 ### Play the web client (demo mode)
-`client/` is a real-time canvas client: walk with WASD or by clicking, chop trees, mine rocks, plant, water and harvest crops, propose buildings and pay into sites. The world, sprites, palettes and avatar shapes in `client/data.js` are exported from the realm itself (`TestExportClient`), so the client draws exactly what the realm computes. In demo mode the realm's rules run locally in the browser.
+`client/` is a real-time canvas client: walk with WASD or by clicking, chop trees and mine rocks in the valley, propose buildings and pay into sites, then sail home (H) to your island to lay plots, plant, water, harvest and sell from your depot. The world, sprites, palettes and avatar shapes in `client/data.js` are exported from the realm itself (`TestExportClient`), so the client draws exactly what the realm computes. In demo mode the realm's rules run locally in the browser.
 ```bash
 node tools/export-client.mjs   # regenerate client/data.js after changing the realm
 node tools/serve.mjs           # then open http://127.0.0.1:5175/client/

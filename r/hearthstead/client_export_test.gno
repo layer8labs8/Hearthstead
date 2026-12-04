@@ -77,9 +77,26 @@ func TestExportClient(t *testing.T) {
 
 	var cropList []string
 	for _, c := range crops {
-		cropList = append(cropList, `{"name":`+jsonStr(c.Name)+`,"seedRes":`+itoa(c.SeedRes)+`,"seedCost":`+i64(c.SeedCost)+`,"growSec":`+i64(int64(c.GrowTime.Seconds()))+`,"yieldRes":`+itoa(c.YieldRes)+`,"out":`+i64(c.BaseOut)+`,"sprite":`+jsonStr(c.Name)+`}`)
+		cropList = append(cropList, `{"name":`+jsonStr(c.Name)+`,"seedRes":`+itoa(c.SeedRes)+`,"seedCost":`+i64(c.SeedCost)+`,"growSec":`+i64(int64(c.GrowTime.Seconds()))+`,"units":`+i64(c.Units)+`,"food":`+i64(c.FoodValue)+`,"gold":`+i64(c.GoldValue)+`,"sprite":`+jsonStr(c.Name)+`}`)
 	}
 	sb.WriteString(`,"crops":[` + strings.Join(cropList, ",") + `]`)
+
+	// Islands: the tile map every island shares, plot prices and depot sizes.
+	isleRows := make([]string, IsleH)
+	for i := range isleMap {
+		isleRows[i] = isleMap[i]
+	}
+	var plotPrices, caps, upgrades []string
+	for _, c := range plotCosts {
+		plotPrices = append(plotPrices, i64(c))
+	}
+	for l := range depotCap {
+		caps = append(caps, i64(depotCap[l]))
+		u := depotUpgrade[l]
+		upgrades = append(upgrades, "["+i64(u[0])+","+i64(u[1])+","+i64(u[2])+","+i64(u[3])+"]")
+	}
+	sb.WriteString(`,"island":{"w":` + itoa(IsleW) + `,"h":` + itoa(IsleH) + `,"map":` + jsonStrList(isleRows) + `,"jetty":[` + itoa(isleJettyX) + `,` + itoa(isleJettyY) +
+		`],"plotCosts":[` + strings.Join(plotPrices, ",") + `],"depotCap":[` + strings.Join(caps, ",") + `],"depotUpgrade":[` + strings.Join(upgrades, ",") + `],"basePlots":` + itoa(BasePlots) + `}`)
 
 	// Avatars: option names, colour tables and the assembled bitmap of every
 	// hair x hat x tool combination (colours are applied by letter).

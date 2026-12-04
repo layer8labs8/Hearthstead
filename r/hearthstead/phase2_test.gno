@@ -487,35 +487,6 @@ func TestPrintPreview(t *testing.T) {
 	autumnDay := findSeasonNoon(Autumn)
 	summerNight := summerDay.Add(10 * time.Hour)
 
-	// Plant a lush farm patch right next to the Windmill (sprout, watered growing, ripe crops!).
-	demoPlots := []struct {
-		crop    int
-		x, y    int
-		stage   int // 0 sprout, 1 growing, 2 ripe
-		watered bool
-	}{
-		{CropWheat, 59, 66, 2, true},
-		{CropPumpkin, 60, 66, 2, true},
-		{CropTurnip, 59, 67, 2, false},
-		{CropSunberry, 60, 67, 2, true},
-		{CropWheat, 61, 67, 1, true},
-		{CropTurnip, 61, 68, 0, false},
-	}
-	for i, dp := range demoPlots {
-		p := &Plot{ID: i + 1, Crop: dp.crop, X: dp.x, Y: dp.y, Owner: chainAddr(500), Watered: dp.watered}
-		switch dp.stage {
-		case 0:
-			p.Planted = summerDay.Add(-2 * time.Minute)
-			p.ReadyAt = summerDay.Add(10 * time.Minute)
-		case 1:
-			p.Planted = summerDay.Add(-40 * time.Minute)
-			p.ReadyAt = summerDay.Add(20 * time.Minute)
-		default:
-			p.Planted = summerDay.Add(-2 * time.Hour)
-			p.ReadyAt = summerDay.Add(-time.Minute)
-		}
-		indexPlot(p)
-	}
 
 	spots := [][2]int{{63, 64}, {65, 64}, {63, 66}, {65, 66}, {61, 65}, {67, 65}, {61, 64}, {67, 64}, {63, 68}, {66, 68}}
 	for i, sp := range spots {

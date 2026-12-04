@@ -75,7 +75,6 @@
     S.level = live.level;
     S.buildings = live.buildings.map(([id, kind, x, y]) => ({ id, kind, x, y }));
     S.sites = live.sites;
-    S.plots = live.plots;
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     me = live.me || null;
@@ -83,21 +82,32 @@
     S.npcs = live.villagers.filter((v) => !me || v.name !== me.name).map((v) => {
       const n = old.get(v.name) || { name: v.name, px: v.x, py: v.y, path: [], next: 0 };
       n.goal = [v.x, v.y];
+      if (n.at !== v.at) { n.px = v.x; n.py = v.y; n.path = []; } // they sailed somewhere
+      n.at = v.at;
       n.look = lookObj(v.look);
       if (v.say && (!n.say || n.say.text !== v.say)) n.say = { text: v.say, until: Date.now() + 6000 };
       return n;
     });
     if (!me) return;
     const mine = live.villagers.find((v) => v.name === me.name);
+    const isle = live.isle;
+    if (isle.owner === me.name) S.home = isle; else S.visit = isle;
     if (!S.player) {
-      S.player = { name: me.name, look: mine ? lookObj(mine.look) : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 }, px: me.x, py: me.y, path: [], face: [0, 1] };
+      S.player = { name: me.name, look: mine ? lookObj(mine.look) : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 }, path: [], face: [0, 1] };
       document.querySelector("#hud").classList.remove("hidden");
+      force = true;
     }
-    if (force) { S.player.px = me.x; S.player.py = me.y; S.player.path = []; }
+    if (!force && (S.at || "").toLowerCase() === me.at.toLowerCase()) S.at = me.at; // the chain spells names right
+    if (force) {
+      S.at = me.at;
+      Object.assign(S.player, me.at ? { px: me.ix, py: me.iy } : { px: me.x, py: me.y }, { vx: me.x, vy: me.y, path: [] });
+      setScene();
+    }
     Object.assign(S.player, { res: me.res, iron: me.iron, rep: me.rep, energyDay: dayOf(Date.now()), energyUsed: me.maxEnergy - me.energy });
     RULES.maxEnergy = me.maxEnergy;
-    MAX_OWN_PLOTS = me.maxPlots;
-    reported = [me.x, me.y];
+    S.player.maxPlots = me.maxPlots;
+    setScene();
+    if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
   }
 
   async function refresh(force) {
@@ -201,6 +211,12 @@
       case "mine": return call("Mine", args);
       case "forage": return call("Forage", []);
       case "plant": return call("Plant", [D.crops[args[0]].name, args[1], args[2]]);
+      case "buyPlot": return call("BuyPlot", args);
+      case "sell": return call("Sell", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].gold]);
+      case "cook": return call("Cook", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].food]);
+      case "upgradeDepot": return call("UpgradeDepot", []);
+      case "goHome": return call("GoHome", []);
+      case "goValley": return call("GoValley", []);
       case "water": return call("Water", args);
       case "harvest": return call("Harvest", args);
       case "contribute": return call("Contribute", [args[0], RES_NAMES[args[1]], -got[0][1]]);
@@ -208,11 +224,16 @@
     }
     return null;
   }
-  const STAY_PUT = new Set(["Contribute", "SetLook"]);
+  // Calls that don't need you standing anywhere in particular.
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley"]);
+  // Where a call leaves you: on the jetty, or somewhere in the valley (null:
+  // unknown, so the next action reports where you are).
+  const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
 
-  function enqueue(c) {
+  function enqueue(c, x, y) {
     const p = S.player;
-    queue.push({ x: Math.round(p.px), y: Math.round(p.py), c });
+    if (x === undefined) { x = Math.round(p.px); y = Math.round(p.py); }
+    queue.push({ x, y, c });
     flush();
   }
   async function flush() {
@@ -228,6 +249,7 @@
         pos = [it.x, it.y];
       }
       msgs.push(it.c);
+      if (it.c.func in ARRIVE) pos = ARRIVE[it.c.func]();
     }
     let failed = false;
     try {
@@ -298,7 +320,7 @@
       for (const slot of Object.keys(PREMIUM)) if (PREMIUM[slot][plain[slot]]) plain[slot] = 0;
       try {
         await ownerSign([call("Join", [name]), call("SetLook", lookArgs(plain)), ...(await grantMsgs())], "approve joining in your wallet");
-        toast("Welcome, " + name + "! Click a tree to chop it.");
+        toast("Welcome, " + name + "! Chop trees in the valley, then press H to sail home to your island.");
       } catch (e) {
         toast(errText(e), true);
         openCreator(true);
@@ -306,7 +328,18 @@
     },
     send(name, args, got) {
       const c = toCall(name, args, got);
-      if (c) enqueue(c);
+      if (!c) return;
+      if (c.func === "GoHome") enqueue(c, S.player.vx, S.player.vy); // walk there in the valley, then sail
+      else enqueue(c);
+    },
+    visit(name) {
+      const p = S.player;
+      p.vx = Math.round(p.px); p.vy = Math.round(p.py);
+      enqueue(call("Visit", [name]), p.vx, p.vy);
+      S.at = name; S.visit = { owner: name, plots: [], produce: [0, 0, 0, 0], depotLevel: 1 };
+      p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
+      setScene();
+      toast("Sailing to " + name + "'s island…");
     },
     setLook(look) { enqueue(call("SetLook", lookArgs(look))); },
   };

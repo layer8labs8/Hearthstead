@@ -48,10 +48,7 @@ func reset() {
 	festivalEnd = time.Time{}
 	festivalHost = ""
 	festivalCount = 0
-	plots = nil
-	chunkPlots = map[int][]*Plot{}
-	plotAt = map[int]*Plot{}
-	nextPlot = 1
+	islands = map[address]*Island{}
 	townChat = nil
 	mailboxes = map[address][]ChatMessage{}
 	townMotto = ""

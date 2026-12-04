@@ -300,15 +300,9 @@ func renderHome(now time.Time) string {
 	}
 	sb.WriteString("<gno-form exec=\"Say\">\n  <gno-input name=\"message\" type=\"text\" placeholder=\"Say something to the village...\" />\n</gno-form>\n\n[Open full chat & mail →](" + page("chat") + ")\n\n")
 	sb.WriteString("<gno-columns-sep />\n\n")
-	ripeCount := 0
-	for _, p := range plots {
-		if !now.Before(p.ReadyAt) {
-			ripeCount++
-		}
-	}
-	sb.WriteString("### 🌱 Village Fields (" + strconv.Itoa(len(plots)) + " plots, " + strconv.Itoa(ripeCount) + " ripe)\n\n")
-	sb.WriteString("Plant **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)**, or **Sunberries (6h)** directly on the map. Water a neighbour's crop for **+2 🪙 & +8 rep**!\n\n")
-	sb.WriteString("[🌱 Open Farm & Water Plots →](" + page("farm") + ") · [🧺 Harvest All (1 tx)](" + action("HarvestAll") + ")\n\n")
+	sb.WriteString("### 🏝️ Island Farms (" + strconv.Itoa(growingCrops()) + " crops growing)\n\n")
+	sb.WriteString("Every villager has an **island of their own**: buy plots with gold, plant **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)** or **Sunberries (6h)**, and fill your depot. Sail to a friend's island and water their crops for **+2 🪙 & +8 rep**!\n\n")
+	sb.WriteString("[🏝️ Your island →](" + page("farm") + ") · [⛵ Go Home](" + action("GoHome") + ")\n\n")
 	sb.WriteString("</gno-columns>\n\n")
 
 	// ---- Quick-Start / Join + Wallet & HEARTH Token onboarding
@@ -608,9 +602,7 @@ func renderVillager(name string, now time.Time) string {
 				sb.WriteString(" · [⛏️ Mine Iron (" + coordName(mx, my) + ")](" + action("Mine", "x", itoa(mx), "y", itoa(my)) + ")")
 			}
 		}
-		if (centerT == TGrass || centerT == TFlowers) && builtAt[key(v.X, v.Y)] == 0 && siteAt[key(v.X, v.Y)] == 0 && plotAt[key(v.X, v.Y)] == nil {
-			sb.WriteString(" · [🥕 Plant Turnip here](" + action("Plant", "crop", "turnip", "x", itoa(v.X), "y", itoa(v.Y)) + ")")
-		}
+
 		sb.WriteString("\n\n")
 	case now.Before(v.JobEnd):
 		j := jobs[v.Job]
@@ -646,44 +638,30 @@ func renderVillager(name string, now time.Time) string {
 		sb.WriteString("**Name carved on:** " + strings.Join(names, ", ") + "\n\n")
 	}
 
-	// ---- Villager's planted crops & direct mailbox
-	var myPlots []*Plot
-	myRipe := 0
-	for _, p := range plots {
-		if p.Owner == v.Addr {
-			myPlots = append(myPlots, p)
+	// ---- Villager's island & direct mailbox
+	is := peekIsland(v.Addr)
+	growing, myRipe := 0, 0
+	for _, p := range is.Plots {
+		if p.Crop >= 0 {
+			growing++
 			if !now.Before(p.ReadyAt) {
 				myRipe++
 			}
 		}
 	}
 	inbox := mailboxes[v.Addr]
-	if len(myPlots) > 0 || len(inbox) > 0 {
+	{
 		sb.WriteString("<gno-columns>\n\n")
-		sb.WriteString("#### 🌱 Planted Crops (" + strconv.Itoa(len(myPlots)) + "/" + strconv.Itoa(v.maxPlots()) + ")\n\n")
-		if len(myPlots) == 0 {
-			sb.WriteString("No active crops. [Visit Farm →](" + page("farm") + ")\n\n")
-		} else {
-			if myRipe > 0 {
-				sb.WriteString("[🧺 Harvest All Ripe (" + strconv.Itoa(myRipe) + ") in 1 tx](" + action("HarvestAll") + ")\n\n")
-			}
-			for _, p := range myPlots {
-				c := crops[p.Crop]
-				line := "- " + c.Emoji + " **" + capFirst(c.Name) + "** at [" + coordName(p.X, p.Y) + "](" + mapLink(p.X, p.Y) + ")"
-				if !now.Before(p.ReadyAt) {
-					line += " · ✅ **Ripe!** [Harvest](" + action("Harvest", "x", itoa(p.X), "y", itoa(p.Y)) + ")"
-				} else {
-					line += " · ready in " + dur(p.ReadyAt.Sub(now))
-					if p.Watered {
-						line += " 💧"
-					} else {
-						line += " · [💧 Water](" + action("Water", "x", itoa(p.X), "y", itoa(p.Y)) + ")"
-					}
-				}
-				sb.WriteString(line + "\n")
-			}
-			sb.WriteString("\n")
+		sb.WriteString("#### 🏝️ Island (" + strconv.Itoa(len(is.Plots)) + "/" + strconv.Itoa(v.maxPlots()) + " plots, " + strconv.Itoa(growing) + " growing)\n\n")
+		sb.WriteString("Depot " + i64(is.stored()) + "/" + i64(depotCap[is.DepotLevel]) + ":")
+		for _, c := range crops {
+			sb.WriteString(" " + c.Emoji + " " + i64(is.Produce[c.ID]))
 		}
+		sb.WriteString("\n\n")
+		if myRipe > 0 {
+			sb.WriteString("[🧺 Harvest All Ripe (" + strconv.Itoa(myRipe) + ") in 1 tx](" + action("HarvestAll") + ")\n\n")
+		}
+		sb.WriteString("[Open your island →](" + page("farm") + ")\n\n")
 		sb.WriteString("<gno-columns-sep />\n\n")
 		sb.WriteString("#### 📬 Direct Mail (" + strconv.Itoa(len(inbox)) + ")\n\n")
 		if len(inbox) == 0 {
@@ -981,54 +959,37 @@ func renderBank() string {
 
 func renderFarm(now time.Time) string {
 	var sb strings.Builder
-	sb.WriteString("# 🌱 Hearthstead Farm & Crops\n\n" + navBar())
-	sb.WriteString("Sow crops directly on any open grass or meadow tile within " + itoa(BuildReach) + " tiles of where you stand (up to " + itoa(MaxOwnPlots) + " plots per villager). Watering cuts remaining grow time by **40%** and boosts yield by **+25%** — and watering a neighbour's plot earns **+" + i64(NeighborWaterGold) + " 🪙 & +" + i64(NeighborWaterRep) + " rep** (up to " + itoa(MaxNeighborWaters) + "/day)! Rainy days auto-water new plots, and Wells within " + itoa(WellIrrigationRange) + " tiles speed growth by 20%.\n\n")
-
-	sb.WriteString("| Crop | Seed Cost | Grow Time | Base Harvest | Bonus |\n|---|---|---|---|---|\n")
+	sb.WriteString("# 🏝️ Hearthstead Islands\n\n" + navBar())
+	sb.WriteString("Every villager has a " + itoa(IsleW) + "x" + itoa(IsleH) + " island of their own. The valley is for gathering and building together; farming happens at home.\n\n")
+	sb.WriteString("1. [⛵ GoHome](" + action("GoHome") + ") sails you to your island; [GoValley](" + action("GoValley") + ") sails back to where you left the valley.\n")
+	sb.WriteString("2. **BuyPlot** lays a plot of soil on grass. Your first plot costs " + i64(plotCosts[0]) + " 🪙, then " + i64(plotCosts[1]) + ", " + i64(plotCosts[2]) + ", " + i64(plotCosts[3]) + "... up to " + itoa(BasePlots) + " plots (" + itoa(BasePlots+2*MaxExtraPlots) + " with ExpandFarm).\n")
+	sb.WriteString("3. **Plant** seeds on your plots, **Water** them (40% faster, +1 crop) and **Harvest** into your depot.\n")
+	sb.WriteString("4. At the depot, **Sell** produce for gold or **Cook** it into food. **UpgradeDepot** stores more.\n")
+	sb.WriteString("5. **Visit** a friend's island to water their crops: +" + i64(NeighborWaterGold) + " 🪙 and +" + i64(NeighborWaterRep) + " rep, up to " + itoa(MaxNeighborWaters) + " a day.\n\n")
+	sb.WriteString("| Crop | Seed | Grows | Harvest | Cook | Sell |\n|---|---|---|---|---|---|\n")
 	for _, c := range crops {
-		bonus := "+" + i64(c.Rep) + " rep"
-		if c.ID == CropPumpkin {
-			bonus = "+3 🪙 in Autumn, +" + i64(c.Rep) + " rep"
-		} else if c.BonusRes >= 0 {
-			bonus = "+" + i64(c.BonusOut) + " " + resEmoji[c.BonusRes] + ", +" + i64(c.Rep) + " rep"
-		}
-		sb.WriteString("| " + c.Emoji + " **" + capFirst(c.Name) + "** | " + i64(c.SeedCost) + " " + resEmoji[c.SeedRes] + " | " + dur(c.GrowTime) + " | " + i64(c.BaseOut) + " " + resEmoji[c.YieldRes] + " | " + bonus + " |\n")
+		sb.WriteString("| " + c.Emoji + " **" + capFirst(c.Name) + "** | " + i64(c.SeedCost) + " " + resEmoji[c.SeedRes] + " | " + dur(c.GrowTime) + " | " + i64(c.Units) + " | " + i64(c.FoodValue) + " 🌾 each | " + i64(c.GoldValue) + " 🪙 each |\n")
 	}
-
+	sb.WriteString("\nDepot sizes: ")
+	for l := 1; l <= MaxDepotLevel; l++ {
+		sb.WriteString("level " + itoa(l) + " holds " + i64(depotCap[l]))
+		if l > 1 {
+			sb.WriteString(" (" + depotUpgrade[l].String() + ")")
+		}
+		if l < MaxDepotLevel {
+			sb.WriteString(" · ")
+		}
+	}
 	cropNames := make([]string, len(crops))
 	for i, c := range crops {
 		cropNames[i] = c.Name
 	}
-	sb.WriteString("\n<gno-columns>\n\n### 🌱 Plant a crop\n\n<gno-form exec=\"Plant\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n\n")
-	sb.WriteString("<gno-columns-sep />\n\n### 🧺 Batch Harvest\n\nReap all of your ripe plots across the world in **1 single low-fee transaction**:\n\n[🧺 Harvest All Ripe Crops](" + action("HarvestAll") + ")\n\n</gno-columns>\n\n")
-
-	sb.WriteString("### 🌾 Active Plots (" + strconv.Itoa(len(plots)) + ")\n\n")
-	if len(plots) == 0 {
-		sb.WriteString("No crops planted yet. Stand on open grass and plant the first Turnip or Wheat plot!\n")
-		return sb.String()
-	}
-	sb.WriteString("| Crop | Location | Grower | Status | Action |\n|---|---|---|---|---|\n")
-	lim := minInt(len(plots), 30)
-	for i := len(plots) - 1; i >= len(plots)-lim; i-- {
-		p := plots[i]
-		c := crops[p.Crop]
-		status := dur(p.ReadyAt.Sub(now)) + " left"
-		act := "[💧 Water](" + action("Water", "x", itoa(p.X), "y", itoa(p.Y)) + ")"
-		if p.Watered {
-			status += " 💧"
-			act = "Watered"
-		}
-		if p.Fertilized {
-			status += " ✨"
-		} else if now.Before(p.ReadyAt) {
-			act += " · [✨ Fertilize](" + action("Fertilize", "x", itoa(p.X), "y", itoa(p.Y)) + ")"
-		}
-		if !now.Before(p.ReadyAt) {
-			status = "✅ **Ripe!**"
-			act = "[🌾 Harvest](" + action("Harvest", "x", itoa(p.X), "y", itoa(p.Y)) + ")"
-		}
-		sb.WriteString("| " + c.Emoji + " " + capFirst(c.Name) + " | [" + coordName(p.X, p.Y) + "](" + mapLink(p.X, p.Y) + ") | " + villagerLink(p.Owner) + " | " + status + " | " + act + " |\n")
-	}
+	sb.WriteString("\n\n<gno-columns>\n\n### 🌱 Plant\n\n<gno-form exec=\"Plant\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n\n")
+	sb.WriteString("### 🟫 Buy a plot\n\n<gno-form exec=\"BuyPlot\">\n  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n\n")
+	sb.WriteString("<gno-columns-sep />\n\n### 🧺 Harvest & depot\n\n[🧺 Harvest All](" + action("HarvestAll") + ") · [📦 Upgrade Depot](" + action("UpgradeDepot") + ")\n\n")
+	sb.WriteString("<gno-form exec=\"Sell\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"how many\" />\n</gno-form>\n\n")
+	sb.WriteString("<gno-form exec=\"Visit\">\n  <gno-input name=\"name\" type=\"text\" placeholder=\"Visit a villager\" />\n</gno-form>\n\n</gno-columns>\n\n")
+	sb.WriteString("**" + strconv.Itoa(len(islands)) + " islands settled, " + strconv.Itoa(growingCrops()) + " crops growing.**\n")
 	return sb.String()
 }
 

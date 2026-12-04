@@ -53,6 +53,8 @@ type Villager struct {
 	LastSaid      string
 	LastSaidAt    time.Time
 	LastMove      time.Time // when Walk last moved this villager
+	OnIsle        address   // whose island you stand on; empty in the valley
+	IX, IY        int       // where you stand on that island
 	MerchantSeen  int64 // season index of last Wandering Merchant deal (-1 = none)
 	Jobs          int64 // jobs completed
 	TavernDays    int64
@@ -184,8 +186,6 @@ func (v *Villager) walking(now time.Time) bool { return now.Before(v.ArriveAt) }
 
 func (v *Villager) maxEnergy() int { return MaxEnergy + v.ExtraEnergy }
 
-func (v *Villager) maxPlots() int { return MaxOwnPlots + 2*v.ExtraPlots }
-
 func (v *Villager) energyLeft(now time.Time) int {
 	if v.EnergyDay != dayOf(now) {
 		return v.maxEnergy()
@@ -253,6 +253,7 @@ func Join(cur realm, name string) {
 // work or travel again until you arrive.
 func Travel(cur realm, x, y int) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	pruneWalkers(now)
@@ -330,6 +331,7 @@ func buyGold(v *Villager, sent chain.Coins) {
 // water, or "trading" anywhere.
 func StartJob(cur realm, job string) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	j, ok := jobByName(job)
@@ -399,6 +401,7 @@ func collectJob(v *Villager, now time.Time) {
 // in a single transaction, cutting player gas fees in half.
 func CollectAndStart(cur realm, job string) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	collectJob(v, now)
@@ -419,6 +422,7 @@ func CollectAndStart(cur realm, job string) {
 // 1 of your MaxEnergy daily actions. Uses a single 3x3 scan for minimal gas.
 func Forage(cur realm) (string, int64) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	if v.Job != noJob {

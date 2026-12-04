@@ -70,15 +70,6 @@ func renderAPILive(name string, now time.Time) string {
 			`,"need":` + jsonInts(s.Need[0], s.Need[1], s.Need[2], s.Need[3]) + `,"paid":` + jsonInts(s.Paid[0], s.Paid[1], s.Paid[2], s.Paid[3]) +
 			`,"by":` + strconv.Quote(nameOf(s.By)) + `}`)
 	}
-	sb.WriteString(`],"plots":[`)
-	for i, p := range plots {
-		if i > 0 {
-			sb.WriteString(",")
-		}
-		sb.WriteString(`{"id":` + itoa(p.ID) + `,"crop":` + itoa(p.Crop) + `,"x":` + itoa(p.X) + `,"y":` + itoa(p.Y) +
-			`,"owner":` + strconv.Quote(nameOf(p.Owner)) + `,"planted":` + ms(p.Planted) + `,"readyAt":` + ms(p.ReadyAt) +
-			`,"watered":` + jsonBool(p.Watered) + `}`)
-	}
 	sb.WriteString(`],"stumps":[`)
 	first := true
 	for k, until := range stumps {
@@ -116,7 +107,11 @@ func renderAPILive(name string, now time.Time) string {
 		if recentSpeaker(v, now) {
 			say = v.LastSaid
 		}
-		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
+		x, y, at := v.X, v.Y, ""
+		if v.onIsland() {
+			x, y, at = v.IX, v.IY, nameOf(v.OnIsle)
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(x) + `,"y":` + itoa(y) + `,"at":` + strconv.Quote(at) +
 			`,"look":` + jsonInts(int64(l.Skin), int64(l.Hair), int64(l.HairColor), int64(l.Shirt), int64(l.Pants), int64(l.Hat), int64(l.Gloves), int64(l.Tool)) +
 			`,"say":` + strconv.Quote(say) + `}`)
 	}
@@ -128,8 +123,30 @@ func renderAPILive(name string, now time.Time) string {
 		sb.WriteString(`,"me":{"name":` + strconv.Quote(v.Name) + `,"addr":"` + a.String() + `","x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
 			`,"res":` + jsonInts(v.Res[0], v.Res[1], v.Res[2], v.Res[3]) + `,"iron":` + i64(v.Iron) + `,"rep":` + i64(v.Rep) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
-			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) + `}`)
+			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
+			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) + `}`)
+		// The island you stand on, or your own while you are in the valley.
+		isle := a
+		if v.onIsland() {
+			isle = v.OnIsle
+		}
+		sb.WriteString(`,"isle":` + jsonIsland(peekIsland(isle), now))
 	}
 	sb.WriteString(`}`)
+	return sb.String()
+}
+
+func jsonIsland(is *Island, now time.Time) string {
+	var sb strings.Builder
+	sb.WriteString(`{"owner":` + strconv.Quote(nameOf(is.Owner)) + `,"depotLevel":` + itoa(is.DepotLevel) + `,"depotCap":` + i64(depotCap[is.DepotLevel]) +
+		`,"produce":` + jsonInts(is.Produce[0], is.Produce[1], is.Produce[2], is.Produce[3]) + `,"plots":[`)
+	for i, p := range is.Plots {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"x":` + itoa(p.X) + `,"y":` + itoa(p.Y) + `,"crop":` + itoa(p.Crop) + `,"planted":` + ms(p.Planted) +
+			`,"readyAt":` + ms(p.ReadyAt) + `,"watered":` + jsonBool(p.Watered) + `,"fertilized":` + jsonBool(p.Fertilized) + `}`)
+	}
+	sb.WriteString(`]}`)
 	return sb.String()
 }

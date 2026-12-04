@@ -293,9 +293,6 @@ func checkPlacement(k Kind, x, y int) {
 	if _, ok := siteAt[key(x, y)]; ok {
 		panic(coordName(x, y) + " is already a construction site")
 	}
-	if _, ok := plotAt[key(x, y)]; ok {
-		panic(coordName(x, y) + " has a crop growing on it")
-	}
 	if k.Radius > 0 && kindNear(k.ID, x, y, k.Radius) {
 		panic("there is already a " + k.Name + " within " + strconv.Itoa(k.Radius) + " tiles")
 	}
@@ -305,6 +302,7 @@ func checkPlacement(k Kind, x, y int) {
 // you stand. It costs ProposeFee gold.
 func Propose(cur realm, building string, x, y int) int {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	sweep(now)

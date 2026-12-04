@@ -20,15 +20,20 @@ const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 const LEVEL_NAMES = ["", "Hamlet", "Village", "Town", "City"];
 const RULES = D.rules;
 const PROPOSE_FEE = 5, BOOST_RADIUS = 6, MAX_OWN_SITES = 2;
-let MAX_OWN_PLOTS = 6;
 const GRASS = [["#86cf5a", "#6fb848"], ["#6fbf45", "#5aa536"], ["#c4a24a", "#a98a3a"], ["#e8f0f4", "#cfdbe2"]];
 const ROAD = [["#c29f6d", "#9e7c4f"], ["#c29f6d", "#9e7c4f"], ["#a4acb4", "#7e8790"], ["#b2bac2", "#87919c"], ["#dfe4e8", "#c9b37e"]];
 const MM_COLORS = ["#7ec850", "#2f7d32", "#8a8f96", "#2b6cb0", "#e8d59a", "#9bd46a"];
 const SPEED = 5; // tiles per second
 
-const inWorld = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-const terrainAt = (x, y) => inWorld(x, y) ? D.world.terrain.charCodeAt(y * W + x) - 48 : T.WATER;
-const landmarkAt = (x, y) => inWorld(x, y) ? D.world.landmarks.charCodeAt(y * W + x) - 48 : L.NONE;
+// Two places to be: the shared valley, or an island (ISLE is the island on
+// screen, null in the valley). Every map lookup below asks the current one.
+const ISL = D.island, IW = ISL.w, IH = ISL.h;
+const ISLE_T = { "~": 3, s: 4, J: 4, g: 0, H: 0, D: 0 };
+let ISLE = null;
+const isleChar = (x, y) => x >= 0 && y >= 0 && x < IW && y < IH ? ISL.map[y][x] : "~";
+const inWorld = (x, y) => x >= 0 && y >= 0 && (ISLE ? x < IW && y < IH : x < W && y < H);
+const terrainAt = (x, y) => ISLE ? ISLE_T[isleChar(x, y)] : inWorld(x, y) ? D.world.terrain.charCodeAt(y * W + x) - 48 : T.WATER;
+const landmarkAt = (x, y) => !ISLE && inWorld(x, y) ? D.world.landmarks.charCodeAt(y * W + x) - 48 : L.NONE;
 const key = (x, y) => y * W + x;
 const dist = (x1, y1, x2, y2) => Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
 const buildable = (t) => t === T.GRASS || t === T.FLOWERS || t === T.SAND;
@@ -124,7 +129,7 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v2";
+const SAVE_KEY = "hearthstead-demo-v3";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.TAVERN, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63], [K.WINDMILL, 58, 69],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
@@ -134,18 +139,12 @@ const NPC_NAMES = ["Mira", "Tobin", "Wren", "Oskar", "Lena", "Pip", "Hale", "Jun
 
 function newWorld() {
   const now = Date.now();
-  const s = { buildings: [], sites: [], plots: [], stumps: {}, mined: {}, nextSite: 2, nextPlot: 1, level: 2, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [] };
+  const s = { buildings: [], sites: [], stumps: {}, mined: {}, nextSite: 2, level: 2, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
   for (const [k, x, y] of DEMO_LAYOUT) {
     const ok = k === K.BRIDGE ? terrainAt(x, y) === T.WATER : buildable(terrainAt(x, y));
     if (ok) s.buildings.push({ kind: k, x, y });
   }
   s.sites.push({ id: 1, kind: K.HOUSE, x: 64, y: 67, need: D.kinds.costs[K.HOUSE].slice(), paid: [28, 6, 0, 0], by: "Mira" });
-  const crops = [[1, 61, 70, 0.2], [2, 62, 70, 0.6], [0, 61, 71, 1.1], [3, 62, 71, 0.4]];
-  for (const [c, x, y, f] of crops) {
-    if (terrainAt(x, y) !== T.GRASS && terrainAt(x, y) !== T.FLOWERS) continue;
-    const grow = D.crops[c].growSec * 1000;
-    s.plots.push({ id: s.nextPlot++, crop: c, x, y, owner: "Mira", planted: now - grow * f, readyAt: now - grow * f + grow, watered: false });
-  }
   NPC_NAMES.forEach((name, i) => {
     const spots = [[63, 64], [65, 64], [63, 66], [65, 66], [61, 66], [67, 65], [61, 64], [67, 64]];
     const [x, y] = spots[i];
@@ -153,8 +152,9 @@ function newWorld() {
   });
   return s;
 }
+function newIsland() { return { owner: "", plots: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
 function emptyWorld() {
-  return { buildings: [], sites: [], plots: [], stumps: {}, mined: {}, nextSite: 1, nextPlot: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [] };
+  return { buildings: [], sites: [], stumps: {}, mined: {}, nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
 }
 let S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
@@ -163,11 +163,29 @@ function load() {
 function save() { if (LIVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
 
 // ---------------------------------------------------------------- lookups
-function buildingAt(x, y) { return S.buildings.find((b) => b.x === x && b.y === y); }
-function siteAt(x, y) { return S.sites.find((b) => b.x === x && b.y === y); }
-function plotAt(x, y) { return S.plots.find((p) => p.x === x && p.y === y); }
+const ISLE_HOUSE = { kind: K.HOUSE }, ISLE_DEPOT = { kind: -1, depot: true };
+function buildingAt(x, y) {
+  if (ISLE) { const c = isleChar(x, y); return c === "H" ? ISLE_HOUSE : c === "D" ? ISLE_DEPOT : undefined; }
+  return S.buildings.find((b) => b.x === x && b.y === y);
+}
+function siteAt(x, y) { return ISLE ? undefined : S.sites.find((b) => b.x === x && b.y === y); }
+function plotAt(x, y) { return ISLE ? ISLE.plots.find((p) => p.x === x && p.y === y) : undefined; }
+const atHome = () => !!S.player && S.at === S.player.name;
+const maxPlots = () => (S.player && S.player.maxPlots) || ISL.basePlots;
+const stored = (is) => is.produce.reduce((a, b) => a + b, 0);
+// setScene points ISLE at the island the player stands on (or null) and fits the HUD to it.
+function setScene() {
+  ISLE = !S.player || !S.at ? null : S.at === S.player.name ? S.home : S.visit;
+  const on = (sel, show) => { const el = document.querySelector(sel); if (el) el.classList.toggle("hidden", !show); };
+  on("#minimap", !ISLE);
+  on('#bar [data-act="forage"]', !ISLE); on('#bar [data-act="build"]', !ISLE);
+  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
+  const sail = document.querySelector('#bar [data-act="sail"]');
+  if (sail) sail.innerHTML = ISLE ? "⛵ Valley <kbd>H</kbd>" : "⛵ Home <kbd>H</kbd>";
+}
 function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
 function walkable(x, y) {
+  if (ISLE) return "sgJ".includes(isleChar(x, y));
   const t = terrainAt(x, y);
   if (t === T.WATER) { const b = buildingAt(x, y); return !!(b && b.kind === K.BRIDGE); }
   return inWorld(x, y) && t !== T.MOUNTAIN;
@@ -204,6 +222,7 @@ function nearPlayer(x, y, reach) { return dist(Math.round(S.player.px), Math.rou
 const Actions = {
   chop(x, y) {
     const now = Date.now();
+    valleyOnly();
     if (terrainAt(x, y) !== T.FOREST) throw new Error("There is no tree there.");
     if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to chop.");
     if (treeStage(x, y, now) < 2) throw new Error("This tree is still regrowing.");
@@ -217,6 +236,7 @@ const Actions = {
   },
   mine(x, y) {
     const now = Date.now();
+    valleyOnly();
     if (terrainAt(x, y) !== T.MOUNTAIN) throw new Error("There is no rock there.");
     if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to mine.");
     if (rockMined(x, y, now)) throw new Error("This vein is regenerating.");
@@ -233,6 +253,7 @@ const Actions = {
   },
   forage() {
     const now = Date.now();
+    valleyOnly();
     const x = Math.round(S.player.px), y = Math.round(S.player.py);
     spendEnergy(now);
     let has = new Set(), lm = new Set();
@@ -247,51 +268,111 @@ const Actions = {
     S.player.res[res] += n;
     return [[res, n]];
   },
+  goHome() {
+    const p = S.player;
+    if (S.at === p.name) throw new Error("You are already home.");
+    if (!S.at) { p.vx = Math.round(p.px); p.vy = Math.round(p.py); }
+    S.at = p.name; S.visit = null;
+    p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
+    setScene();
+    return [];
+  },
+  goValley() {
+    const p = S.player;
+    if (!S.at) throw new Error("You are already in the valley.");
+    S.at = ""; S.visit = null;
+    p.px = p.vx; p.py = p.vy; p.path = [];
+    setScene();
+    return [];
+  },
+  buyPlot(x, y) {
+    const is = mustHome();
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to lay a plot.");
+    if (isleChar(x, y) !== "g") throw new Error("Plots go on grass.");
+    if (plotAt(x, y)) throw new Error("There is already a plot there.");
+    if (is.plots.length >= maxPlots()) throw new Error("You have " + maxPlots() + " plots, your limit.");
+    const cost = ISL.plotCosts[is.plots.length];
+    if (S.player.res[R.GOLD] < cost) throw new Error("Your next plot costs " + cost + " gold.");
+    S.player.res[R.GOLD] -= cost;
+    is.plots.push({ x, y, crop: -1, planted: 0, readyAt: 0, watered: false, fertilized: false });
+    return [[R.GOLD, -cost]];
+  },
   plant(c, x, y) {
     const now = Date.now();
     const crop = D.crops[c];
-    const t = terrainAt(x, y);
-    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("You can only plant within " + RULES.buildReach + " tiles of where you stand.");
-    if (t !== T.GRASS && t !== T.FLOWERS) throw new Error("Crops only grow on grass or meadow.");
-    if (buildingAt(x, y) || siteAt(x, y) || plotAt(x, y)) throw new Error("That tile is taken.");
-    if (S.plots.filter((p) => p.owner === S.player.name).length >= MAX_OWN_PLOTS) throw new Error("You already tend " + MAX_OWN_PLOTS + " plots. Harvest one first.");
+    const is = mustHome();
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to plant.");
+    const p = plotAt(x, y);
+    if (!p) throw new Error("Buy a plot there first.");
+    if (p.crop >= 0) throw new Error("Something is already growing there.");
     if (S.player.res[crop.seedRes] < crop.seedCost) throw new Error("Planting " + crop.name + " costs " + crop.seedCost + " " + RES_NAMES[crop.seedRes] + ".");
     S.player.res[crop.seedRes] -= crop.seedCost;
     let grow = crop.growSec * 1000;
     if (seasonAt(now) === 3) grow = grow * 3 / 2;
-    if (countNear(K.WELL, x, y, 4) > 0) grow = grow * 0.8;
     const rain = currentWeather === 1;
     if (rain) grow = grow * 0.6;
-    S.plots.push({ id: S.nextPlot++, crop: c, x, y, owner: S.player.name, planted: now, readyAt: now + grow, watered: rain });
+    Object.assign(p, { crop: c, planted: now, readyAt: now + grow, watered: rain, fertilized: false });
+    void is;
     return [[crop.seedRes, -crop.seedCost]];
   },
   water(x, y) {
     const now = Date.now();
-    const p = plotAt(x, y);
-    if (!p) throw new Error("Nothing is planted there.");
+    if (!ISLE) throw new Error("Crops grow on islands. Sail home or visit a friend.");
     if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to water.");
+    const p = plotAt(x, y);
+    if (!p || p.crop < 0) throw new Error("Nothing is growing there.");
     if (p.watered) throw new Error("Already watered.");
     if (now >= p.readyAt) throw new Error("It is ripe: harvest it.");
     p.readyAt = now + (p.readyAt - now) * 0.6;
     p.watered = true;
-    if (p.owner !== S.player.name) { S.player.res[R.GOLD] += 2; S.player.rep += 8; return [[R.GOLD, 2]]; }
+    if (!atHome()) { S.player.res[R.GOLD] += 2; S.player.rep += 8; return [[R.GOLD, 2]]; }
     return [];
   },
   harvest(x, y) {
     const now = Date.now();
-    const p = plotAt(x, y);
-    if (!p) throw new Error("Nothing is planted there.");
-    if (p.owner !== S.player.name) throw new Error("That is " + p.owner + "'s crop. You can water it instead.");
+    const is = mustHome();
     if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to harvest.");
+    const p = plotAt(x, y);
+    if (!p || p.crop < 0) throw new Error("Nothing is growing there.");
     if (now < p.readyAt) throw new Error("Not ripe yet.");
     const c = D.crops[p.crop];
-    let out = Math.floor(c.out * (100 + (p.watered ? 25 : 0)) / 100);
+    let n = c.units + (p.watered ? 1 : 0) + (p.fertilized ? 1 : 0);
     const s = seasonAt(now);
-    if (s === 1) out = Math.floor(out * 125 / 100); else if (s === 3) out = Math.floor(out * 70 / 100);
-    S.player.res[c.yieldRes] += out;
-    S.player.rep += 2;
-    S.plots = S.plots.filter((q) => q !== p);
-    return [[c.yieldRes, out]];
+    if (s === 1) n++; else if (s === 3) n--;
+    n = Math.max(1, n);
+    const cap = ISL.depotCap[is.depotLevel];
+    if (stored(is) + n > cap) throw new Error("Your depot is full (" + cap + "). Sell, cook or upgrade it.");
+    is.produce[p.crop] += n;
+    floatText(x, y, "+" + n + " " + c.name);
+    Object.assign(p, { crop: -1, watered: false, fertilized: false });
+    return [];
+  },
+  sell(c, qty) {
+    const is = mustHome();
+    qty = Math.min(qty, is.produce[c]);
+    if (qty <= 0) throw new Error("Your depot has no " + D.crops[c].name + ".");
+    is.produce[c] -= qty;
+    const gold = qty * D.crops[c].gold;
+    S.player.res[R.GOLD] += gold;
+    return [[R.GOLD, gold]];
+  },
+  cook(c, qty) {
+    const is = mustHome();
+    qty = Math.min(qty, is.produce[c]);
+    if (qty <= 0) throw new Error("Your depot has no " + D.crops[c].name + ".");
+    is.produce[c] -= qty;
+    const food = qty * D.crops[c].food;
+    S.player.res[R.FOOD] += food;
+    return [[R.FOOD, food]];
+  },
+  upgradeDepot() {
+    const is = mustHome();
+    if (is.depotLevel >= ISL.depotCap.length - 1) throw new Error("Your depot is as big as it gets.");
+    const cost = ISL.depotUpgrade[is.depotLevel + 1];
+    if (cost.some((v, r) => S.player.res[r] < v)) throw new Error("A bigger depot costs " + costText(cost) + ".");
+    cost.forEach((v, r) => { S.player.res[r] -= v; });
+    is.depotLevel++;
+    return cost.map((v, r) => [r, -v]).filter(([, v]) => v);
   },
   contribute(site, r, amount) {
     const s = S.sites.find((q) => q.id === site);
@@ -312,6 +393,7 @@ const Actions = {
     return [[r, -amount]];
   },
   propose(k, x, y) {
+    valleyOnly();
     const t = terrainAt(x, y);
     if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("You can only build within " + RULES.buildReach + " tiles of where you stand.");
     if (S.level < KIND_LEVEL[k]) throw new Error(D.kinds.names[k] + " needs a " + LEVEL_NAMES[KIND_LEVEL[k]] + ".");
@@ -328,6 +410,14 @@ const Actions = {
     return [[R.GOLD, -PROPOSE_FEE]];
   },
 };
+function mustHome() {
+  if (!atHome()) throw new Error("Go home to your island first.");
+  return S.home;
+}
+function valleyOnly() {
+  if (S.at) throw new Error("You are on an island. Sail back to the valley first.");
+}
+const costText = (cost) => cost.map((v, r) => v ? v + " " + RES_NAMES[r] : "").filter(Boolean).join(", ");
 function nearTerrain(x, y, r, t) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (terrainAt(x + dx, y + dy) === t) return true;
   return false;
@@ -335,7 +425,7 @@ function nearTerrain(x, y, r, t) {
 function run(name, ...args) {
   try {
     const got = Actions[name](...args);
-    const onTile = ["chop", "mine", "water", "harvest", "plant"].includes(name);
+    const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot"].includes(name);
     const [ax, ay] = onTile ? args.slice(-2) : [S.player.px, S.player.py];
     got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
     if (name === "chop" || name === "mine") burst(args[0], args[1], name === "chop" ? "#8a5a2b" : "#9e9e9e");
@@ -404,7 +494,10 @@ addEventListener("keydown", (e) => {
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
   if (k === "f") run("forage");
   if (k === "b") openBuild();
-  if (k === "p") openSeeds();
+  if (k === "p" && atHome()) openSeeds();
+  if (k === "h") sail();
+  if (k === "i" && atHome()) openDepot();
+  if (k === "l" && atHome()) startPlot();
   if (k === "c") openCreator(false);
   if (k === "n") toggleNight();
   if (k === "e" || k === " ") actOnFacing();
@@ -422,6 +515,9 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
   if (a === "forage") run("forage");
   if (a === "build") openBuild();
   if (a === "plant") openSeeds();
+  if (a === "sail") sail();
+  if (a === "depot") openDepot();
+  if (a === "plot") startPlot();
   if (a === "wardrobe") openCreator(false);
   if (a === "night") toggleNight();
 }));
@@ -434,20 +530,32 @@ const isNightNow = () => { const h = new Date().getUTCHours(); return h >= 18 ||
 // What clicking a tile would do, and from how far.
 function intentFor(x, y) {
   const now = Date.now();
+  if (ISLE) return isleIntent(x, y, now);
   const t = terrainAt(x, y);
   const site = siteAt(x, y), plot = plotAt(x, y);
   if (site) return { label: "Help build " + D.kinds.names[site.kind], reach: 99, go: () => openSite(site) };
-  if (plot) {
-    const c = D.crops[plot.crop];
-    if (now >= plot.readyAt && plot.owner === S.player.name) return { label: "Harvest " + c.name, reach: RULES.buildReach, go: () => run("harvest", x, y) };
-    if (now < plot.readyAt && !plot.watered) return { label: "Water " + c.name, reach: RULES.buildReach, go: () => run("water", x, y) };
-    return { label: c.name + (now >= plot.readyAt ? " (ripe, " + plot.owner + "'s)" : " (growing)"), reach: 0 };
-  }
   if (t === T.FOREST) return treeStage(x, y, now) === 2 ? { label: "Chop tree", reach: RULES.gatherReach, go: () => run("chop", x, y) } : { label: "Young tree, regrowing", reach: 0 };
   if (t === T.MOUNTAIN) return rockMined(x, y, now) ? { label: "Vein regenerating", reach: 0 } : { label: "Mine rock", reach: RULES.gatherReach, go: () => run("mine", x, y) };
   const b = buildingAt(x, y);
   if (b) return { label: D.kinds.names[b.kind], reach: 0 };
-  if ((t === T.GRASS || t === T.FLOWERS) && selectedCrop >= 0) return { label: "Plant " + D.crops[selectedCrop].name + " (" + D.crops[selectedCrop].seedCost + " " + RES_NAMES[D.crops[selectedCrop].seedRes] + ")", reach: RULES.buildReach, go: () => run("plant", selectedCrop, x, y), walkFirst: true };
+  return null;
+}
+function isleIntent(x, y, now) {
+  const reach = RULES.buildReach, mine = atHome(), ch = isleChar(x, y);
+  const plot = plotAt(x, y);
+  if (plot) {
+    if (plot.crop < 0) {
+      const c = D.crops[selectedCrop];
+      return mine ? { label: "Plant " + c.name + " (" + c.seedCost + " " + RES_NAMES[c.seedRes] + ")", reach, go: () => run("plant", selectedCrop, x, y) } : { label: "Empty plot", reach: 0 };
+    }
+    const c = D.crops[plot.crop];
+    if (now >= plot.readyAt) return mine ? { label: "Harvest " + c.name, reach, go: () => run("harvest", x, y) } : { label: c.name + " (ripe)", reach: 0 };
+    if (!plot.watered) return { label: "Water " + c.name + (mine ? "" : " (+2 gold)"), reach, go: () => run("water", x, y) };
+    return { label: c.name + " · " + fmtDur(plot.readyAt - now) + " left 💧", reach: 0 };
+  }
+  if (ch === "D") return mine ? { label: "Depot", reach: 99, go: openDepot } : { label: S.at + "'s depot", reach: 0 };
+  if (ch === "H") return { label: mine ? "Your house" : S.at + "'s house", reach: 0 };
+  if (ch === "J") return { label: "Sail to the valley", reach: 1, go: () => run("goValley") };
   return null;
 }
 function clickTile(x, y) {
@@ -524,10 +632,12 @@ function join(name, look) {
   if (LIVE) { window.HSChain.join(name, look); return; }
   const spot = findPath(64, 64, (x, y) => (terrainAt(x, y) === T.GRASS) && !buildingAt(x, y) && dist(x, y, 64, 65) >= 3) || [];
   const [x, y] = spot.length ? spot[spot.length - 1] : [64, 64];
-  S.player = { name, look, px: x, py: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 0, rep: 0, energyDay: -1, energyUsed: 0 };
+  S.player = { name, look, px: x, py: y, vx: x, vy: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 0, rep: 0, energyDay: -1, energyUsed: 0 };
+  S.at = ""; S.home = newIsland(); S.home.owner = name;
+  setScene();
   save();
   $("#hud").classList.remove("hidden");
-  toast("Welcome, " + name + "! Click a tree to chop it, or grass to plant.");
+  toast("Welcome, " + name + "! Chop trees in the valley, then press H to sail home to your island.");
 }
 function openBuild() {
   const px = Math.round(S.player.px), py = Math.round(S.player.py);
@@ -546,10 +656,42 @@ function openBuild() {
 }
 let placing = -1;
 function openSeeds() {
-  const items = D.crops.map((c, i) => `<button data-c="${i}">${c.name}${i === selectedCrop ? " ✓" : ""}<small>seed ${c.seedCost} ${RES_ICON[c.seedRes]} · ${fmtDur(c.growSec * 1000)} · gives ${c.out} ${RES_ICON[c.yieldRes]}</small></button>`).join("");
-  openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click grass near you.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
+  const items = D.crops.map((c, i) => `<button data-c="${i}">${c.name}${i === selectedCrop ? " ✓" : ""}<small>seed ${c.seedCost} ${RES_ICON[c.seedRes]} · ${fmtDur(c.growSec * 1000)} · gives ${c.units}+ (cook ${c.food} ${RES_ICON[R.FOOD]} or sell ${c.gold} ${RES_ICON[R.GOLD]} each)</small></button>`).join("");
+  openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click one of your empty plots.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
   $("#cancel").onclick = closeModal;
   document.querySelectorAll(".grid button").forEach((b) => b.addEventListener("click", () => { selectedCrop = Number(b.dataset.c); closeModal(); }));
+}
+function sail() {
+  if (!S.player) return;
+  if (S.at) { run("goValley"); return; }
+  if (!LIVE) { run("goHome"); return; }
+  openModal(`<h2>⛵ Set sail</h2><p>Sail home to your island, or visit a friend's island to water their crops (+2 ${RES_ICON[R.GOLD]} each, 4 a day).</p>
+    <div class="row"><label>visit</label><input id="who" type="text" maxlength="16" placeholder="a villager's name"><button id="visit">Visit</button></div>
+    <div class="actions"><button id="cancel">Cancel</button><button id="home">Sail home</button></div>`);
+  $("#cancel").onclick = closeModal;
+  $("#home").onclick = () => { closeModal(); run("goHome"); };
+  $("#visit").onclick = () => { const n = $("#who").value.trim(); if (n) { closeModal(); window.HSChain.visit(n); } };
+}
+let placingPlot = false;
+function startPlot() {
+  if (!atHome()) return;
+  const n = S.home.plots.length;
+  if (n >= maxPlots()) { toast("You have " + maxPlots() + " plots, your limit.", true); return; }
+  placingPlot = true;
+  toast("Click grass near you to lay a plot (" + ISL.plotCosts[n] + " gold). Esc to cancel.");
+}
+function openDepot() {
+  if (!atHome()) return;
+  const is = S.home, cap = ISL.depotCap[is.depotLevel];
+  const rows = D.crops.map((c, i) => `<div class="row"><label>${c.name}</label><span class="val">${is.produce[i]}</span>${is.produce[i] ? `<button data-a="sell" data-c="${i}">sell all +${is.produce[i] * c.gold} ${RES_ICON[R.GOLD]}</button><button data-a="cook" data-c="${i}">cook all +${is.produce[i] * c.food} ${RES_ICON[R.FOOD]}</button>` : ""}</div>`).join("");
+  const next = ISL.depotUpgrade[is.depotLevel + 1];
+  const up = next ? `<p>Level ${is.depotLevel + 1} holds ${ISL.depotCap[is.depotLevel + 1]}: costs ${costText(next)}. <button id="upgrade">Upgrade</button></p>` : "<p>Your depot is as big as it gets.</p>";
+  openModal(`<h2>📦 Depot ${stored(is)}/${cap}</h2><p>Harvests land here. Sell produce for gold or cook it into food.</p>${rows}${up}<div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  document.querySelectorAll(".card button[data-a]").forEach((b) => b.addEventListener("click", () => {
+    if (run(b.dataset.a, Number(b.dataset.c), 9999)) openDepot();
+  }));
+  if ($("#upgrade")) $("#upgrade").onclick = () => { if (run("upgradeDepot")) openDepot(); };
 }
 function openSite(site) {
   const lines = site.need.map((need, r) => need ? `<div class="row"><label>${RES_ICON[r]} ${RES_NAMES[r]}</label><span class="val">${site.paid[r]}/${need}</span>${site.paid[r] < need ? `<button data-r="${r}" data-n="10">give 10</button><button data-r="${r}" data-n="9999">give all</button>` : "✅"}</div>` : "").join("");
@@ -606,6 +748,7 @@ function update(dt) {
   // villagers wander around the plaza
   const now = Date.now();
   for (const n of S.npcs) {
+    if ((n.at || "") !== (S.at || "")) continue;
     if (n.path.length) {
       const [tx, ty] = n.path[0];
       const dx = tx - n.px, dy = ty - n.py, d = Math.hypot(dx, dy), step = 2.2 * dt;
@@ -648,7 +791,8 @@ function render(tMs) {
   const pal = paletteFor(S.level, season, night);
   const palKey = S.level + "-" + season + "-" + night;
   const ts = TILE * scale;
-  const focus = S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
+  // An island fits on screen, so frame the whole island; the valley follows you.
+  const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
   const camX = focus[0] * ts + ts / 2 - cw / 2, camY = focus[1] * ts + ts / 2 - ch / 2;
   cam = { x: camX, y: camY, ts };
   const x0 = Math.floor(camX / ts) - 1, y0 = Math.floor(camY / ts) - 1;
@@ -674,6 +818,7 @@ function render(tMs) {
         ctx.fillRect(X + ((9 + ph) % 12) * px, Y + 10 * px, 5 * px, px);
         continue;
       }
+      if (ISLE && isleChar(x, y) === "J") { drawJetty(X, Y, px, night); continue; }
       let ground = t === T.SAND ? sand : grass;
       ctx.fillStyle = ground[0];
       ctx.fillRect(X, Y, ts, ts);
@@ -692,7 +837,7 @@ function render(tMs) {
         }
       }
       const plot = plotAt(x, y);
-      if (plot) ctx.drawImage(sprite(plot.watered ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
+      if (plot) ctx.drawImage(sprite(plot.watered && plot.crop >= 0 ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
     }
   }
 
@@ -705,7 +850,7 @@ function render(tMs) {
   // objects, row by row so things further down overlap things above
   const people = [];
   if (p) people.push({ who: p, isPlayer: true });
-  for (const n of S.npcs) people.push({ who: n });
+  for (const n of S.npcs) if ((n.at || "") === (S.at || "")) people.push({ who: n });
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const t = terrainAt(x, y), X = sx(x), Y = sy(y);
@@ -722,14 +867,15 @@ function render(tMs) {
         ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
       }
       const plot = plotAt(x, y);
-      if (plot) {
+      if (plot && plot.crop >= 0) {
         const total = plot.readyAt - plot.planted, el = now - plot.planted;
         const name = now >= plot.readyAt ? D.crops[plot.crop].sprite : el * 2 >= total ? "growing" : "sprout";
         ctx.drawImage(sprite(name, pal, palKey), X, Y, ts, ts);
         if (now >= plot.readyAt) sparkle(X, Y, tMs, "#fff59d");
       }
       const b = buildingAt(x, y);
-      if (b) {
+      if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
+      else if (b) {
         ctx.drawImage(sprite(D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
           ctx.save();
@@ -789,6 +935,9 @@ function render(tMs) {
     if (placing >= 0) {
       label = "Build " + D.kinds.names[placing] + " here";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach);
+    } else if (placingPlot) {
+      label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
+      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
     } else {
       const it = intentFor(mouse.tx, mouse.ty);
       label = it ? it.label : inWorld(mouse.tx, mouse.ty) ? (walkable(mouse.tx, mouse.ty) ? "Walk here" : D.world.terrainNames[terrainAt(mouse.tx, mouse.ty)]) : "";
@@ -802,6 +951,32 @@ function render(tMs) {
     const tip = $("#tip");
     if (label) { tip.textContent = label + "  (" + mouse.tx + "," + mouse.ty + ")"; tip.style.left = mouse.x + 16 + "px"; tip.style.top = mouse.y + 12 + "px"; tip.classList.remove("hidden"); } else tip.classList.add("hidden");
   } else $("#tip").classList.add("hidden");
+}
+// The depot on your island, and the jetty where boats tie up.
+const DEPOT_IMG = bitmap([
+  "................",
+  "......RRRR......",
+  "....RRrrrrRR....",
+  "..RRrrrrrrrrRR..",
+  ".RrrrrrrrrrrrrR.",
+  "RRRRRRRRRRRRRRRR",
+  ".BwwwwwwwwwwwwB.",
+  ".BwBBBBBBBBBBwB.",
+  ".BwBkkkkkkkkBwB.",
+  ".BwBkBkkkkBkBwB.",
+  ".BwBkkBkkBkkBwB.",
+  ".BwBkkkBBkkkBwB.",
+  ".BwBkkBkkBkkBwB.",
+  ".BwBkBkkkkBkBwB.",
+  ".BBBBBBBBBBBBBB.",
+  "................",
+], { R: "#8e2b20", r: "#c0392b", B: "#4e342e", w: "#a0703c", k: "#c08a50" });
+function drawJetty(X, Y, px, night) {
+  ctx.fillStyle = night ? shade("#8a5a2b") : "#8a5a2b";
+  ctx.fillRect(X + 3 * px, Y, 10 * px, 16 * px);
+  ctx.fillStyle = night ? shade("#5d3a1a") : "#5d3a1a";
+  for (let i = 0; i < 4; i++) ctx.fillRect(X + 3 * px, Y + (i * 4 + 3) * px, 10 * px, px);
+  ctx.fillRect(X + 2 * px, Y + 12 * px, 2 * px, 4 * px); ctx.fillRect(X + 12 * px, Y + 12 * px, 2 * px, 4 * px);
 }
 function sparkle(X, Y, tMs, color) {
   const ph = Math.floor(tMs / 300 + X) % 6;
@@ -876,6 +1051,11 @@ function updateHUD(tMs) {
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
   const rx = Math.round(p.px), ry = Math.round(p.py);
   $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · click to act · right-click to walk · wheel to zoom`;
+  if (ISLE) {
+    const is = ISLE, cap = ISL.depotCap[is.depotLevel];
+    $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;
+    return;
+  }
   mmCtx.imageSmoothingEnabled = false;
   mmCtx.drawImage(mmBase, 0, 0);
   for (const b of S.buildings) { mmCtx.fillStyle = "#c0392b"; mmCtx.fillRect(b.x - 1, b.y - 1, 2, 2); }
@@ -889,6 +1069,10 @@ function updateHUD(tMs) {
 // placing a building: click handler wraps clickTile
 const baseClick = clickTile;
 clickTile = function (x, y) {
+  if (placingPlot) {
+    if (run("buyPlot", x, y)) placingPlot = false;
+    return;
+  }
   if (placing >= 0) {
     const k = placing;
     if (run("propose", k, x, y)) { placing = -1; toast(D.kinds.names[k] + " site opened. Click it to chip in."); }
@@ -896,7 +1080,10 @@ clickTile = function (x, y) {
   }
   baseClick(x, y);
 };
-addEventListener("keydown", (e) => { if (e.key === "Escape" && placing >= 0) { placing = -1; toast("Building cancelled."); } });
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && placing >= 0) { placing = -1; toast("Building cancelled."); }
+  if (e.key === "Escape" && placingPlot) { placingPlot = false; toast("Plot cancelled."); }
+});
 
 // ---------------------------------------------------------------- loop
 async function refreshWeather() { currentWeather = await weatherFor(Date.now()); }
@@ -912,6 +1099,7 @@ function frame(tMs) {
   updateHUD(tMs);
   requestAnimationFrame(frame);
 }
+setScene();
 if (LIVE) window.HSChain.start();
 else if (S.player) $("#hud").classList.remove("hidden"); else openCreator(true);
 requestAnimationFrame(frame);

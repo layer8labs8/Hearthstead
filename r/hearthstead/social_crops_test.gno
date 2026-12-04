@@ -50,68 +50,6 @@ func TestMidnightFeedRoom(cur realm, t *testing.T) {
 	}
 }
 
-func TestCropLifecycleAndCooperativeWatering(cur realm, t *testing.T) {
-	reset()
-	hx, hy := homeTile()
-	testing.SetRealm(testing.NewUserRealm(alice))
-	Join(cross(cur), "Alice")
-	place(alice, hx, hy)
-	give(alice, Bundle{Food: 100, Gold: 50})
-
-	// Invalid plants rejected.
-	mustAbort(t, "unknown crop", func() { Plant(cross(cur), "dragonfruit", hx+1, hy) })
-	mustAbort(t, "within 3 tiles", func() { Plant(cross(cur), "turnip", hx+5, hy) })
-
-	// Plant 5 plots (Turnip, Wheat, Pumpkin, Sunberry, Turnip).
-	Plant(cross(cur), "turnip", hx+1, hy)
-	Plant(cross(cur), "wheat", hx-1, hy)
-	Plant(cross(cur), "pumpkin", hx, hy+1)
-	Plant(cross(cur), "sunberry", hx, hy-1)
-	Plant(cross(cur), "turnip", hx+1, hy+1)
-
-	// Cannot build or plant over an existing crop plot.
-	mustAbort(t, "already planted", func() { Plant(cross(cur), "turnip", hx+1, hy) })
-	mustAbort(t, "crop growing", func() { Propose(cross(cur), "House", hx+1, hy) })
-
-	// Bob walks over and waters Alice's unwatered plots -> earns gold + rep up to MaxNeighborWaters/day!
-	testing.SetRealm(testing.NewUserRealm(bob))
-	Join(cross(cur), "Bob")
-	place(bob, hx, hy)
-	coords := [][2]int{{hx + 1, hy}, {hx - 1, hy}, {hx, hy + 1}, {hx, hy - 1}, {hx + 1, hy + 1}}
-	wateredCount := 0
-	goldBefore := villagers[bob].Res[Gold]
-	repBefore := villagers[bob].Rep
-	for _, c := range coords {
-		p := plotAt[key(c[0], c[1])]
-		if !p.Watered {
-			Water(cross(cur), c[0], c[1])
-			wateredCount++
-		}
-	}
-	wantRewarded := minInt(wateredCount, MaxNeighborWaters)
-	eq(t, "bob neighbor watering gold capped", villagers[bob].Res[Gold]-goldBefore, int64(wantRewarded)*NeighborWaterGold)
-	eq(t, "bob neighbor watering rep capped", villagers[bob].Rep-repBefore, int64(wantRewarded)*NeighborWaterRep)
-
-	// Bob cannot harvest Alice's fresh ripe crop before PlotExpireAfter.
-	skip(15 * time.Minute)
-	testing.SetRealm(testing.NewUserRealm(bob))
-	mustAbort(t, "belongs to another", func() { Harvest(cross(cur), hx+1, hy) })
-
-	// Alice harvests one turnip individually, then skips 7h and batch-harvests all remaining in 1 tx!
-	testing.SetRealm(testing.NewUserRealm(alice))
-	out := Harvest(cross(cur), hx+1, hy)
-	if out <= 0 {
-		t.Fatal("expected positive turnip harvest")
-	}
-	skip(9 * time.Hour)
-	testing.SetRealm(testing.NewUserRealm(alice))
-	n := HarvestAll(cross(cur))
-	eq(t, "batch harvested remaining 4 plots", int64(n), 4)
-	eq(t, "all plots cleared", int64(len(plots)), 0)
-	eq(t, "alice harvest counter", villagers[alice].Harvests, 5)
-	noNegatives(t)
-}
-
 func TestTownChatWhisperAndMotto(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
@@ -162,8 +100,12 @@ func TestFarmChatPagesAndAnimatedSVG(cur realm, t *testing.T) {
 	Join(cross(cur), "Alice")
 	place(alice, hx, hy)
 	give(alice, Bundle{Food: 100, Gold: 50})
-	Plant(cross(cur), "turnip", hx+1, hy)
-	Plant(cross(cur), "wheat", hx-1, hy)
+	GoHome(cross(cur))
+	BuyPlot(cross(cur), 5, 7)
+	BuyPlot(cross(cur), 7, 7)
+	Plant(cross(cur), "turnip", 5, 7)
+	Plant(cross(cur), "wheat", 7, 7)
+	GoValley(cross(cur))
 	Say(cross(cur), "Planting turnips in the valley!")
 	testing.SetRealm(testing.NewUserRealm(bob))
 	Join(cross(cur), "Bob")
@@ -171,22 +113,19 @@ func TestFarmChatPagesAndAnimatedSVG(cur realm, t *testing.T) {
 
 	// Verify map SVG with crops, speech bubble, and flowing water is valid XML.
 	svg := mapSVG(time.Now(), hx, hy)
-	wellFormed(t, "map with crops and speech bubble", svg)
+	wellFormed(t, "map with speech bubble", svg)
 	if !strings.Contains(svg, `patternTransform`) {
 		t.Fatal("flowing water animation missing")
-	}
-	if !strings.Contains(svg, `href="#soil`) {
-		t.Fatal("planted crop soil missing from map SVG")
 	}
 	wellFormed(t, "blinking portrait", avatarSVG(villagers[alice].Look))
 
 	// Verify :farm, :chat, :v/alice, Home, and api/world render cleanly.
 	farmPage := Render("farm")
-	mustHave(t, farmPage, "# 🌱 Hearthstead Farm & Crops", "Turnip", "Sunberry", `<gno-form exec="Plant">`, "HarvestAll")
+	mustHave(t, farmPage, "# 🏝️ Hearthstead Islands", "Turnip", "Sunberry", `<gno-form exec="Plant">`, `<gno-form exec="BuyPlot">`, "HarvestAll", "1 islands settled, 2 crops growing")
 	chatPage := Render("chat")
 	mustHave(t, chatPage, "# 💬 Hearthstead Town Square & Mail", "Planting turnips in the valley!", `<gno-form exec="Say">`, `<gno-form exec="Whisper">`, `<gno-form exec="SetMotto">`)
 	vPage := Render("v/alice")
-	mustHave(t, vPage, "Planted Crops (2/6)", "Direct Mail (1)", "On my way to water!")
+	mustHave(t, vPage, "Island (2/8 plots, 2 growing)", "Direct Mail (1)", "On my way to water!")
 	wJSON := Render("api/world")
 	mustHave(t, wJSON, `"plots":2`, `"chat":[`, `"Planting turnips in the valley!"`)
 }
@@ -196,8 +135,9 @@ func TestTxGas_Plant(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
-	v, _ := GetVillager(alice)
-	Plant(cross(cur), "turnip", v.X, v.Y)
+	GoHome(cross(cur))
+	BuyPlot(cross(cur), 6, 7)
+	Plant(cross(cur), "turnip", 6, 7)
 }
 
 func TestTxGas_Say(cur realm, t *testing.T) {

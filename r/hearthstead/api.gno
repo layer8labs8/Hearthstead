@@ -112,10 +112,14 @@ func GetMerchantPos() (int, int) {
 	return m.X, m.Y
 }
 
-// GetPlots returns copies of all active planted crop plots.
-func GetPlots() []Plot {
-	out := make([]Plot, len(plots))
-	for i, p := range plots {
+// GetPlots returns copies of the plots on a villager's island.
+func GetPlots(owner address) []Plot {
+	is, ok := islands[owner]
+	if !ok {
+		return nil
+	}
+	out := make([]Plot, len(is.Plots))
+	for i, p := range is.Plots {
 		out[i] = *p
 	}
 	return out
@@ -352,7 +356,7 @@ func renderAPIWorld(now time.Time) string {
 	var sb strings.Builder
 	sb.WriteString(`{"level":` + itoa(level) + `,"levelName":"` + levelNames[level] + `"`)
 	sb.WriteString(`,"population":` + i64(population()) + `,"villagers":` + strconv.Itoa(len(joinOrder)))
-	sb.WriteString(`,"buildings":` + strconv.Itoa(len(buildings)) + `,"manors":` + strconv.Itoa(manors) + `,"openSites":` + strconv.Itoa(len(sites)) + `,"plots":` + strconv.Itoa(len(plots)))
+	sb.WriteString(`,"buildings":` + strconv.Itoa(len(buildings)) + `,"manors":` + strconv.Itoa(manors) + `,"openSites":` + strconv.Itoa(len(sites)) + `,"plots":` + strconv.Itoa(growingCrops()))
 	sb.WriteString(`,"token":{"symbol":"HEARTH","supply":` + i64(TotalSupply()) + `,"vaultUgnot":` + i64(ugnotIn) + `}`)
 	sb.WriteString(`,"motto":"` + townMotto + `"`)
 	sb.WriteString(`,"season":"` + seasonNames[seasonAt(now)] + `","weather":"` + weatherName(weatherFor(now)) + `"`)

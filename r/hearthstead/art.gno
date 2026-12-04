@@ -322,33 +322,10 @@ func mapSVGFocusTile(now time.Time, cx, cy int, focusAddr address, focusX, focus
 		}
 	}
 
-	// Planted crop plots in view via spatial chunks.
+	// Crops grow on islands, not in the valley, so the valley map shows none.
 	var ps []*Plot
 	usedSoil, usedWetSoil, usedSprout, usedGrow := false, false, false, false
 	var usedRipe [numCrops]bool
-	for ccy := cy0; ccy <= cy1; ccy++ {
-		base := ccy * chunkCols
-		for ccx := cx0; ccx <= cx1; ccx++ {
-			for _, p := range chunkPlots[base+ccx] {
-				if inView(p.X, p.Y) {
-					ps = append(ps, p)
-					if p.Watered {
-						usedWetSoil = true
-					} else {
-						usedSoil = true
-					}
-					switch plotStage(p, now) {
-					case 0:
-						usedSprout = true
-					case 1:
-						usedGrow = true
-					default:
-						usedRipe[p.Crop] = true
-					}
-				}
-			}
-		}
-	}
 
 	merch := merchantOffer(now)
 	showMerchant := inView(merch.X, merch.Y)

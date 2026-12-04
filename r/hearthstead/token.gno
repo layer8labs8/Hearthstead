@@ -85,7 +85,7 @@ func BuyToken(cur realm) {
 }
 
 // ExpandFarm spends HEARTH to permanently expand your crop plot limit (+2 plots
-// per tier, up to 10 plots total). Spent HEARTH flows into the Town Treasury.
+// per tier, up to 12 plots total). Spent HEARTH flows into the Town Treasury.
 func ExpandFarm(cur realm) {
 	v := mustVillager(caller())
 	now := time.Now()
@@ -128,15 +128,11 @@ func Fertilize(cur realm, x, y int) {
 	v := mustVillager(caller())
 	now := time.Now()
 	rollDay(now)
-	if v.walking(now) {
-		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
-	}
-	p, ok := plotAt[key(x, y)]
-	if !ok {
-		panic("there is no crop planted at " + coordName(x, y))
-	}
-	if dist(v.X, v.Y, x, y) > BuildReach {
-		panic("stand within " + strconv.Itoa(BuildReach) + " tiles to fertilize")
+	is := mustBeHome(v)
+	mustReachOnIsle(v, x, y, "fertilize")
+	p := is.plotAt(x, y)
+	if p == nil || p.Crop < 0 {
+		panic("nothing is growing there")
 	}
 	if p.Fertilized {
 		panic("this crop is already fertilized")

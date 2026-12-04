@@ -74,6 +74,7 @@ func spendEnergy(v *Villager, now time.Time) {
 // turning the tile into a regrowing stump on the live map.
 func Chop(cur realm, x, y int) int64 {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	pruneNodes(now)
@@ -124,6 +125,7 @@ func Chop(cur realm, x, y int) int64 {
 // GatherReach, boosted by your Pickaxe tier, Quarries, and Gold Veins.
 func Mine(cur realm, x, y int) (int64, int64) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	pruneNodes(now)
