@@ -16,8 +16,8 @@ func TestHearthTokenAndUpgrades(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 	Join(cross(cur), "Bob")
 
-	// Supply equals sum of villagers + treasury and is conserved on Transfer & upgrades.
-	eq(t, "initial supply", TotalSupply(), 10)
+	// Supply equals villagers + treasury + market pool and is conserved on Transfer & upgrades.
+	eq(t, "initial supply", TotalSupply(), 10+defaultMarketPool[Gold])
 	eq(t, "alice balance", BalanceOf(alice), 5)
 
 	testing.SetRealm(testing.NewUserRealm(alice))

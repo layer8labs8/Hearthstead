@@ -948,7 +948,7 @@ func renderBank() string {
 	sb.WriteString("[🪙 Convert GNOT → HEARTH (`BuyToken`)](" + action("BuyToken") + ")\n\n")
 	sb.WriteString("| Metric | Value |\n|---|---|\n")
 	sb.WriteString("| Token | `" + TokenName() + "` (`" + TokenSymbol() + "`) |\n")
-	sb.WriteString("| Circulating Supply | **" + i64(TotalSupply()) + " HEARTH** |\n")
+	sb.WriteString("| Total Supply | **" + i64(TotalSupply()) + " HEARTH** |\n")
 	sb.WriteString("| Town Treasury | **" + i64(TreasuryHearth()) + " HEARTH** |\n")
 	sb.WriteString("| GNOT Vault | **" + i64(VaultUgnot()) + " ugnot** |\n\n")
 
@@ -1028,7 +1028,7 @@ func renderChat(now time.Time) string {
 func renderWardrobe() string {
 	var sb strings.Builder
 	sb.WriteString("# 👗 Hearthstead Wardrobe\n\n" + navBar())
-	sb.WriteString("Preview hats (#0–#6), hairstyles, gloves and tools before saving your look. Premium items are purchased once and unlocked permanently; spent gold flows into the Town Treasury.\n\n")
+	sb.WriteString("Preview all seven hats, hairstyles, gloves and tools before saving your look. Premium items are purchased once and unlocked permanently; spent gold flows into the Town Treasury.\n\n")
 	sb.WriteString(svgImage("Wardrobe showcase", wardrobeSVG()) + "\n\n")
 	sb.WriteString("| # | Hat | Unlock |\n|---|---|---|\n")
 	sb.WriteString("| 0 | None | Free |\n| 1 | Straw hat | Free |\n| 2 | Red cap | Free |\n| 3 | Green hood | Free |\n| 4 | Wizard hat | 50 🪙 |\n| 5 | Flower crown | Builder rank (50 rep) |\n| 6 | Golden crown | Elder rank (600 rep) + 200 🪙 |\n\n")

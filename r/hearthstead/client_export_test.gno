@@ -77,7 +77,7 @@ func TestExportClient(t *testing.T) {
 
 	var cropList []string
 	for _, c := range crops {
-		cropList = append(cropList, `{"name":`+jsonStr(c.Name)+`,"seedRes":`+itoa(c.SeedRes)+`,"seedCost":`+i64(c.SeedCost)+`,"growSec":`+i64(int64(c.GrowTime.Seconds()))+`,"units":`+i64(c.Units)+`,"food":`+i64(c.FoodValue)+`,"gold":`+i64(c.GoldValue)+`,"sprite":`+jsonStr(c.Name)+`}`)
+		cropList = append(cropList, `{"name":`+jsonStr(c.Name)+`,"seedRes":`+itoa(c.SeedRes)+`,"seedCost":`+i64(c.SeedCost)+`,"growSec":`+i64(int64(c.GrowTime.Seconds()))+`,"units":`+i64(c.Units)+`,"food":`+i64(c.FoodValue)+`,"gold":`+i64(c.GoldValue)+`,"rep":`+i64(c.Rep)+`,"sprite":`+jsonStr(c.Name)+`}`)
 	}
 	sb.WriteString(`,"crops":[` + strings.Join(cropList, ",") + `]`)
 

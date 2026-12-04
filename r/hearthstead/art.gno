@@ -896,7 +896,7 @@ func avatarSVGTiered(l Look, toolTier int) string {
 	return sb.String()
 }
 
-// wardrobeSVG renders a visual showcase strip of all 7 hats and 5 tools so
+// wardrobeSVG renders a showcase strip of all 7 hats, each with its name, so
 // villagers can preview cosmetics before buying.
 func wardrobeSVG() string {
 	const cols = 7
@@ -912,12 +912,13 @@ func wardrobeSVG() string {
 		writeAvatar(&sb, "w"+itoa(i), l, false)
 	}
 	sb.WriteString(`</defs>`)
+	labels := [numHats]string{"none", "straw", "cap", "hood", "wizard", "flowers", "crown"}
 	for i := 0; i < numHats; i++ {
 		cx := i*cellW + 4
 		sb.WriteString(`<rect x="` + itoa(cx-2) + `" y="3" width="20" height="20" rx="2" fill="#e9f3e1"/>`)
 		sb.WriteString(`<rect x="` + itoa(cx-2) + `" y="20" width="20" height="3" fill="#7ec850"/>`)
 		sb.WriteString(`<use href="#w` + itoa(i) + `" x="` + itoa(cx) + `" y="5"><animateTransform attributeName="transform" type="translate" values="0 0;0 -0.5;0 0" dur="1.8s" begin="-` + itoa(i%4) + `00ms" repeatCount="indefinite"/></use>`)
-		sb.WriteString(`<text x="` + itoa(cx+8) + `" y="30" text-anchor="middle" font-family="monospace" font-size="4.5" fill="#d8dee9">#` + itoa(i) + `</text>`)
+		sb.WriteString(`<text x="` + itoa(cx+8) + `" y="30" text-anchor="middle" font-family="monospace" font-size="4.5" fill="#d8dee9">` + labels[i] + `</text>`)
 	}
 	sb.WriteString(`</svg>`)
 	return sb.String()

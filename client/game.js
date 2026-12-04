@@ -344,6 +344,7 @@ const Actions = {
     const cap = ISL.depotCap[is.depotLevel];
     if (stored(is) + n > cap) throw new Error("Your depot is full (" + cap + "). Sell, cook or upgrade it.");
     is.produce[p.crop] += n;
+    S.player.rep += c.rep || 0;
     floatText(x, y, "+" + n + " " + c.name);
     Object.assign(p, { crop: -1, watered: false, fertilized: false });
     return [];
@@ -672,11 +673,22 @@ function sail() {
   if (S.at) { run("goValley"); return; }
   if (!LIVE) { run("goHome"); return; }
   openModal(`<h2>⛵ Set sail</h2><p>Sail home to your island, or visit a friend's island to water their crops (+2 ${RES_ICON[R.GOLD]} each, 4 a day).</p>
-    <div class="row"><label>visit</label><input id="who" type="text" maxlength="16" placeholder="a villager's name"><button id="visit">Visit</button></div>
+    <div class="row"><label>visit</label><input id="who" type="text" maxlength="16" placeholder="a villager's name" list="who-list"><button id="visit">Visit</button></div>
+    <datalist id="who-list">${S.npcs.map((n) => `<option value="${n.name}">`).join("")}</datalist>
     <div class="actions"><button id="cancel">Cancel</button><button id="home">Sail home</button></div>`);
   $("#cancel").onclick = closeModal;
   $("#home").onclick = () => { closeModal(); run("goHome"); };
-  $("#visit").onclick = () => { const n = $("#who").value.trim(); if (n) { closeModal(); window.HSChain.visit(n); } };
+  const go = () => {
+    const typed = $("#who").value.trim();
+    if (!typed) return;
+    if (typed.toLowerCase() === S.player.name.toLowerCase()) { $("#who").value = ""; $("#who").placeholder = "that's you: use Sail home"; return; }
+    const known = S.npcs.find((n) => n.name.toLowerCase() === typed.toLowerCase());
+    closeModal();
+    window.HSChain.visit(known ? known.name : typed);
+  };
+  $("#visit").onclick = go;
+  $("#who").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  setTimeout(() => $("#who").focus(), 50);
 }
 // ---------------------------------------------------------------- daily chest
 // The same roll as the realm's chestRoll (sha256 of who and the UTC day), so

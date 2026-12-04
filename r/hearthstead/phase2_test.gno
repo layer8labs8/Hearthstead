@@ -120,10 +120,13 @@ func TestMarketSwapAndZeroArbitrage(cur realm, t *testing.T) {
 	// Zero-arbitrage cycle proof: Wood -> Stone -> Food -> Gold -> Wood must strictly lose value.
 	startWood := int64(200)
 	villagers[alice].Res = Bundle{Wood: startWood}
+	supply := TotalSupply()
 	s1 := Swap(cross(cur), "wood", "stone", startWood)
 	f1 := Swap(cross(cur), "stone", "food", s1)
 	g1 := Swap(cross(cur), "food", "gold", f1)
+	eq(t, "swapping into gold keeps HEARTH supply", TotalSupply(), supply)
 	w2 := Swap(cross(cur), "gold", "wood", g1)
+	eq(t, "swapping out of gold keeps HEARTH supply", TotalSupply(), supply)
 	if w2 >= startWood {
 		t.Fatalf("arbitrage detected: %d wood became %d wood", startWood, w2)
 	}

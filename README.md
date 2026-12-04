@@ -1,6 +1,6 @@
 # 🏡 Hearthstead
 
-**A 100% on-chain cooperative pixel-art world built in pure Gno for [Gno.land](https://gno.land) — zero external frontend, zero external dependencies, zero terrain storage.**
+**A cozy farming village that lives in one Gno realm on [Gno.land](https://gno.land). All game state and rules are on chain; play it in `gnoweb` or in a small static browser client, with one wallet approval every 3 days.**
 
 > Built for the **Gnome Tavern Hackathon (DoraHacks)** · Target: **Gno.land Onyx Testnet**
 
@@ -8,13 +8,13 @@
   <img src="docs/assets/era4-city-festival.svg" alt="Hearthstead Era 4 Royal City during a Festival night with animated fireworks, auto-roads, chimney smoke, spinning windmill sails, and custom villagers" width="760" />
 </p>
 
-Every pixel above is rendered **directly on-chain by Gno `Render()`** into pure SMIL-animated SVG embedded inside native `gnoweb` Markdown — no React app, no Web2 image server, no JavaScript, and no imported third-party packages.
+Every pixel above is rendered **on chain by Gno `Render()`** as animated SVG inside `gnoweb` Markdown. The realm imports only the Gno standard library. The optional browser client in `client/` is plain static files with no server: it reads the realm's `api/live` JSON and sends signed transactions.
 
 ---
 
 ## ✨ Why Hearthstead?
 
-Most on-chain games either rely on centralized Web2 frontends or drown players in repetitive high-fee transactions. **Hearthstead** is engineered from the ground up for Gno.land's native strengths:
+Most on-chain games either rely on a centralized backend or ask players to sign a transaction for every step. **Hearthstead** is engineered from the ground up for Gno.land's native strengths:
 
 - **100% Pure Gno (`gno 0.9` stdlib only):** Complete game engine, procedural 128×128 world generator, constant-product Market AMM, animated pixel-art SVG renderer, inter-realm API, and JSON AI-agent endpoints in a single self-contained realm.
 - **Zero-Storage 16,384-Tile World:** Terrain, rivers, forests, mountains, rare resource landmarks, seasonal weather, tavern orders, wandering merchant camps, and era-evolving village roads are all computed deterministically — **0 bytes of chain storage** until players actually build.
@@ -150,42 +150,44 @@ r/hearthstead/
 
 ---
 
-## ⛽ Gas & Low-Fee Optimization Benchmarks
+## ⛽ Gas
 
-Measured directly via `gno test -v ./r/hearthstead` with a stress-tested world (**1,000 villagers + 12 buildings + 40 custom avatars in view**):
+### Write transactions (measured on a local `gnodev` chain)
 
-### Read Queries (`Render` — 0 GNOT fee to users, bounded node compute)
+Each row is one real transaction, signed and committed the way the client sends it. Gas used is from the node's `deliver_tx`; storage is the bytes the realm grew by (Gno charges a refundable storage deposit for it).
 
-| Query (1,000-villager world) | Before Optimization | After Optimization | Speedup |
-|---|---:|---:|---:|
-| `Render("world")` net (Minimap) | `1,362,523,704` | **`518,890,928`** | **2.6× faster (-62%)** |
-| `Render("v/c500")` net (Villager + Smart Nav) | `454,225,819` | **`267,568,215`** *(was 1.19B before batch-lattice!)* | **1.7× faster** (4.4× vs naive nav) |
-| `Render("map/20/100")` net | `125,477,222` | **`101,073,911`** | **-19%** |
-| `TestGasSetup` (1,000 villagers + town) | `384,025,347` | **`169,707,861`** | **2.3× faster (-56%)** |
-| `TestProposeRules` | `274,548,484` | **`18,013,853`** | **15× faster** |
-| `TestContributeAndComplete` | `271,671,627` | **`15,554,093`** | **17× faster** |
+| Transaction | Gas used | New storage |
+|---|---:|---:|
+| `Join(name)` | ~15.0M | ~9.5 KB |
+| `AuthorizeSession(key, 72)` + fund the key | ~9.1M | ~1.8 KB |
+| `Say(message)` signed by the game key | ~11.0M | ~1.4 KB |
+| `SetLook(...)` | ~8.8M | — |
+| `Transfer(to, amount)` | ~9.3M | — |
+| `GoHome()` (first visit creates your island) | ~8.9M | ~1.7 KB |
+| `Walk` + `BuyPlot(x, y)` in one tx | ~11.7M | ~2.3 KB |
+| `Plant(crop, x, y)` | ~11.3M | ~0.3 KB |
+| `Walk` + `OpenChest()` in one tx | ~11.6M | — |
+| `GoValley()` | ~8.4M | — |
+| `Forage()` | ~11.6M | — |
 
-### Write Transactions (Real Full-Node `gnodev` Gas Measurements)
+Several actions can share one transaction (the client batches a `Walk` with the action that follows it), so walking costs almost nothing extra.
 
-Measured live via `gnokey maketx call` against a running local `gnodev` blockchain node (including full Realm `Block` Amino decode/encode + IAVL persistence):
+### Read queries (`Render`, free for players)
 
-| Transaction | Real `gnodev` Gas | Fee-Saving Technique |
-|---|---:|---|
-| `BuyToken()` / `UpgradeEnergy()` / `ExpandFarm()` | `~7.65M – 7.70M` | Pure O(1) token & balance updates, zero sprite/palette storage vars |
-| `Transfer(to, amount)` | `~7.85M` | Direct GRC20 balance move |
-| `Craft(part, batches)` / `Whisper(to, msg)` | `~8.29M – 8.36M` | Batch crafting (`batches` in 1 tx) & bounded 10-msg mailbox |
-| `Dress(...)` | `~8.41M` *(was 10.53M, **-20%**)* | Zero package-level avatar lookup tables |
-| `Fertilize(x, y)` / `Feed(amount)` | `~9.05M – 9.44M` | O(1) granary reserve + plot boost |
-| `CraftTool(tool)` / `Say(message)` / `StartJob(job)` | `~9.36M – 9.76M` | Bounded 24-msg chat ring buffer + zero-alloc stack `scan3x3` |
-| `Forage()` / `ContributeBundle(...)` | `~10.41M` | Zero-alloc `[9]int` batch-lattice `scan3x3`; **4 resources in 1 tx** |
-| `Chop(x, y)` / `StartFestival()` | `~10.77M – 11.00M` | Single-tx regrowing tree stump & community 24h festival |
-| `Plant(crop, x, y)` | `~13.05M` | Small per-island plot list (no world index) |
+Measured with `gno test -v -run TestGas ./r/hearthstead` in a stress world of **1,000 villagers** and a busy town; the numbers are the test's gas minus the setup's.
 
-Key engineering wins:
-- **Zero Read-Only Realm Storage Bloat:** All 34 pixel sprites (`544` strings), era/season palettes, and avatar option tables are compiled into pure functions instead of package-level mutable `var`s — keeping Realm persistent storage tiny and cutting `Dress` gas by **-20%**.
-- **Power-of-2 Value Noise + Zero-Alloc Batch Lattice:** `minimapSVG` hashes **684 lattice points** instead of **65,536**; `scan3x3` uses stack `[9]int` lattices (zero heap allocations); `findNearestSpots` scans 3 terrains in one batch pass.
-- **Sparse 16×16 Spatial Chunking (`map[int]`):** Viewport rendering, building proximity (`countNear`) and villager lists stay O(1) local without storing empty chunk arrays.
-- **O(1) Pre-Baked Layered Avatars & Cached Leaderboard:** `writeAvatarTiered` emits constant `<path>` primitives directly and deduplicates looks in `<defs>`, while `topBoard` and `v.Carved` eliminate O(N) scans during `Render`.
+| Query | Gas |
+|---|---:|
+| `Render("")` home page | ~606M |
+| `Render("world")` minimap | ~533M |
+| `Render("v/c500")` villager page | ~317M |
+| `Render("map/20/100")` map viewport | ~116M |
+
+How it stays cheap:
+- **No stored world map.** The 128×128 terrain comes from a hash-based value-noise function, so none of the 16,384 tiles is in storage. Only changes (stumps, mined rocks, buildings) are.
+- **Sprites and palettes are code, not state.** Pixel sprites, palettes and avatar options are returned by functions instead of package-level variables, so they never enter realm storage.
+- **Chunked lookups.** Buildings and villagers are indexed by 16×16 chunks, so nearby checks and viewport renders do not scan the whole world.
+- **Islands are per player.** Each island keeps its own small plot list, so farming never touches a world-wide index.
 
 ---
 
@@ -213,7 +215,7 @@ Query pure JSON straight from `Render` with zero indexer setup:
 
 ## 🧪 Running Tests & Local Visual Preview
 
-### Run all 70 unit, regression, gas, and invariant tests
+### Run the tests
 ```bash
 gno test -v ./r/hearthstead
 ```

@@ -44,10 +44,10 @@ func BalanceOf(addr address) int64 {
 	return v.Res[Gold]
 }
 
-// TotalSupply returns the total circulating HEARTH held by all villagers and
-// the Town Treasury.
+// TotalSupply returns all HEARTH in existence: what villagers hold, the Town
+// Treasury, and the Market pool. Swaps and transfers only move it around.
 func TotalSupply() int64 {
-	total := treasury[Gold]
+	total := treasury[Gold] + marketPool[Gold]
 	for _, a := range joinOrder {
 		total += villagers[a].Res[Gold]
 	}

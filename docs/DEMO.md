@@ -1,33 +1,39 @@
-# Hearthstead — 2-Minute Demo Script & DoraHacks Checklist
+# Hearthstead — Demo Script & Submission Checklist
 
-## 🎬 Shot-by-Shot Demo Video Script (~2:00)
+## 🎬 Demo video (~2:00)
 
-### 0:00–0:20 · The Hook (Open Live Onyx Realm in `gnoweb`)
-- Show the live `gnoweb` realm page (`https://onyx.gno.land/r/<namespace>/hearthstead`) with the animated pixel-art map front and center (chimney smoke, spinning windmill, drifting clouds, custom avatars, auto-generated village paths).
-- **Voiceover:** *"This is Hearthstead — a 128×128 multiplayer pixel-art world running 100% inside a single pure-Gno smart contract. Zero React, zero Web2 servers, zero external dependencies, and zero storage for all 16,384 tiles."*
+### 0:00–0:15 · The hook
+- Open the game client on testnet. The valley is alive: other villagers walking, smoke from chimneys, a building site waiting for wood.
+- **Voiceover:** *"Hearthstead is a cozy farming village that lives in one Gno realm. Every field, house and coin is on chain, and you play it without a wallet popup on every step."*
 
-### 0:20–0:55 · 60-Second Live Gameplay (Adena Wallet)
-1. Type a name in `<gno-form exec="Join">` and sign in Adena → refresh to show your villager spawned in the central valley.
-2. Open your villager card (`:v/<name>`) → point out the `<gno-columns>` profile, **⚡ 4/4 Daily Forage Energy**, and **1-click Smart Travel buttons** (no coordinate typing!).
-3. Click **`[⚡ Forage now]`** → instant resource harvest in 1 transaction!
-4. Go back to Home → click **`ContributeBundle`** (1 low-fee tx for multiple resources) to **finish the open House** → refresh and watch the finished house with chimney smoke & auto-generated footpath appear live on the SVG map!
-5. Click into the building's plaque (`:b/<id>`) to show the focused map and your **animated pixel-art avatar carved as Lead Builder**.
+### 0:15–0:40 · Join once, then play
+1. Connect Adena, pick a name and a look, approve **one** transaction.
+2. Point at the status line: *"game key, 3 days left"*. That one approval let a key in this browser play for you for 3 days.
+3. Walk around, chop a tree, forage. No popups; each action shows "saving" and then "on chain".
 
-### 0:55–1:30 · World Depth & Visual Polish
-- Open **`:wardrobe`** → show the animated SVG hat/tool showcase and equip an outfit (`SetLook`).
-- Open **`:world`** → show the 128×128 minimap with rare landmarks (+30% yield) and the pulsing **Wandering Merchant** camp.
-- Open **`:town`** → show the **Town Treasury**, **Market constant-product AMM (`x·y=k`)**, and **24h Festival** (show `preview.html` Era 4 Royal City with animated fireworks, night fireflies, and autumn falling leaves!).
+### 0:40–1:15 · Your island farm
+1. Press **H** to sail home. Your own island: house, depot, daily chest, jetty.
+2. Open the **daily chest** (day 1 of a 7-day streak).
+3. Press **L** to buy a plot with gold, **P** to plant turnips. Show the crop growing.
+4. Harvest into the **depot** (**I**), then sell or cook what you grew.
+5. Sail to a friend's island and **water** their crops: they grow better, you earn gold and reputation.
 
-### 1:30–2:00 · Gno Engineering, Gas & AI Composability
-- Show **`:api/world`** and **`:api/v/<name>`** live JSON endpoints (ready for `gnomcp` / autonomous AI villagers) and mention `RenderBadgeSVG(name)` for embedding live citizen cards in other Gno realms.
-- Show `gno test -v ./r/hearthstead` passing all **53 tests** and flash the Before/After gas table (62% lower minimap gas, 15–17× faster town operations, ~80K–1.6M net gas per player write tx).
-- **Closing line:** *"Pure Gno, ultra-low fees, composable, and alive on Onyx testnet — come build Hearthstead together."*
+### 1:15–1:40 · The shared valley
+- Back in the valley, carry wood and stone to a building site with other players and finish it together.
+- Open the Market (a constant-product pool) and the Town Hall treasury.
+
+### 1:40–2:00 · Gno under the hood
+- Show the realm in `gnoweb`: the same world rendered as Markdown + SVG, with forms for every action.
+- Show `api/live` JSON (what the client and any AI agent read) and the `AuthorizeSession` code that makes popup-free play possible.
+- Show `gno test ./r/hearthstead` passing.
+- **Closing line:** *"One realm, a whole village. Come farm with us."*
 
 ---
 
-## ✅ DoraHacks Submission Checklist
-- [ ] Update `r/hearthstead/gnomod.toml` with your Onyx namespace (`gno.land/r/<username>/hearthstead`).
-- [ ] Run `gno test ./r/hearthstead` and verify 53/53 pass.
-- [ ] Deploy to Onyx testnet (`./tools/deploy-onyx.sh`) and seed 1–2 finished buildings + 1 almost-finished site (e.g. 30/40 wood, 10/10 stone) so judges can finish a building in 1 click!
-- [ ] Push repository publicly to GitHub (verify all 6 animated SVGs in `README.md` render properly on GitHub).
-- [ ] Record the 2-minute demo video (1080p, crisp audio) and attach the live Onyx URL + GitHub repo link on DoraHacks before **Dec 18, 2026 01:00 UTC**.
+## ✅ Submission checklist
+- [ ] Set the realm path in `r/hearthstead/gnomod.toml` to the deploy namespace.
+- [ ] `gno test ./r/hearthstead` passes.
+- [ ] Deploy to the testnet and point the client's network config at it.
+- [ ] Seed a finished building and an almost-finished site so judges can finish one in a minute.
+- [ ] Make the GitHub repository public and check that the README images render.
+- [ ] Record the demo video and submit the live URL and repository link on DoraHacks before **Dec 18, 2026 01:00 UTC**.
