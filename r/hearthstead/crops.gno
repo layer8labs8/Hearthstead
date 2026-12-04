@@ -59,12 +59,13 @@ const (
 	MaxDepotLevel     = 4
 )
 
-// Island tiles: '~' sea, 's' sand, 'g' grass, 'H' house, 'D' depot, 'J' jetty.
+// Island tiles: '~' sea, 's' sand, 'g' grass, 'H' house, 'C' daily chest,
+// 'D' depot, 'J' jetty.
 // Plots go on grass; you walk on sand, grass and the jetty.
 var isleMap = [IsleH]string{
 	"~~ssssssssss~~",
 	"~ssggggggggss~",
-	"ssgHggggggDgss",
+	"ssgHCgggggDgss",
 	"sggggggggggggs",
 	"sggggggggggggs",
 	"sggggggggggggs",

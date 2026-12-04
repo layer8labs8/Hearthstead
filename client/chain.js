@@ -106,6 +106,7 @@
     Object.assign(S.player, { res: me.res, iron: me.iron, rep: me.rep, energyDay: dayOf(Date.now()), energyUsed: me.maxEnergy - me.energy });
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
+    S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
     setScene();
     if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
   }
@@ -230,10 +231,10 @@
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
 
-  function enqueue(c, x, y) {
+  function enqueue(c, x, y, done) {
     const p = S.player;
     if (x === undefined) { x = Math.round(p.px); y = Math.round(p.py); }
-    queue.push({ x, y, c });
+    queue.push({ x, y, c, done });
     flush();
   }
   async function flush() {
@@ -261,6 +262,7 @@
     }
     busy = false;
     await refresh(failed);
+    if (!failed) batch.forEach((it) => it.done && it.done());
     flush();
   }
 
@@ -342,5 +344,10 @@
       toast("Sailing to " + name + "'s island…");
     },
     setLook(look) { enqueue(call("SetLook", lookArgs(look))); },
+    openChest() {
+      S.chest.ready = false;
+      toast("Opening your chest…");
+      enqueue(call("OpenChest", []), undefined, undefined, () => showChest(me.chestStreak, me.lastChest));
+    },
   };
 })();

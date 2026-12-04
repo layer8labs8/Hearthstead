@@ -28,7 +28,7 @@ const SPEED = 5; // tiles per second
 // Two places to be: the shared valley, or an island (ISLE is the island on
 // screen, null in the valley). Every map lookup below asks the current one.
 const ISL = D.island, IW = ISL.w, IH = ISL.h;
-const ISLE_T = { "~": 3, s: 4, J: 4, g: 0, H: 0, D: 0 };
+const ISLE_T = { "~": 3, s: 4, J: 4, g: 0, H: 0, C: 0, D: 0 };
 let ISLE = null;
 const isleChar = (x, y) => x >= 0 && y >= 0 && x < IW && y < IH ? ISL.map[y][x] : "~";
 const inWorld = (x, y) => x >= 0 && y >= 0 && (ISLE ? x < IW && y < IH : x < W && y < H);
@@ -163,9 +163,9 @@ function load() {
 function save() { if (LIVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
 
 // ---------------------------------------------------------------- lookups
-const ISLE_HOUSE = { kind: K.HOUSE }, ISLE_DEPOT = { kind: -1, depot: true };
+const ISLE_HOUSE = { kind: K.HOUSE }, ISLE_DEPOT = { kind: -1, depot: true }, ISLE_CHEST = { kind: -1, chest: true };
 function buildingAt(x, y) {
-  if (ISLE) { const c = isleChar(x, y); return c === "H" ? ISLE_HOUSE : c === "D" ? ISLE_DEPOT : undefined; }
+  if (ISLE) { const c = isleChar(x, y); return c === "H" ? ISLE_HOUSE : c === "D" ? ISLE_DEPOT : c === "C" ? ISLE_CHEST : undefined; }
   return S.buildings.find((b) => b.x === x && b.y === y);
 }
 function siteAt(x, y) { return ISLE ? undefined : S.sites.find((b) => b.x === x && b.y === y); }
@@ -271,6 +271,7 @@ const Actions = {
   goHome() {
     const p = S.player;
     if (S.at === p.name) throw new Error("You are already home.");
+    setTimeout(() => { if (atHome() && chestState().ready) toast("🎁 Your daily chest is ready by the house!"); }, 400);
     if (!S.at) { p.vx = Math.round(p.px); p.vy = Math.round(p.py); }
     S.at = p.name; S.visit = null;
     p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
@@ -555,6 +556,11 @@ function isleIntent(x, y, now) {
   }
   if (ch === "D") return mine ? { label: "Depot", reach: 99, go: openDepot } : { label: S.at + "'s depot", reach: 0 };
   if (ch === "H") return { label: mine ? "Your house" : S.at + "'s house", reach: 0 };
+  if (ch === "C") {
+    if (!mine) return { label: S.at + "'s daily chest", reach: 0 };
+    const c = chestState();
+    return c.ready ? { label: "Open your daily chest (day " + c.streak + " of 7)", reach, go: openChest } : { label: "Chest opened today: " + c.last, reach: 0 };
+  }
   if (ch === "J") return { label: "Sail to the valley", reach: 1, go: () => run("goValley") };
   return null;
 }
@@ -671,6 +677,60 @@ function sail() {
   $("#cancel").onclick = closeModal;
   $("#home").onclick = () => { closeModal(); run("goHome"); };
   $("#visit").onclick = () => { const n = $("#who").value.trim(); if (n) { closeModal(); window.HSChain.visit(n); } };
+}
+// ---------------------------------------------------------------- daily chest
+// The same roll as the realm's chestRoll (sha256 of who and the UTC day), so
+// demo mode shows the kind of gifts the chain gives.
+async function chestRoll(who, day, streak) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hearthstead/chest/" + who + "/" + day)));
+  const res = [0, 0, 0, 0];
+  res[R.GOLD] = 2 + streak;
+  let crop = -1, units = 0;
+  switch (h[0] % 4) {
+    case 0: res[R.WOOD] = 10 + 5 * streak; break;
+    case 1: res[R.STONE] = 6 + 3 * streak; break;
+    case 2: res[R.FOOD] = 10 + 5 * streak; break;
+    default: crop = h[1] % D.crops.length; units = 2 + Math.floor(streak / 2);
+  }
+  if (streak === 7) { res[R.GOLD] += 15; res[R.WOOD] += 20; res[R.STONE] += 10; }
+  const lucky = h[2] % 20 === 0;
+  if (lucky) res[R.GOLD] += 20;
+  return { res, crop, units, lucky };
+}
+// chestState: is today's chest ready, which streak day it is, and what the last one gave.
+function chestState() {
+  if (LIVE) return S.chest || { ready: false, streak: 1, last: "" };
+  const p = S.player, today = dayOf(Date.now());
+  const ready = p.chestDay !== today;
+  const streak = ready ? (p.chestDay === today - 1 ? (p.chestStreak % 7) + 1 : 1) : p.chestStreak;
+  return { ready, streak, last: p.lastChest || "" };
+}
+function showChest(streak, text) {
+  const days = Array.from({ length: 7 }, (_, i) => `<span class="day${i < streak ? " got" : ""}">${i === 6 ? "★" : i + 1}</span>`).join("");
+  openModal(`<h2>🎁 Day ${streak} chest</h2><div class="streak">${days}</div><p class="gift">${text}</p><p>Come back tomorrow to keep your streak. Day 7 is the big one.</p><div class="actions"><button id="cancel">Lovely!</button></div>`);
+  $("#cancel").onclick = closeModal;
+  celebrate(4, 2);
+}
+async function openChest() {
+  const c = chestState(), p = S.player;
+  if (!atHome()) { toast("Your chest is on your island.", true); return; }
+  if (!c.ready) { toast("You already opened today's chest. It refills at 00:00 UTC.", true); return; }
+  if (!nearPlayer(4, 2, RULES.buildReach)) { toast("Walk up to your chest by the house.", true); return; }
+  if (LIVE) { window.HSChain.openChest(); return; }
+  const today = dayOf(Date.now());
+  const g = await chestRoll(p.name, today, c.streak);
+  g.res.forEach((v, r) => { p.res[r] += v; });
+  let text = costText(g.res);
+  if (g.crop >= 0) {
+    const is = S.home;
+    if (stored(is) + g.units <= ISL.depotCap[is.depotLevel]) is.produce[g.crop] += g.units;
+    else p.res[R.FOOD] += g.units * D.crops[g.crop].food;
+    text += ", " + g.units + " " + D.crops[g.crop].name;
+  }
+  if (g.lucky) text += " (lucky!)";
+  Object.assign(p, { chestDay: today, chestStreak: c.streak, lastChest: text });
+  save();
+  showChest(c.streak, text);
 }
 let placingPlot = false;
 function startPlot() {
@@ -875,6 +935,11 @@ function render(tMs) {
       }
       const b = buildingAt(x, y);
       if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
+      else if (b && b.chest) {
+        const ready = atHome() && chestState().ready;
+        ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
+        if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
+      }
       else if (b) {
         ctx.drawImage(sprite(D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
@@ -971,6 +1036,19 @@ const DEPOT_IMG = bitmap([
   ".BBBBBBBBBBBBBB.",
   "................",
 ], { R: "#8e2b20", r: "#c0392b", B: "#4e342e", w: "#a0703c", k: "#c08a50" });
+const CHEST_COLORS = { B: "#3e2412", w: "#8a5a2b", k: "#b07a3e", G: "#f2c14e", m: "#ffe082", M: "#c99a2e" };
+const CHEST_IMG = bitmap([
+  "................", "................", "................", "...BBBBBBBBBB...",
+  "..BwwwwwwwwwwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BBBBBBBBBBBB..",
+  "..BwwwwGGwwwwB..", "..BwkkkGGkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "................", "................", "................",
+], CHEST_COLORS);
+const CHEST_OPEN_IMG = bitmap([
+  "................", "...BBBBBBBBBB...", "..BwwwwwwwwwwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "..BMmMMmMMmMMB..", "..BBBBBBBBBBBB..", "..BwwwwwwwwwwB..",
+  "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "................", "................", "................",
+], CHEST_COLORS);
 function drawJetty(X, Y, px, night) {
   ctx.fillStyle = night ? shade("#8a5a2b") : "#8a5a2b";
   ctx.fillRect(X + 3 * px, Y, 10 * px, 16 * px);

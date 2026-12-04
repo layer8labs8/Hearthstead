@@ -55,6 +55,9 @@ type Villager struct {
 	LastMove      time.Time // when Walk last moved this villager
 	OnIsle        address   // whose island you stand on; empty in the valley
 	IX, IY        int       // where you stand on that island
+	ChestDay      int64     // UTC day the daily chest was last opened
+	ChestStreak   int       // consecutive days opened (1..7, then again)
+	LastChest     string    // what the last chest gave
 	MerchantSeen  int64 // season index of last Wandering Merchant deal (-1 = none)
 	Jobs          int64 // jobs completed
 	TavernDays    int64

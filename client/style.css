@@ -39,3 +39,7 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .creator canvas { width: 160px; height: 160px; image-rendering: pixelated; background: #e9f3e1; border: 2px solid #8a6a3a; border-radius: 4px; }
 .err { color: #ff8a80; min-height: 1.2em; }
 .ico { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; }
+.streak { display: flex; gap: 6px; margin: 8px 0; }
+.streak .day { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 2px solid #6b4f2a; border-radius: 4px; color: #8a7a5a; }
+.streak .day.got { background: #6b4f2a; color: #ffe082; border-color: #e8c97a; }
+.card .gift { font-size: 16px; color: #ffe082; }

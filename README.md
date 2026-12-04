@@ -94,6 +94,7 @@ The shared valley is for gathering and building together; farming happens at hom
 - **`BuyPlot(x, y)`:** buy plots of soil with gold (3, 8, 15, 25... up to 8 plots, 12 with `ExpandFarm`) and lay them where you like on your island's grass. The gold goes to the Town Treasury.
 - **`Plant` / `Water` / `Harvest` / `HarvestAll`:** sow **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)** or **Sunberries (6h)** on your plots. Harvests go into your depot as produce; watering, fertilizer, summer, festivals and a good hoe add one each.
 - **Depot (`Sell`, `Cook`, `UpgradeDepot`):** sell produce for gold or cook it into food; upgrade the depot with wood and stone to store more (60 → 150 → 400 → 1000).
+- **Daily chest (`OpenChest`):** once a UTC day, by your house: gold plus wood, stone, food or produce. Open it on consecutive days for a streak; every day gives more and day 7 is the big one. The gift comes from sha256(address, day), so it cannot be rerolled.
 - **Cooperative watering:** sail to a friend's island and water their crops for **+2 🪙 & +8 rep** (4 rewarded waterings a day).
 
 ### 6. On-Chain Town Square Chat, Speech Bubbles & Direct Mail (`:chat`)
@@ -133,6 +134,7 @@ r/hearthstead/
 ├── gather.gno     # Real tree Chop (stump -> sapling -> tree) & mountain Mine (Stone + Iron)
 ├── craft.gno      # Workshop Craft (Planks/Bricks/Nails), 4-tier Tools, DeliverPart, Stone Manor upgrades
 ├── crops.gno      # Islands: GoHome/Visit, BuyPlot, Plant, Water, Harvest into the depot, Sell, Cook
+├── chest.gno      # Daily chest with a 7-day streak
 ├── chat.gno       # Town Square Say (map speech bubbles), Whisper direct mail, Mason SetMotto
 ├── market.gno     # Constant-product AMM Swap, SwapQuote, P2P Give
 ├── festival.gno   # Town Treasury Festivals, Mason TreasuryGrant, Seasonal Wandering Merchant

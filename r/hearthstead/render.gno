@@ -661,6 +661,11 @@ func renderVillager(name string, now time.Time) string {
 		if myRipe > 0 {
 			sb.WriteString("[🧺 Harvest All Ripe (" + strconv.Itoa(myRipe) + ") in 1 tx](" + action("HarvestAll") + ")\n\n")
 		}
+		if v.chestReady(now) {
+			sb.WriteString("🎁 **Daily chest ready** (day " + itoa(chestStreakFor(v, dayOf(now))) + " of " + itoa(ChestStreakCycle) + "): [GoHome](" + action("GoHome") + ") and [OpenChest](" + action("OpenChest") + ")\n\n")
+		} else if v.LastChest != "" {
+			sb.WriteString("🎁 Today's chest (day " + itoa(v.ChestStreak) + "): " + v.LastChest + "\n\n")
+		}
 		sb.WriteString("[Open your island →](" + page("farm") + ")\n\n")
 		sb.WriteString("<gno-columns-sep />\n\n")
 		sb.WriteString("#### 📬 Direct Mail (" + strconv.Itoa(len(inbox)) + ")\n\n")
@@ -965,7 +970,8 @@ func renderFarm(now time.Time) string {
 	sb.WriteString("2. **BuyPlot** lays a plot of soil on grass. Your first plot costs " + i64(plotCosts[0]) + " 🪙, then " + i64(plotCosts[1]) + ", " + i64(plotCosts[2]) + ", " + i64(plotCosts[3]) + "... up to " + itoa(BasePlots) + " plots (" + itoa(BasePlots+2*MaxExtraPlots) + " with ExpandFarm).\n")
 	sb.WriteString("3. **Plant** seeds on your plots, **Water** them (40% faster, +1 crop) and **Harvest** into your depot.\n")
 	sb.WriteString("4. At the depot, **Sell** produce for gold or **Cook** it into food. **UpgradeDepot** stores more.\n")
-	sb.WriteString("5. **Visit** a friend's island to water their crops: +" + i64(NeighborWaterGold) + " 🪙 and +" + i64(NeighborWaterRep) + " rep, up to " + itoa(MaxNeighborWaters) + " a day.\n\n")
+	sb.WriteString("5. **OpenChest** once a day by your house for a gift. Open it on consecutive days for a streak: every day gives more, and day " + itoa(ChestStreakCycle) + " is a big one.\n")
+	sb.WriteString("6. **Visit** a friend's island to water their crops: +" + i64(NeighborWaterGold) + " 🪙 and +" + i64(NeighborWaterRep) + " rep, up to " + itoa(MaxNeighborWaters) + " a day.\n\n")
 	sb.WriteString("| Crop | Seed | Grows | Harvest | Cook | Sell |\n|---|---|---|---|---|---|\n")
 	for _, c := range crops {
 		sb.WriteString("| " + c.Emoji + " **" + capFirst(c.Name) + "** | " + i64(c.SeedCost) + " " + resEmoji[c.SeedRes] + " | " + dur(c.GrowTime) + " | " + i64(c.Units) + " | " + i64(c.FoodValue) + " 🌾 each | " + i64(c.GoldValue) + " 🪙 each |\n")
