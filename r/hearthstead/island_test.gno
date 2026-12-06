@@ -178,4 +178,12 @@ func TestLiveAPIShowsIslands(cur realm, t *testing.T) {
 	if strings.Count(out, "{") != strings.Count(out, "}") {
 		t.Fatal("unbalanced JSON")
 	}
+	// Valley-only actions (Swap, FillOrder, VisitMerchant) must fail while on an island.
+	hx, hy := homeTile()
+	buildNow(Market, hx, hy)
+	buildNow(Tavern, hx+1, hy)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	mustAbort(t, "on an island", func() { Swap(cross(cur), "wood", "stone", 5) })
+	mustAbort(t, "on an island", func() { FillOrder(cross(cur)) })
+	mustAbort(t, "on an island", func() { VisitMerchant(cross(cur)) })
 }

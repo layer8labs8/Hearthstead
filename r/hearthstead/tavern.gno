@@ -63,6 +63,7 @@ func fillersOn(day int64) []address {
 // FillOrder delivers today's tavern order.
 func FillOrder(cur realm) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	if !hasBuilt(Tavern) {

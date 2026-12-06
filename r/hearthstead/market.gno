@@ -47,6 +47,7 @@ func SwapQuote(giveRes, wantRes string, amount int64) int64 {
 // Swap exchanges resources at the Market's dynamic constant-product pool.
 func Swap(cur realm, giveRes, wantRes string, amount int64) int64 {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	if !hasBuilt(Market) {

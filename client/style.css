@@ -14,7 +14,9 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
 #bar button, .card button { background: #4a3520; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 6px 10px; font: inherit; cursor: pointer; }
 #bar button:hover, .card button:hover { background: #5e4428; border-color: #e8c97a; }
-#mode { position: fixed; right: 12px; bottom: 12px; padding: 6px 10px; font-size: 12px; color: #c9b37e; }
+#mode { position: fixed; right: 12px; bottom: 12px; padding: 6px 10px; font-size: 12px; color: #c9b37e; display: flex; align-items: center; gap: 6px; }
+#mode button.mini { background: #4a3520; color: #f4ecd8; border: 1px solid #8a6a3a; border-radius: 3px; padding: 1px 6px; font: inherit; font-size: 11px; cursor: pointer; }
+#mode button.mini:hover { background: #5e4428; border-color: #e8c97a; }
 #toasts { position: fixed; top: 64px; left: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #toasts div { background: rgba(28,22,16,.92); border-left: 4px solid #e8c97a; padding: 5px 10px; border-radius: 3px; animation: fade 4s forwards; }
 #toasts div.bad { border-left-color: #d64541; }

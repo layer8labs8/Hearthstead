@@ -372,7 +372,7 @@ func Contribute(cur realm, site int, resource string, amount int64) {
 	s.Paid[r] += amount
 	s.LastPay = now
 	rep := amount * repPerUnit[r]
-	if !v.walking(now) && countNear(Chapel, v.X, v.Y, BoostRadius*2) > 0 {
+	if !v.onIsland() && !v.walking(now) && countNear(Chapel, v.X, v.Y, BoostRadius*2) > 0 {
 		rep = rep * 110 / 100
 	}
 	if festivalActive(now) {
@@ -421,7 +421,7 @@ func ContributeBundle(cur realm, site int, wood, stone, food, gold int64) {
 	if total == 0 {
 		panic("give at least one resource")
 	}
-	nearChapel := !v.walking(now) && countNear(Chapel, v.X, v.Y, BoostRadius*2) > 0
+	nearChapel := !v.onIsland() && !v.walking(now) && countNear(Chapel, v.X, v.Y, BoostRadius*2) > 0
 	fest := festivalActive(now)
 	var repTotal int64
 	for r := 0; r < numRes; r++ {

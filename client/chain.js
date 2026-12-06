@@ -9,7 +9,11 @@
   const NETWORKS = {
     local: {
       name: "Local gnodev", chainId: "dev", rpc: "http://127.0.0.1:26657",
-      realm: "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 1000000,
+      realm: params.get("realm") || "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 1000000,
+    },
+    onyx: {
+      name: "Onyx testnet", chainId: "onyx", rpc: "https://rpc.onyx.gno.land:443",
+      realm: params.get("realm") || "gno.land/r/hearthstead/hearthstead", gasWanted: 50000000, gasFee: 1000000,
     },
   };
   const NET = NETWORKS[params.get("chain")] || NETWORKS.local;
@@ -58,9 +62,19 @@
   function setMode(text) { const el = document.querySelector("#mode"); if (el) el.textContent = text; }
   function showMode() {
     if (!me) return;
+    const el = document.querySelector("#mode");
+    if (!el) return;
     const left = me.sessionUntil - Date.now();
     const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
-    setMode((busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + " · game key " + (days ? days + "d " : "") + hours + "h left");
+    el.textContent = (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
+    if (left > 0 && me.session === sessAddr) {
+      const btn = document.createElement("button");
+      btn.className = "mini";
+      btn.textContent = "revoke";
+      btn.title = "Revoke this browser's game key on chain";
+      btn.onclick = () => window.HSChain.revoke();
+      el.appendChild(btn);
+    }
   }
 
   async function fetchLive() {
@@ -73,7 +87,7 @@
   function apply(live, force) {
     if (!force && (busy || queue.length)) return;
     S.level = live.level;
-    S.buildings = live.buildings.map(([id, kind, x, y]) => ({ id, kind, x, y }));
+    S.buildings = live.buildings.map(([id, kind, x, y, tier]) => ({ id, kind, x, y, tier: tier || 0 }));
     S.sites = live.sites;
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
@@ -226,7 +240,7 @@
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say"]);
   // Where a call leaves you: on the jetty, or somewhere in the valley (null:
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
@@ -344,6 +358,23 @@
       toast("Sailing to " + name + "'s island…");
     },
     setLook(look) { enqueue(call("SetLook", lookArgs(look))); },
+    say(text) { enqueue(call("Say", [text])); },
+    async revoke() {
+      if (!me || busy) return;
+      busy = true;
+      setMode("⏳ revoking game key…");
+      try {
+        await signAndSend(sess, sessAddr, [call("RevokeSession", [])]);
+        localStorage.removeItem("hs-session:" + NET.chainId + ":" + NET.realm + ":" + owner.address);
+        await loadSession(owner.address);
+        toast("Game key revoked on chain.");
+      } catch (e) {
+        toast(errText(e), true);
+      }
+      busy = false;
+      await refresh(true);
+      if (me && !sessionOk(me)) askToStart();
+    },
     openChest() {
       S.chest.ready = false;
       toast("Opening your chest…");

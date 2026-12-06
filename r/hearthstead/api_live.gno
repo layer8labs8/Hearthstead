@@ -59,7 +59,7 @@ func renderAPILive(name string, now time.Time) string {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y)))
+		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y), int64(b.Tier)))
 	}
 	sb.WriteString(`],"sites":[`)
 	for i, s := range sites {

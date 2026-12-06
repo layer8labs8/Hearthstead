@@ -992,8 +992,9 @@ func renderFarm(now time.Time) string {
 	}
 	sb.WriteString("\n\n<gno-columns>\n\n### 🌱 Plant\n\n<gno-form exec=\"Plant\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n\n")
 	sb.WriteString("### 🟫 Buy a plot\n\n<gno-form exec=\"BuyPlot\">\n  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n\n")
-	sb.WriteString("<gno-columns-sep />\n\n### 🧺 Harvest & depot\n\n[🧺 Harvest All](" + action("HarvestAll") + ") · [📦 Upgrade Depot](" + action("UpgradeDepot") + ")\n\n")
-	sb.WriteString("<gno-form exec=\"Sell\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"how many\" />\n</gno-form>\n\n")
+	sb.WriteString("<gno-columns-sep />\n\n### 🧺 Harvest, chest & depot\n\n[🧺 Harvest All](" + action("HarvestAll") + ") · [🎁 Open Daily Chest](" + action("OpenChest") + ") · [📦 Upgrade Depot](" + action("UpgradeDepot") + ")\n\n")
+	sb.WriteString("<gno-form exec=\"Sell\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"Sell qty\" />\n</gno-form>\n\n")
+	sb.WriteString("<gno-form exec=\"Cook\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"Cook qty\" />\n</gno-form>\n\n")
 	sb.WriteString("<gno-form exec=\"Visit\">\n  <gno-input name=\"name\" type=\"text\" placeholder=\"Visit a villager\" />\n</gno-form>\n\n</gno-columns>\n\n")
 	sb.WriteString("**" + strconv.Itoa(len(islands)) + " islands settled, " + strconv.Itoa(growingCrops()) + " crops growing.**\n")
 	return sb.String()

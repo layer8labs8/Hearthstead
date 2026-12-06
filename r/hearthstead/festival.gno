@@ -154,6 +154,7 @@ func merchantOffer(t time.Time) MerchantOffer {
 // within MerchantReach tiles of their camp. Once per villager per season.
 func VisitMerchant(cur realm) {
 	v := mustVillager(caller())
+	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)
 	if v.walking(now) {

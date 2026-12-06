@@ -501,6 +501,7 @@ addEventListener("keydown", (e) => {
   if (k === "i" && atHome()) openDepot();
   if (k === "l" && atHome()) startPlot();
   if (k === "c") openCreator(false);
+  if (k === "t") { e.preventDefault(); openChat(); }
   if (k === "n") toggleNight();
   if (k === "e" || k === " ") actOnFacing();
 });
@@ -521,6 +522,7 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
   if (a === "depot") openDepot();
   if (a === "plot") startPlot();
   if (a === "wardrobe") openCreator(false);
+  if (a === "chat") openChat();
   if (a === "night") toggleNight();
 }));
 function toggleNight() {
@@ -539,7 +541,7 @@ function intentFor(x, y) {
   if (t === T.FOREST) return treeStage(x, y, now) === 2 ? { label: "Chop tree", reach: RULES.gatherReach, go: () => run("chop", x, y) } : { label: "Young tree, regrowing", reach: 0 };
   if (t === T.MOUNTAIN) return rockMined(x, y, now) ? { label: "Vein regenerating", reach: 0 } : { label: "Mine rock", reach: RULES.gatherReach, go: () => run("mine", x, y) };
   const b = buildingAt(x, y);
-  if (b) return { label: D.kinds.names[b.kind], reach: 0 };
+  if (b) return { label: b.kind === K.HOUSE && b.tier >= 1 ? "Stone Manor" : D.kinds.names[b.kind], reach: 0 };
   return null;
 }
 function isleIntent(x, y, now) {
@@ -667,6 +669,24 @@ function openSeeds() {
   openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click one of your empty plots.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
   $("#cancel").onclick = closeModal;
   document.querySelectorAll(".grid button").forEach((b) => b.addEventListener("click", () => { selectedCrop = Number(b.dataset.c); closeModal(); }));
+}
+function openChat() {
+  if (!S.player) return;
+  openModal(`<h2>💬 Town Square</h2><p>Say something to everyone nearby. Your message pops a pixel speech bubble above your villager.</p>
+    <div class="row"><label>message</label><input id="say-msg" type="text" maxlength="120" placeholder="Hello everyone!"></div>
+    <div class="err" id="err"></div>
+    <div class="actions"><button id="cancel">Cancel</button><button id="send-say">Say</button></div>`);
+  $("#cancel").onclick = closeModal;
+  const send = () => {
+    const msg = $("#say-msg").value.trim().replace(/[^ -~]/g, "");
+    if (!msg) { $("#err").textContent = "Write a short message (ASCII characters)."; return; }
+    S.player.say = { text: msg, until: Date.now() + 8000 };
+    if (LIVE) window.HSChain.say(msg);
+    closeModal();
+  };
+  $("#send-say").onclick = send;
+  $("#say-msg").onkeydown = (e) => { if (e.key === "Enter") send(); };
+  setTimeout(() => $("#say-msg").focus(), 50);
 }
 function sail() {
   if (!S.player) return;
@@ -953,7 +973,8 @@ function render(tMs) {
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
       }
       else if (b) {
-        ctx.drawImage(sprite(D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
+        const sp = b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind];
+        ctx.drawImage(sprite(sp, pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
           ctx.save();
           ctx.translate(X + 8 * px, Y + 5 * px);

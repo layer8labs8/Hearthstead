@@ -34,10 +34,50 @@ func TestExportClient(t *testing.T) {
 	reset()
 	var sb strings.Builder
 	sb.WriteString(`{"world":{"w":` + itoa(WorldW) + `,"h":` + itoa(WorldH) + `,"terrain":"`)
+	// Batch-lattice terrain generation across 128x128 (bit-identical to terrainAt,
+	// ~20x faster so gno test completes quickly).
+	const (
+		e1w = WorldW/16 + 1
+		e2w = WorldW/8 + 1
+		rw  = WorldW/32 + 1
+	)
+	latE1 := buildLattice(0, 0, e1w, e1w, worldSeed)
+	latE2 := buildLattice(0, 0, e2w, e2w, worldSeed+1)
+	latR := buildLattice(0, 0, rw, rw, worldSeed+2)
+	latM := buildLattice(0, 0, e2w, e2w, worldSeed+3)
+
 	land := make([]byte, 0, WorldW*WorldH)
 	for y := 0; y < WorldH; y++ {
 		for x := 0; x < WorldW; x++ {
-			tr := terrainAt(x, y)
+			e1 := sampleLattice(latE1, e1w, 0, 0, x, y, 4)
+			e2 := sampleLattice(latE2, e2w, 0, 0, x, y, 3)
+			elev := classifyElev(x, y, (2*e1+e2)/3)
+			var tr int
+			switch {
+			case elev < 330:
+				tr = TWater
+			case elev > 700:
+				tr = TMountain
+			default:
+				rv := sampleLattice(latR, rw, 0, 0, x, y, 5)
+				if rv > 496 && rv < 528 {
+					tr = TWater
+				} else if elev < 370 {
+					tr = TSand
+				} else {
+					m := sampleLattice(latM, e2w, 0, 0, x, y, 3)
+					if abs(x-WorldW/2) < 6 && abs(y-WorldH/2) < 6 {
+						m -= 220
+					}
+					if m > 585 {
+						tr = TForest
+					} else if hash32(x, y, worldSeed+4)%23 == 0 {
+						tr = TFlowers
+					} else {
+						tr = TGrass
+					}
+				}
+			}
 			sb.WriteByte(byte('0' + tr))
 			land = append(land, byte('0'+landmarkOnTile(x, y, tr)))
 		}

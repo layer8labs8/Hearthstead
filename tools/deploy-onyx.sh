@@ -30,7 +30,7 @@ gnokey maketx addpkg \
   -remote "${REMOTE}" \
   "${KEY}"
 
-echo "4) Seeding a welcoming Genesis villager, planted crop, greeting & open House site..."
+echo "4) Seeding a welcoming Genesis villager, island crop, greeting & open House site..."
 call() {
   fn="$1"
   shift
@@ -50,10 +50,18 @@ call Join -args "Founder"
 call Forage
 call Forage
 call Say -args "Welcome to Hearthstead! Help finish our first House!"
-call Plant -args "turnip" -args "63" -args "64"
 call Propose -args "House" -args "65" -args "64"
 # Leave 10 wood needed so the very first judge/visitor can finish the first House in 1 click!
 call ContributeBundle -args "1" -args "30" -args "10" -args "0" -args "0"
+# Seed Founder's island with a daily chest opening, first bought plot, and a planted turnip.
+call GoHome
+call Walk -args "5" -args "4"
+call OpenChest
+call BuyPlot -args "5" -args "5"
+call Plant -args "turnip" -args "5" -args "5"
+call GoValley
 
 echo "Done! Visit your live realm in gnoweb:"
 echo "  https://onyx.gno.land/r/${NAMESPACE}/hearthstead"
+echo "Or open the web client:"
+echo "  client/?chain=onyx&realm=${PKGPATH}"
