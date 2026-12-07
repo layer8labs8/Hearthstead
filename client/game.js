@@ -179,13 +179,13 @@ function setScene() {
   const on = (sel, show) => { const el = document.querySelector(sel); if (el) el.classList.toggle("hidden", !show); };
   on("#minimap", !ISLE);
   on('#bar [data-act="forage"]', !ISLE); on('#bar [data-act="build"]', !ISLE);
-  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
+  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome()); on('#bar [data-act="blocks"]', atHome());
   const sail = document.querySelector('#bar [data-act="sail"]');
   if (sail) sail.innerHTML = ISLE ? "⛵ Valley <kbd>H</kbd>" : "⛵ Home <kbd>H</kbd>";
 }
 function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
 function walkable(x, y) {
-  if (ISLE) return "sgJ".includes(isleChar(x, y));
+  if (ISLE) return "sgJ".includes(isleChar(x, y)) && !(window.HSBlocks && window.HSBlocks.solid(x, y));
   const t = terrainAt(x, y);
   if (t === T.WATER) { const b = buildingAt(x, y); return !!(b && b.kind === K.BRIDGE); }
   return inWorld(x, y) && t !== T.MOUNTAIN;
@@ -425,6 +425,7 @@ function nearTerrain(x, y, r, t) {
   return false;
 }
 function run(name, ...args) {
+  if (LIVE && window.HSChain.agentPlaying()) { toast("An AI agent is playing for you. Press \"take back\" at the top to play yourself.", true); return false; }
   try {
     const got = Actions[name](...args);
     const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot"].includes(name);
@@ -966,6 +967,7 @@ function render(tMs) {
         ctx.drawImage(sprite(name, pal, palKey), X, Y, ts, ts);
         if (now >= plot.readyAt) sparkle(X, Y, tMs, "#fff59d");
       }
+      if (ISLE && window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
       const b = buildingAt(x, y);
       if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
       else if (b && b.chest) {
@@ -1003,7 +1005,7 @@ function render(tMs) {
       ctx.beginPath(); ctx.ellipse(X + 8 * px, sy(v.py) + 13 * px, 4 * px, 1.5 * px, 0, 0, 7); ctx.fill();
       const img = avatarSprite(v.look, night, frame);
       if (v.face && v.face[0] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
-      nameTag(v.name, X + ts / 2, Y - 2, pp.isPlayer);
+      nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, X + ts / 2, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, X + ts / 2, Y - 14);
     }
   }

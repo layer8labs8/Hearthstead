@@ -137,6 +137,11 @@ func TestExportClient(t *testing.T) {
 	}
 	sb.WriteString(`,"island":{"w":` + itoa(IsleW) + `,"h":` + itoa(IsleH) + `,"map":` + jsonStrList(isleRows) + `,"jetty":[` + itoa(isleJettyX) + `,` + itoa(isleJettyY) +
 		`],"plotCosts":[` + strings.Join(plotPrices, ",") + `],"depotCap":[` + strings.Join(caps, ",") + `],"depotUpgrade":[` + strings.Join(upgrades, ",") + `],"basePlots":` + itoa(BasePlots) + `}`)
+	var blocks []string
+	for _, b := range blockSpecs {
+		blocks = append(blocks, `{"name":`+strconv.Quote(b.Name)+`,"cost":[`+i64(b.Cost[0])+","+i64(b.Cost[1])+","+i64(b.Cost[2])+","+i64(b.Cost[3])+`],"solid":`+jsonBool(b.Solid)+`}`)
+	}
+	sb.WriteString(`,"blocks":{"kinds":[` + strings.Join(blocks, ",") + `],"max":` + itoa(MaxBlocks) + `}`)
 
 	// Avatars: option names, colour tables and the assembled bitmap of every
 	// hair x hat x tool combination (colours are applied by letter).

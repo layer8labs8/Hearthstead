@@ -4,7 +4,7 @@
   // ------------------------------------------------------------ daily tasks
   // The same pick as the realm's dailyTasks: sha256 of the UTC day.
   const POOL = D.tasks.pool, PER_DAY = D.tasks.perDay;
-  const KIND = { chop: 0, mine: 1, forage: 2, plant: 3, harvest: 4, water: 5, contribute: 6, sell: 7 };
+  const KIND = { chop: 0, mine: 1, forage: 2, plant: 3, harvest: 4, water: 5, contribute: 6, sell: 7, placeBlock: 8 };
   const taskCache = {};
   async function dailyTasks(day) {
     if (taskCache[day]) return taskCache[day];
@@ -71,15 +71,33 @@
     const npcs = NPC_NAMES.map((n, i) => ({ name: n, rep: [180, 140, 95, 70, 52, 31, 18, 9][i], ai: i % 3 === 1, harvests: 12 - i, built: Math.max(0, 3 - (i >> 1)) }));
     return [...npcs, { name: S.player.name, rep: S.player.rep, ai: false, harvests: S.player.harvests || 0, built: 0, me: true }].sort((a, b) => b.rep - a.rep).slice(0, 10);
   }
+  // Humans against AI agents: [count, total reputation] for each side.
+  function teams() {
+    if (LIVE) return S.teams || { humans: [0, 0], ai: [0, 0] };
+    const all = leaders();
+    const sum = (ai) => all.filter((l) => !!l.ai === ai).reduce((t, l) => [t[0] + 1, t[1] + l.rep], [0, 0]);
+    return { humans: sum(false), ai: sum(true) };
+  }
+  let boardTab = "all";
   function openLeaders() {
     if (!S.player) return;
     mark("leaders");
-    const rows = leaders().map((l, i) => `<tr class="${l.me ? "me" : ""}"><td>${i + 1}</td><td>${l.ai ? "🤖 " : ""}${l.name}</td><td>${l.rep}</td><td>${l.harvests}</td><td>${l.built}</td></tr>`).join("");
-    const ais = leaders().filter((l) => l.ai).length;
-    openModal(`<h2>🏆 Village leaders</h2><p>Ranked by reputation, earned by building, farming and helping neighbours. 🤖 marks villagers played by an AI agent${ais ? "" : " (none in the top 10 yet)"}.</p>
-      <table class="board"><tr><th>#</th><th>Villager</th><th>Rep</th><th>Harvests</th><th>Built</th></tr>${rows || '<tr><td colspan="5">No villagers yet.</td></tr>'}</table>
-      <div class="actions"><button id="cancel">Close</button></div>`);
+    let list = leaders();
+    if (boardTab === "humans") list = list.filter((l) => !l.ai);
+    if (boardTab === "ai") list = LIVE ? (S.aiLeaders || []).map((l) => ({ ...l, me: l.name === S.player.name })) : list.filter((l) => l.ai);
+    const rows = list.map((l, i) => `<tr class="${l.me ? "me" : ""}"><td>${i + 1}</td><td>${l.ai ? "🤖 " : ""}${l.name}</td><td>${l.rep}</td><td>${l.harvests}</td><td>${l.built}</td></tr>`).join("");
+    const t = teams();
+    const tab = (id, label) => `<button class="tab${boardTab === id ? " on" : ""}" data-tab="${id}">${label}</button>`;
+    const lead = t.humans[1] === t.ai[1] ? "level" : t.humans[1] > t.ai[1] ? "humans lead" : "AI agents lead";
+    openModal(`<h2>🏆 Village leaders</h2><p>Ranked by reputation, earned by building, farming and helping neighbours. 🤖 marks villagers played by an AI agent.</p>
+      <div class="vs"><span>🧑‍🌾 Humans <b>${t.humans[0]}</b> · ${t.humans[1]} rep</span><span>${lead}</span><span>🤖 AI agents <b>${t.ai[0]}</b> · ${t.ai[1]} rep</span></div>
+      <div class="tabs">${tab("all", "All")}${tab("humans", "Humans")}${tab("ai", "AI agents")}</div>
+      <table class="board"><tr><th>#</th><th>Villager</th><th>Rep</th><th>Harvests</th><th>Built</th></tr>${rows || '<tr><td colspan="5">Nobody here yet.</td></tr>'}</table>
+      <div class="actions">${LIVE && !window.HSChain.agentPlaying() ? '<button id="agent">🤖 Let an AI play for me</button>' : ""}<button id="cancel">Close</button></div>`);
     $("#cancel").onclick = closeModal;
+    document.querySelectorAll("#modal [data-tab]").forEach((b) => (b.onclick = () => { boardTab = b.dataset.tab; openLeaders(); }));
+    const ag = $("#agent");
+    if (ag) ag.onclick = () => window.HSChain.letAgent();
   }
 
   // ------------------------------------------------------------ beginner guide
@@ -113,7 +131,8 @@
     { id: "tasks", text: "Press <kbd>Q</kbd> to see today's tasks. Finished tasks pay gold.", done: () => G.flags.tasks },
     { id: "build", text: "Sail back (<kbd>H</kbd>) and help the village: click a building site to give wood or stone, or press <kbd>B</kbd> to start one.", done: () => G.flags.contribute || G.flags.propose, at: "valley", target: () => { const s = S.sites[0]; return s ? [s.x, s.y] : null; } },
   ];
-  function step() { return G && !G.off && G.step < STEPS.length ? STEPS[G.step] : null; }
+  const agentOn = () => LIVE && window.HSChain.agentPlaying();
+  function step() { return G && !G.off && !agentOn() && G.step < STEPS.length ? STEPS[G.step] : null; }
   function advance() {
     let moved = false;
     while (step() && step().done()) { G.step++; moved = true; }
@@ -185,10 +204,11 @@
   }));
 
   // Start once there is a player, then keep the panel in step with the world.
-  let started = false;
+  let started = false, wasAgent = false;
   setInterval(() => {
     if (!S.player) return;
     if (!started) { started = true; loadGuide(); refreshTasks(); }
+    if (agentOn() !== wasAgent) { wasAgent = agentOn(); drawPanel(); } // an AI agent took over, or handed back
     advance();
   }, 1000);
   window.HSGuide = { draw: drawArrow, openTasks, openLeaders };

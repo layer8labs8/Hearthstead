@@ -22,6 +22,7 @@ const (
 type Session struct {
 	Owner   address
 	Expires time.Time
+	Agent   bool // an AI agent plays with this key
 }
 
 var (
@@ -54,7 +55,39 @@ func ownerOnly() address {
 // AuthorizeSession lets `session` act for your villager for `hours` hours.
 // Authorizing a new key replaces the old one.
 func AuthorizeSession(cur realm, session address, hours int) {
+	grant(ownerOnly(), session, hours, false)
+}
+
+// AuthorizeAgent hands your villager to an AI agent: `agent` is the agent's
+// own key and plays for you for `hours` hours, exactly like a game session
+// (it cannot move value out). Your villager is marked 🤖 on the leaderboard
+// from then on, so humans and agents compete in the open. Starting a normal
+// game session, or RevokeSession, takes the controls back.
+func AuthorizeAgent(cur realm, agent address, hours int) {
 	owner := ownerOnly()
+	grant(owner, agent, hours, true)
+	villagers[owner].Agent = true
+}
+
+// DeclareAgent marks your villager as played by an AI, for agents that hold
+// their own wallet and Join directly. It cannot be undone.
+func DeclareAgent(cur realm) {
+	owner := ownerOnly()
+	mustVillager(owner).Agent = true
+	chain.Emit("DeclareAgent", "owner", owner.String())
+}
+
+// AgentPlaying reports whether an AI agent holds a live session for owner.
+func AgentPlaying(owner address) bool {
+	k, ok := sessionOf[owner]
+	if !ok {
+		return false
+	}
+	s := sessions[k]
+	return s.Agent && time.Now().Before(s.Expires)
+}
+
+func grant(owner, session address, hours int, agent bool) {
 	mustVillager(owner)
 	now := time.Now()
 	if hours < 1 || hours > MaxSessionHours {
@@ -72,9 +105,13 @@ func AuthorizeSession(cur realm, session address, hours int) {
 	if old, ok := sessionOf[owner]; ok {
 		delete(sessions, old)
 	}
-	sessions[session] = &Session{Owner: owner, Expires: now.Add(time.Duration(hours) * time.Hour)}
+	sessions[session] = &Session{Owner: owner, Expires: now.Add(time.Duration(hours) * time.Hour), Agent: agent}
 	sessionOf[owner] = session
-	chain.Emit("AuthorizeSession", "owner", owner.String(), "session", session.String(), "hours", strconv.Itoa(hours))
+	ev := "AuthorizeSession"
+	if agent {
+		ev = "AuthorizeAgent"
+	}
+	chain.Emit(ev, "owner", owner.String(), "session", session.String(), "hours", strconv.Itoa(hours))
 }
 
 // RevokeSession ends your current session; the owner or the session itself may call it.
@@ -116,7 +153,7 @@ func Walk(cur realm, x, y int) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}
 	if v.onIsland() {
-		if !isleWalkable(x, y) {
+		if !isleWalkable(x, y) || peekIsland(v.OnIsle).solidAt(x, y) {
 			panic("you cannot stand there on the island")
 		}
 		d := dist(v.IX, v.IY, x, y)

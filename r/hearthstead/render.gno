@@ -438,6 +438,24 @@ func topVillagers(n int) []*Villager {
 	return top
 }
 
+// insertTop keeps list sorted by reputation, at most n long.
+func insertTop(list []*Villager, v *Villager, n int) []*Villager {
+	i := len(list)
+	for i > 0 && list[i-1].Rep < v.Rep {
+		i--
+	}
+	if i >= n {
+		return list
+	}
+	list = append(list, nil)
+	copy(list[i+1:], list[i:])
+	list[i] = v
+	if len(list) > n {
+		list = list[:n]
+	}
+	return list
+}
+
 func renderLeaders() string {
 	top := topVillagers(10)
 	if len(top) == 0 {
@@ -570,6 +588,11 @@ func renderVillager(name string, now time.Time) string {
 	sb.WriteString(svgImage(v.Name, avatarSVGTiered(v.Look, avatarToolTier(v))) + "\n\n")
 	sb.WriteString("**" + rankOf(v.Rep) + "** · reputation " + i64(v.Rep) + " · arrived " + v.Joined.UTC().Format("Jan 2, 2006") + "\n\n")
 	sb.WriteString("*" + capFirst(lookText(v.Look)) + ".*\n\n")
+	if AgentPlaying(a) {
+		sb.WriteString("🤖 **An AI agent is playing this villager right now.**\n\n")
+	} else if v.Agent {
+		sb.WriteString("🤖 *This villager has been played by an AI agent.*\n\n")
+	}
 	for i, need := range rankRep {
 		if v.Rep < need {
 			sb.WriteString("Next rank: **" + rankNames[i] + "** at " + i64(need) + " rep (" + bar(v.Rep, need) + ").\n\n")

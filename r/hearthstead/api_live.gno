@@ -113,7 +113,30 @@ func renderAPILive(name string, now time.Time) string {
 		}
 		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(x) + `,"y":` + itoa(y) + `,"at":` + strconv.Quote(at) +
 			`,"look":` + jsonInts(int64(l.Skin), int64(l.Hair), int64(l.HairColor), int64(l.Shirt), int64(l.Pants), int64(l.Hat), int64(l.Gloves), int64(l.Tool)) +
-			`,"say":` + strconv.Quote(say) + `}`)
+			`,"say":` + strconv.Quote(say) + `,"ai":` + jsonBool(v.Agent) + `}`)
+	}
+	sb.WriteString(`]`)
+
+	// Humans against AI agents: how many of each, their total reputation,
+	// and the best agents (the overall top ten may hold none).
+	var teamN, teamRep [2]int64
+	var bestAI []*Villager
+	for _, a := range joinOrder {
+		v := villagers[a]
+		t := 0
+		if v.Agent {
+			t = 1
+			bestAI = insertTop(bestAI, v, 5)
+		}
+		teamN[t]++
+		teamRep[t] += v.Rep
+	}
+	sb.WriteString(`,"teams":{"humans":` + jsonInts(teamN[0], teamRep[0]) + `,"ai":` + jsonInts(teamN[1], teamRep[1]) + `},"aiLeaders":[`)
+	for i, v := range bestAI {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"rep":` + i64(v.Rep) + `,"ai":true,"harvests":` + i64(v.Harvests) + `,"built":` + itoa(len(v.Carved)) + `}`)
 	}
 	sb.WriteString(`]`)
 
@@ -153,7 +176,7 @@ func renderAPILive(name string, now time.Time) string {
 			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
 			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
-			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"ai":` + jsonBool(v.Agent) + `}`)
+			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)
 		// The island you stand on, or your own while you are in the valley.
 		isle := a
 		if v.onIsland() {
@@ -175,6 +198,13 @@ func jsonIsland(is *Island, now time.Time) string {
 		}
 		sb.WriteString(`{"x":` + itoa(p.X) + `,"y":` + itoa(p.Y) + `,"crop":` + itoa(p.Crop) + `,"planted":` + ms(p.Planted) +
 			`,"readyAt":` + ms(p.ReadyAt) + `,"watered":` + jsonBool(p.Watered) + `,"fertilized":` + jsonBool(p.Fertilized) + `}`)
+	}
+	sb.WriteString(`],"blocks":[`)
+	for i, b := range is.Blocks {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(jsonInts(int64(b.X), int64(b.Y), int64(b.Kind)))
 	}
 	sb.WriteString(`]}`)
 	return sb.String()

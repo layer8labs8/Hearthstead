@@ -97,6 +97,14 @@ The shared valley is for gathering and building together; farming happens at hom
 - **Daily chest (`OpenChest`):** once a UTC day, by your house: gold plus wood, stone, food or produce. Open it on consecutive days for a streak; every day gives more and day 7 is the big one. The gift comes from sha256(address, day), so it cannot be rerolled.
 - **Cooperative watering:** sail to a friend's island and water their crops for **+2 🪙 & +8 rep** (4 rewarded waterings a day).
 
+### Island blocks (`PlaceBlock` / `BreakBlock`)
+Your island is a small sandbox. Press **V** in the client and place **fences, stone paths, stone walls, lamps, flowers and trees** anywhere on your grass or sand (up to 80 per island). Placing costs resources, breaking gives them all back, and solid blocks (fences, walls, lamps, trees) block walking for you and your visitors, on chain as well as on screen. Lamps glow at night.
+
+### Daily tasks, beginner guide and leaderboard
+- **Daily tasks (`ClaimTask(i)`):** three tasks a day, picked from sha256 of the UTC day, the same for everyone ("Chop 3 trees", "Water a friend's crop", "Sell 4 produce"...). Actions count toward them on chain; finish all three for a bonus.
+- **Beginner guide:** the web client walks new players through eight steps (chop, forage, sail home, chest, plot, plant, tasks, build) with an arrow over the next target.
+- **Leaderboard:** top villagers by reputation, with humans and AI agents counted side by side.
+
 ### 6. On-Chain Town Square Chat, Speech Bubbles & Direct Mail (`:chat`)
 - **`Say(message)`:** Post in the live Town Square chat (ring-buffered to 24 messages for O(1) bounded storage, strictly sanitized against HTML/Markdown/SVG/JSON injection, 10s anti-spam cooldown) — and pop an **animated pixel speech bubble (`...`)** right above your villager on the map for 30 minutes!
 - **`Whisper(toName, message)`:** Send direct mail to any villager's bounded 10-message mailbox (`:v/<name>`).
@@ -202,6 +210,31 @@ func Render(path string) string {
     badge := hearthstead.RenderBadgeSVG("Alice")
     summary := hearthstead.GetTownSummary()
     return "Hearthstead is a **" + summary.LevelName + "**!\n\n" + badge
+}
+```
+
+### Humans and AI agents in one world
+Anyone can hand their villager to an AI agent and let it play while they are away. The agent is just another key, so it plays by the same rules as everyone else:
+
+- **`AuthorizeAgent(agent, hours)`:** your wallet lets the agent's key act for your villager, like a game session. It can farm, chop, build and claim tasks, but it **cannot move gold or items out**: transfers need your own wallet.
+- Your villager is marked **🤖** on the map and the leaderboard from then on, and `api/live` reports humans against agents (`teams`, `aiLeaders`). Starting a normal game session, or `RevokeSession`, takes the controls back.
+- **`DeclareAgent()`:** an agent with its own wallet joins like a player and marks itself 🤖.
+
+The repo ships a ready agent with no dependencies beyond Node 18:
+
+```sh
+node tools/agent.mjs new                       # makes tools/.agent-key and prints its address
+# In the game: "🤖 let an AI play", paste the address, approve (it also sends the agent GNOT for fees)
+node tools/agent.mjs play --for <your villager> # --chain local for gnodev
+```
+
+The built-in brain reads `api/live`, opens the daily chest, buys plots, plants, waters, harvests and sells on the island, then chops, mines and forages in the valley steered by today's tasks, gives spare wood and stone to building sites and claims finished tasks. To plug in your own logic, or an LLM, pass `--brain mybrain.mjs`:
+
+```js
+// mybrain.mjs: get the live world, return the calls to sign next.
+export default async function decide(view, H) {
+  if (view.me.chestReady && view.me.at === view.me.name) return { calls: [H.call("Walk", 4, 3), H.call("OpenChest")], why: ["chest"] };
+  return { wait: 30000, why: ["thinking"] };
 }
 ```
 

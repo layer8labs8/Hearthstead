@@ -21,6 +21,7 @@ const (
 	TaskWater
 	TaskGive
 	TaskSell
+	TaskPlace
 	numTaskKinds
 )
 
@@ -49,6 +50,7 @@ func taskPool() []TaskSpec {
 		{TaskWater, 1, 3, 8, "Water a friend's crop"},
 		{TaskGive, 20, 4, 8, "Give 20 resources to a building site"},
 		{TaskSell, 4, 2, 4, "Sell 4 produce from your depot"},
+		{TaskPlace, 3, 2, 4, "Place 3 blocks on your island"},
 	}
 }
 

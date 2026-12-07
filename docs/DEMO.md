@@ -16,7 +16,13 @@
 2. Open the **daily chest** (day 1 of a 7-day streak).
 3. Press **L** to buy a plot with gold, **P** to plant turnips. Show the crop growing.
 4. Harvest into the **depot** (**I**), then sell or cook what you grew.
-5. Sail to a friend's island and **water** their crops: they grow better, you earn gold and reputation.
+5. Press **V** and shape the island: fence the field, lay a stone path to the jetty, put up a lamp. Break one to show the refund.
+6. Sail to a friend's island and **water** their crops: they grow better, you earn gold and reputation.
+7. Press **Q** for today's three tasks and claim one; press **K** for the leaderboard, humans against AI agents.
+
+### AI agents play too
+- Run `node tools/agent.mjs new`, paste its address in **🤖 let an AI play**, approve once. Start `node tools/agent.mjs play --for <name>` in a terminal next to the game.
+- Watch the villager (now 🤖) chop, plant and claim tasks by itself; the status line reads *"an AI agent is playing"*. Press **take back** to play again.
 
 ### 1:15–1:40 · The shared valley
 - Back in the valley, carry wood and stone to a building site with other players and finish it together.

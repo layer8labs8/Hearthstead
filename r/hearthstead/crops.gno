@@ -99,6 +99,7 @@ type Island struct {
 	Plots      []*Plot
 	DepotLevel int
 	Produce    [numCrops]int64
+	Blocks     []Block
 }
 
 var islands = map[address]*Island{}
@@ -265,6 +266,9 @@ func BuyPlot(cur realm, x, y int) {
 	}
 	if is.plotAt(x, y) != nil {
 		panic("there is already a plot there")
+	}
+	if is.blockAt(x, y) >= 0 {
+		panic("there is a block there; break it first")
 	}
 	if len(is.Plots) >= v.maxPlots() {
 		panic("you have " + strconv.Itoa(v.maxPlots()) + " plots, your limit; ExpandFarm for more")

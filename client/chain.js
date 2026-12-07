@@ -67,7 +67,9 @@
     if (!el) return;
     const left = me.sessionUntil - Date.now();
     const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
-    const text = (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
+    const text = me.agentLive
+      ? "🤖 an AI agent is playing " + me.name + " · " + NET.name + " · " + (days ? days + "d " : "") + hours + "h left "
+      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
     // Update in place: rebuilding the button on every poll would swallow clicks.
     if (!modeText || !el.contains(modeText)) { el.textContent = ""; modeText = document.createTextNode(""); el.appendChild(modeText); }
     if (modeText.nodeValue !== text) modeText.nodeValue = text;
@@ -82,8 +84,16 @@
       }
       el.appendChild(revokeBtn);
     } else if (!canRevoke && revokeBtn) revokeBtn.remove();
+    if (!takeBtn) {
+      takeBtn = document.createElement("button");
+      takeBtn.className = "mini";
+      takeBtn.onclick = () => (me.agentLive ? askToStart() : window.HSChain.letAgent());
+    }
+    const label = me.agentLive ? "take back" : "🤖 let an AI play";
+    if (takeBtn.textContent !== label) takeBtn.textContent = label;
+    if (!el.contains(takeBtn)) el.appendChild(takeBtn);
   }
-  let modeText = null, revokeBtn = null;
+  let modeText = null, revokeBtn = null, takeBtn = null;
 
   async function fetchLive() {
     const out = await provider.getRenderOutput(NET.realm, "api/live/" + owner.address);
@@ -100,6 +110,7 @@
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     S.tasks = live.tasks || []; S.leaders = live.leaders || [];
+    S.teams = live.teams || null; S.aiLeaders = live.aiLeaders || [];
     me = live.me || null;
     const old = new Map(S.npcs.map((n) => [n.name, n]));
     S.npcs = live.villagers.filter((v) => !me || v.name !== me.name).map((v) => {
@@ -108,6 +119,7 @@
       if (n.at !== v.at) { n.px = v.x; n.py = v.y; n.path = []; } // they sailed somewhere
       n.at = v.at;
       n.look = lookObj(v.look);
+      n.ai = !!v.ai;
       if (v.say && (!n.say || n.say.text !== v.say)) n.say = { text: v.say, until: Date.now() + 6000 };
       return n;
     });
@@ -120,6 +132,7 @@
       document.querySelector("#hud").classList.remove("hidden");
       force = true;
     }
+    if (me.agentLive && S.player && (S.at !== me.at || (me.at ? [me.ix, me.iy] : [me.x, me.y]).join() !== [S.player.px, S.player.py].join())) force = true; // watch the agent play
     if (!force && (S.at || "").toLowerCase() === me.at.toLowerCase()) S.at = me.at; // the chain spells names right
     if (force) {
       S.at = me.at;
@@ -131,6 +144,7 @@
     S.player.maxPlots = me.maxPlots;
     S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
     Object.assign(S.player, { taskGot: me.taskGot || [0, 0, 0], taskDone: me.taskDone || [false, false, false], ai: !!me.ai });
+    if (me.agentLive) S.chest.ready = false; // the agent opens it
     setScene();
     if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
   }
@@ -224,6 +238,15 @@
   }
 
   function askToStart() {
+    if (me && me.agentLive) {
+      openModal(`<h2>🎮 Take back control</h2><p>Approve one transaction to play <b>${me.name}</b> yourself again. Your AI agent's key stops working at once.</p><div class="err" id="err"></div><div class="actions"><button id="cancel">Cancel</button><button id="go">Approve</button></div>`);
+      document.querySelector("#cancel").onclick = closeModal;
+      document.querySelector("#go").onclick = async () => {
+        try { await ownerSign(await grantMsgs(), "approve taking back control"); closeModal(); toast("You are playing again."); }
+        catch (e) { document.querySelector("#err").textContent = errText(e); }
+      };
+      return;
+    }
     openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p><div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
     document.querySelector("#go").onclick = async () => {
       try { await ownerSign(await grantMsgs(), "approve the game key in your wallet"); closeModal(); toast("You are playing on chain. No more popups."); }
@@ -248,6 +271,8 @@
       case "harvest": return call("Harvest", args);
       case "contribute": return call("Contribute", [args[0], RES_NAMES[args[1]], -got[0][1]]);
       case "propose": return call("Propose", [D.kinds.names[args[0]], args[1], args[2]]);
+      case "placeBlock": return call("PlaceBlock", [D.blocks.kinds[args[0]].name, args[1], args[2]]);
+      case "breakBlock": return call("BreakBlock", args);
     }
     return null;
   }
@@ -315,7 +340,7 @@
     if (!busy && !queue.length) await refresh(false);
     if (me && Date.now() - lastSessionCheck > 60000) {
       lastSessionCheck = Date.now();
-      if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
+      if (!me.agentLive && (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee)) askToStart();
     }
     setTimeout(poll, POLL_MS);
   }
@@ -335,6 +360,7 @@
         return;
       }
       if (!me) { setMode("Not in the village yet · " + NET.name); openCreator(true); }
+      else if (me.agentLive) toast("🤖 Your AI agent is playing " + me.name + ". Press \"take back\" to play yourself.");
       else if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
       else toast("Welcome back, " + me.name + "!");
       lastSessionCheck = Date.now();
@@ -400,6 +426,31 @@
       busy = false;
       await refresh(true);
       if (me && !sessionOk(me)) askToStart();
+    },
+    agentPlaying() { return !!(me && me.agentLive); },
+    letAgent() {
+      if (!me) return;
+      openModal(`<h2>🤖 Let an AI play for you</h2>
+        <p>An AI agent can farm, chop, build and do the daily tasks for <b>${me.name}</b> while you are away. It plays with its own key, which your wallet authorizes on chain. Like the game key, it cannot send your gold or items anywhere.</p>
+        <p>Start an agent with <code>node tools/agent.mjs new</code> (see the README), then paste the address it prints.</p>
+        <p><label>Agent address<br><input id="agent-addr" placeholder="g1…" spellcheck="false" style="width:100%"></label></p>
+        <p><label>Play for <select id="agent-hours"><option value="24">1 day</option><option value="72" selected>3 days</option></select></label>
+           <label> · send it <select id="agent-fund"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select> GNOT for fees</label></p>
+        <p class="hint">Your villager gets a 🤖 mark on the leaderboard from now on. Press "take back" any time to play yourself again.</p>
+        <div class="err" id="err"></div><div class="actions"><button id="cancel">Cancel</button><button id="go">Approve</button></div>`);
+      document.querySelector("#cancel").onclick = closeModal;
+      document.querySelector("#go").onclick = async () => {
+        const addr = document.querySelector("#agent-addr").value.trim();
+        const hours = Number(document.querySelector("#agent-hours").value);
+        const fund = Number(document.querySelector("#agent-fund").value) * 1000000;
+        if (!/^g1[02-9ac-hj-np-z]{38}$/.test(addr)) { document.querySelector("#err").textContent = "That is not a Gno address (g1…, 40 characters)."; return; }
+        if (addr === owner.address || addr === sessAddr) { document.querySelector("#err").textContent = "Use the agent's own address, not yours."; return; }
+        try {
+          await ownerSign([call("AuthorizeAgent", [addr, hours]), send(addr, fund)], "approve the AI agent in your wallet");
+          closeModal();
+          toast("🤖 The agent may play now. Start it and watch it here.");
+        } catch (e) { document.querySelector("#err").textContent = errText(e); }
+      };
     },
     openChest() {
       S.chest.ready = false;

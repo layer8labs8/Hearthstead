@@ -56,3 +56,17 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .card table.board { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .card table.board th, .card table.board td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #4a3520; }
 .card table.board tr.me td { color: #ffe082; font-weight: bold; }
+.card .vs { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #3a2c1a; border-radius: 4px; font-size: 13px; }
+.card .vs span:nth-child(2) { color: #ffe082; }
+.card .tabs { display: flex; gap: 4px; margin-top: 8px; }
+.card .tabs .tab { padding: 3px 10px; opacity: .7; }
+.card .tabs .tab.on { opacity: 1; border-color: #e8c97a; }
+#mode button.mini { margin-left: 6px; }
+#blockmode { position: fixed; top: 152px; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-size: 14px; border-color: #e8c97a; color: #ffe082; }
+#blockmode small { color: #c9b37e; margin-left: 6px; }
+.card .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 8px 0; }
+.card .blk { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
+.card .blk .ico { display: block; height: 32px; line-height: 0; font-size: 26px; }
+.card .blk small { opacity: .8; font-size: 11px; }
+#blockmode img { width: 16px; height: 16px; vertical-align: middle; image-rendering: pixelated; }
+.card .blk img { image-rendering: pixelated; }
