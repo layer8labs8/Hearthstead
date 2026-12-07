@@ -1,38 +1,53 @@
 # Hearthstead — Technical Design
 
-A cooperative 128×128 pixel-art village built entirely on Gno.land (`gno 0.9`, standard library only). Villagers customize their avatars, travel across a zero-storage procedurally generated island, gather resources via instant daily `Forage` or deep idle jobs, trade on a constant-product Market AMM, and pour materials into shared construction sites. Everything renders through native `gnoweb` `Render()` with inline SMIL-animated SVG.
+A cozy farming village that lives in one Gno realm (`gno 0.9`, standard library only). Players share a 128×128 valley where they gather wood and stone and build the town together, and each player farms their own island: buy plots, plant, water a friend's crops, fill a depot, open a daily chest. All game state and rules are on chain.
 
 Target: **Gnome Tavern Hackathon (DoraHacks)**, deadline Dec 18 2026 01:00 UTC.
 
-## Design Constraints
-- **Pure `gnoweb` UI:** Markdown, `<gno-columns>`, `<gno-form>`, `<gno-select>`, and base64-encoded inline SVG (`data:image/svg+xml;base64,...`). Zero external JS, CSS, or image hosts.
-- **SMIL-Only Animation:** SVG inside `<img>` supports SMIL animations (`<animate>`, `<animateTransform>`) without scripts. All interactions flow through `<gno-form>` and `$help&func=...` action links.
-- **Low-Fee Crypto UX:** Every write call is signed in Adena. Zero-storage procedural worldgen, single-pass `scan3x3`, and batched calls (`ContributeBundle`, `CollectAndStart`) keep player gas fees minimal while daily `Forage` (4/day) makes the game immediately playable in 60 seconds.
-- **Zero External Imports:** Only Gno standard libraries (`chain`, `crypto/sha256`, `encoding/base64`, `strconv`, `strings`, `time`) for deterministic execution and seamless Windows/Linux `gno test`.
+## Two ways to play
+- **`gnoweb`:** the realm's `Render()` returns Markdown with `<gno-columns>`, `<gno-form>` and inline animated SVG (SMIL, no scripts). Every action is a form or an action link signed in the wallet.
+- **Browser client (`client/`):** static HTML/JS with no server. It reads the realm's `api/live` JSON every few seconds, draws the world on a canvas, and sends signed transactions over the node's RPC. A demo mode runs the same rules in the browser without a chain.
 
-## World Generation (`worldgen.gno`)
-- 128×128 island computed from power-of-two integer value noise (`scales 8, 16, 32`) over `worldSeed = 20261218` with an ocean border and a habitable starter valley around `(64, 64)`.
-- Terrains: Grass, Forest, Mountain, Water, Sand, Meadow (flowers).
-- Deterministic **Rare Landmarks** (`landmarkOnTile`): Ancient Oak (+30% wood), Gold Vein (+30% stone & bonus gold), Fertile Glade (+30% food), Rich Shoal (+30% fish).
-- Batch lattice precomputation (`buildLattice`, `fillViewTerrain`, `findNearestSpots`) keeps `Render` queries bit-identical to `terrainAt` while slashing hashing overhead up to 100×.
+## Sessions: one approval every 3 days (`session.gno`)
+- The wallet signs `AuthorizeSession(key, hours)` (at most 72h) plus a small GNOT transfer to a key generated in the browser. After that the game key signs actions silently.
+- Every action resolves its villager with `caller()`: the session's owner if the signer is an active game key, otherwise the signer. Gold transfers (`Transfer`, `Give`) and session changes use `ownerOnly()`, so a game key can play but cannot move your HEARTH away.
+- `RevokeSession` ends it from either the wallet or the game key; the client sends the key's leftover GNOT back to the wallet in the same transaction.
+- Movement is checked on chain: `Walk(x, y)` is limited to `WalkTilesPerSec` since your last move, and actions that need you nearby check the distance. The client batches a `Walk` with the action after it in one transaction.
 
-## Spatial & Gas Architecture
-- **16×16 Spatial Chunks (`[64]` fixed arrays):** `chunkBuildings` and `chunkVillagers` make `countNear`, `mapSVG`, and `renderMap` O(1) local regardless of total world population.
-- **O(1) Leaderboard & Carved Plaques:** `topBoard` (top 10 by reputation, arrival-order tiebreak) and `v.Carved` eliminate linear scans during `Render`.
-- **O(1) Layered Avatar SVG:** `writeAvatar` paints pre-baked constant SVG paths for body, hair, hat, and tool layers with zero 16×16 bitmap loops and `<defs>` deduplication.
+## World (`worldgen.gno`, `world.gno`)
+- The 128×128 terrain comes from power-of-two integer value noise over a fixed seed, with an ocean border and a starter valley around `(64, 64)`. No tile is stored; only changes are (stumps, mined rocks, buildings, sites).
+- Terrains: grass, forest, mountain, water, sand, meadow. Deterministic rare landmarks give +30% to one resource.
+- Seasons last 3 days and change yields; weather and a wandering merchant camp are derived from time, not stored.
 
-## Villagers, Economy & Governance
-- **Ranks:** Peasant (0) → Builder (50) → Mason (200) → Elder (600).
-- **Daily Need & Granary Reserve:** Town needs `population × 2` food/day; surplus fills a capped `granaryReserve` (`max(2×need, 30)`) that automatically prevents hunger on lean/winter days and eliminates unbounded overfeed exploits.
-- **Market AMM (`market.gno`):** Constant-product exchange (`x · y = k`, 5% fee retained in pool) within `BoostRadius` of a Market, plus P2P `Give`.
-- **Town Treasury & Festivals (`festival.gno`):** Propose fees, cosmetic gold, and abandoned site materials enter `treasury`. Builders can host 24h **Town Festivals** (+25% yields/rep + sky fireworks); Masons can call `TreasuryGrant(site)` (0 personal rep) to recycle materials into active sites.
-- **Tavern & Wandering Merchant:** Daily innkeeper orders (first 3 winners) and a seasonal nomadic merchant camp moving every 3-day season.
+## Valley: gather and build together
+- `Chop` and `Mine` work on nearby trees and rocks, which regrow. `Forage` gives instant resources (4 energy a day). Idle jobs (`StartJob`, `CollectAndStart`) run for hours.
+- Anyone can `Propose` a building; everyone can `Contribute` or `ContributeBundle` to its site. Finished buildings boost work near them and grow the town through eras.
+- Valley-only actions (`Chop`, `Mine`, `Forage`, `Propose`, `Swap`, `FillOrder`, `VisitMerchant`, jobs) refuse while you are on an island.
 
-## Pages & Inter-Realm API
-- `""` — Home dashboard (`<gno-columns>`), animated map, quick-jumps, granary, merchant, tavern, sites, Market AMM, leaders & news.
-- `map/<x>/<y>` (or `map?x=..&y=..`) — Viewport camera with local sites, buildings (`b/<id>`), and villagers.
-- `world` — 128×128 minimap with deduplicated path layers, rare landmark glints, and pulsing merchant marker.
-- `v/<name>` — Villager profile, 1-click `Forage`, 1-click Smart Travel compass, context-aware jobs table, `Give`, `SetLook`.
-- `b/<id>` — Focused building map plaque + #1 builder's live animated avatar.
-- `build`, `wardrobe`, `town` — Building catalogue, visual cosmetic gallery, and Town Hall treasury/buildings/API hub.
-- `api/world`, `api/v/<name>`, `api/tile/<x>/<y>` — Machine-readable JSON endpoints for AI agents (`gnomcp`) and indexers, alongside exported Go API (`GetTownSummary`, `RenderAvatarSVG`, `RenderBadgeSVG`, etc.).
+## Island farms (`crops.gno`)
+- `GoHome` sails to your own 14×10 island (created on first visit): house, depot, daily chest, jetty. `Visit(name)` sails to a friend's; `GoValley` returns.
+- `BuyPlot(x, y)` buys a plot for gold, each one dearer than the last, up to 8 plots (12 with `ExpandFarm`). Plot fees go to the Town Treasury.
+- Crops: turnip, wheat, pumpkin, sunberry, with different seed costs, grow times and values. Units at harvest depend on watering, fertilizer, season, festival, hunger and your hoe.
+- `Water` cuts a crop's remaining grow time by 40% and adds a unit at harvest. Watering a friend's crop also pays you gold and reputation (4 a day).
+- Harvests go to a depot with a capacity per level (`UpgradeDepot`); `Sell` turns produce into gold, `Cook` into food.
+
+## Daily chest (`chest.gno`)
+- Once per UTC day, by your house. The gift is `sha256(address, day)`, so it cannot be rerolled. Consecutive days build a 7-day streak; day 7 is large, and 1 in 20 chests is lucky.
+
+## Economy and town
+- **HEARTH** is the gold resource with GRC20-style `BalanceOf`, `Transfer` and `TotalSupply` (villagers + treasury + market pool, conserved by swaps and transfers). `BuyToken` converts GNOT at a fixed rate.
+- **Market** (`market.gno`): constant-product pool (`x · y = k`, 5% fee kept in the pool) within 6 tiles of a built Market.
+- **Treasury and festivals** (`festival.gno`): proposal fees, cosmetics and plot fees fill the treasury. Builders can start a 24h festival (+25% yields and reputation, fireworks); Masons can grant treasury materials to sites.
+- **Tavern**: a daily order paid to the first 3 villagers who deliver it.
+- **Ranks** by reputation: Peasant (0), Builder (50), Mason (200), Elder (600). The town's daily food need is covered by feeding a capped granary.
+
+## Storage and gas
+- No stored map, and sprites, palettes and avatar options are functions rather than package variables, so they never enter realm storage.
+- Buildings and villagers are indexed in 16×16 chunks (`map[int]`), so nearby checks and viewport renders do not scan the world.
+- Each island keeps its own small plot list. The leaderboard (`topBoard`) is kept up to date instead of being recomputed on render.
+- Measured gas per transaction is in the README.
+
+## Pages and API
+- `""` home, `map/<x>/<y>` viewport, `world` minimap, `v/<name>` villager, `b/<id>` building, `farm` islands, `build`, `wardrobe`, `town`, `bank`, `chat`.
+- `api/live/<name or address>`: everything the client needs in one JSON (world changes, nearby villagers, your island).
+- `api/world`, `api/v/<name>`, `api/tile/<x>/<y>`: JSON for agents and indexers. Other realms can embed `RenderAvatarSVG(name)` and `RenderBadgeSVG(name)`.
