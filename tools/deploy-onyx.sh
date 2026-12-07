@@ -24,7 +24,7 @@ gnokey maketx addpkg \
   -pkgpath "${PKGPATH}" \
   -pkgdir ./r/hearthstead \
   -gas-fee 1000000ugnot \
-  -gas-wanted 80000000 \
+  -gas-wanted 1000000000 \
   -broadcast \
   -chainid "${CHAINID}" \
   -remote "${REMOTE}" \

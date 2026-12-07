@@ -43,6 +43,8 @@ All images below were generated straight from `r/hearthstead` unit tests (`TestP
 
 ## ⚡ Judge Quickstart — Experience Hearthstead in 60 Seconds
 
+**Live on the Onyx testnet (`onyx-1`):** [`gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)
+
 1. **Open the realm in `gnoweb`** and explore the live animated map, `<gno-columns>` dashboard, `:world` minimap, `:wardrobe`, and `:town`.
 2. **Arrive (`Join`):** Enter a 3–16 char name in the Home page `<gno-form exec="Join">`. You spawn in the habitable central valley around `(64, 64)` with `🪵30 🪨15 🌾30 🪙5` and **⚡ 4/4 instant daily Forage energy**.
 3. **Visit your villager page (`:v/<yourname>`):**
@@ -286,7 +288,16 @@ For local testing without a wallet, put a gnodev test mnemonic in `client/dev-ke
 
 ## 🚀 Deploying to Gno.land Onyx Testnet
 
-See [tools/deploy-onyx.sh](tools/deploy-onyx.sh) for a ready-to-run script that:
+The live realm is at `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead`. It was published from an Adena wallet with [tools/deploy-adena.mjs](tools/deploy-adena.mjs), which needs no username: it builds a local page that deploys to `gno.land/r/<your address>/hearthstead` (about 39 GNOT, almost all of it the storage deposit; the Onyx faucet gives 100).
+
+```sh
+node tools/deploy-adena.mjs   # writes tools/deploy.local.html
+node tools/serve.mjs          # open http://127.0.0.1:5175/tools/deploy.local.html, connect Adena, deploy
+```
+
+Play it with the web client at `client/?chain=onyx` (add `&realm=<path>` for another deployment).
+
+With `gnokey` and a registered username, [tools/deploy-onyx.sh](tools/deploy-onyx.sh) is a ready-to-run script that:
 1. Updates `r/hearthstead/gnomod.toml` to your namespace (`gno.land/r/<your_user>/hearthstead`),
 2. Deploys the realm with `gnokey maketx addpkg` on Onyx, and
 3. Seeds a **living Genesis Hamlet** (founding villagers, houses, a well, an open site ready for visitors to complete!) so anyone opening the live URL immediately sees an animated, bustling village.
