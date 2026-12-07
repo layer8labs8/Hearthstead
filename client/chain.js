@@ -14,7 +14,7 @@
     onyx: {
       // Testnet minimum is 1 ugnot per 1,000 gas, so 50M gas needs 50,000 ugnot; we pay 2x.
       name: "Onyx testnet", chainId: "onyx-1", rpc: "https://rpc.onyx.testnets.gno.land:443",
-      realm: params.get("realm") || "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead", gasWanted: 50000000, gasFee: 100000,
+      realm: params.get("realm") || "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead", gasWanted: 50000000, gasFee: 100000,
     },
   };
   const NET = NETWORKS[params.get("chain")] || NETWORKS.local;

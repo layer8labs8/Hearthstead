@@ -38,7 +38,7 @@
 
 ## ✅ Submission checklist
 - [x] `gno test ./r/hearthstead` passes.
-- [x] Realm live on Onyx: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`.
+- [x] Realm live on Onyx: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead`.
 - [x] Web client on GitHub Pages points at the live realm.
 - [x] Public repository with README.
 - [ ] Seed the live village: a few villagers, a finished building and a site that is almost done.
