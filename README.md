@@ -43,6 +43,8 @@ All images below were generated straight from `r/hearthstead` unit tests (`TestP
 
 ## ⚡ Judge Quickstart — Experience Hearthstead in 60 Seconds
 
+**▶ Play now:** [layer8labs8.github.io/Hearthstead](https://layer8labs8.github.io/Hearthstead/) (Onyx, with the Adena wallet) · [demo without a wallet](https://layer8labs8.github.io/Hearthstead/client/)
+
 **Live on the Onyx testnet (`onyx-1`):** [`gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)
 
 1. **Open the realm in `gnoweb`** and explore the live animated map, `<gno-columns>` dashboard, `:world` minimap, `:wardrobe`, and `:town`.
