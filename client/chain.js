@@ -182,6 +182,8 @@
       }
       return { address, kind: "dev key", sign: (msgs) => signAndSend(w, address, msgs) };
     }
+    // The wallet extension can inject window.adena after the page has loaded.
+    for (let i = 0; i < 30 && !window.adena; i++) await new Promise((r) => setTimeout(r, 100));
     if (!window.adena) {
       openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <b>Adena</b> wallet extension to play on chain, then reload this page. Or try the game in demo mode first.</p><div class="actions"><a href="./"><button>Play the demo</button></a></div>`);
       throw new Error("no wallet");
@@ -356,7 +358,13 @@
       if (c.func === "GoHome") enqueue(c, S.player.vx, S.player.vy); // walk there in the valley, then sail
       else enqueue(c);
     },
-    visit(name) {
+    async visit(name) {
+      // Ask the realm first, so a wrong name does not cost a transaction.
+      try {
+        const v = JSON.parse(await provider.getRenderOutput(NET.realm, "api/v/" + name));
+        if (v.error) { toast("No villager is called " + name + ".", true); return; }
+        if (v.name) name = v.name;
+      } catch { /* the chain will check it */ }
       const p = S.player;
       p.vx = Math.round(p.px); p.vy = Math.round(p.py);
       enqueue(call("Visit", [name]), p.vx, p.vy);
