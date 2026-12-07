@@ -37,9 +37,10 @@
 ---
 
 ## ✅ Submission checklist
-- [ ] Set the realm path in `r/hearthstead/gnomod.toml` to the deploy namespace.
-- [ ] `gno test ./r/hearthstead` passes.
-- [ ] Deploy to the testnet and point the client's network config at it.
-- [ ] Seed a finished building and an almost-finished site so judges can finish one in a minute.
-- [ ] Make the GitHub repository public and check that the README images render.
-- [ ] Record the demo video and submit the live URL and repository link on DoraHacks before **Dec 18, 2026 01:00 UTC**.
+- [x] `gno test ./r/hearthstead` passes.
+- [x] Realm live on Onyx: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`.
+- [x] Web client on GitHub Pages points at the live realm.
+- [x] Public repository with README.
+- [ ] Seed the live village: a few villagers, a finished building and a site that is almost done.
+- [ ] Record the demo video and add its link to the README.
+- [ ] Submit on DoraHacks before **Dec 18, 2026 01:00 UTC**: live URL, repository, video, description.

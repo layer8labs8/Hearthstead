@@ -41,6 +41,15 @@ Target: **Gnome Tavern Hackathon (DoraHacks)**, deadline Dec 18 2026 01:00 UTC.
 - **Tavern**: a daily order paid to the first 3 villagers who deliver it.
 - **Ranks** by reputation: Peasant (0), Builder (50), Mason (200), Elder (600). The town's daily food need is covered by feeding a capped granary.
 
+## Blocks, tasks and agents
+- **Blocks** (`blocks.gno`): up to 80 fences, paths, walls, lamps, flowers and trees per island. Placing costs resources and breaking refunds them; solid blocks are checked by `Walk`.
+- **Daily tasks** (`tasks.gno`): three tasks per UTC day from `sha256` of the day, counted on chain and claimed with `ClaimTask`.
+- **AI agents** (`session.gno`): `AuthorizeAgent` is a session for an agent key that marks the villager 🤖; `DeclareAgent` marks an agent's own villager. `api/live` reports humans against agents.
+
+## Admin (`admin.gno`)
+- The deployer is admin (`init` records the origin caller). Powers: `Announce`, `SetPaused`, `RenameVillager`, `Mute`, `TransferAdmin`, `RenounceAdmin`. Every action goes to a public log on `:admin`.
+- Admin checks use the real signer, never a session key, and the admin cannot change anyone's resources.
+
 ## Storage and gas
 - No stored map, and sprites, palettes and avatar options are functions rather than package variables, so they never enter realm storage.
 - Buildings and villagers are indexed in 16×16 chunks (`map[int]`), so nearby checks and viewport renders do not scan the world.
@@ -48,6 +57,6 @@ Target: **Gnome Tavern Hackathon (DoraHacks)**, deadline Dec 18 2026 01:00 UTC.
 - Measured gas per transaction is in the README.
 
 ## Pages and API
-- `""` home, `map/<x>/<y>` viewport, `world` minimap, `v/<name>` villager, `b/<id>` building, `farm` islands, `build`, `wardrobe`, `town`, `bank`, `chat`.
+- `""` home, `map/<x>/<y>` viewport, `world` minimap, `v/<name>` villager, `b/<id>` building, `farm` islands, `build`, `wardrobe`, `town`, `bank`, `chat`, `craft`, `admin`.
 - `api/live/<name or address>`: everything the client needs in one JSON (world changes, nearby villagers, your island).
 - `api/world`, `api/v/<name>`, `api/tile/<x>/<y>`: JSON for agents and indexers. Other realms can embed `RenderAvatarSVG(name)` and `RenderBadgeSVG(name)`.

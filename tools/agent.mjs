@@ -28,7 +28,7 @@ const L = globalThis.GnoLib, D = globalThis.HS_DATA;
 
 const NETWORKS = {
   local: { rpc: "http://127.0.0.1:26657", realm: "gno.land/r/test/hearthstead" },
-  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", realm: "gno.land/r/hearthstead/hearthstead" },
+  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", realm: "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead" },
 };
 const GAS_WANTED = 50000000n, GAS_FEE = "100000ugnot";
 
