@@ -6,8 +6,8 @@ set -e
 
 NAMESPACE="${NAMESPACE:?Set NAMESPACE to your registered Gno username (e.g. NAMESPACE=alice)}"
 KEY="${KEY:?Set KEY to your gnokey account name}"
-REMOTE="${REMOTE:-https://rpc.onyx.gno.land:443}"
-CHAINID="${CHAINID:-onyx}"
+REMOTE="${REMOTE:-https://rpc.onyx.testnets.gno.land:443}"
+CHAINID="${CHAINID:-onyx-1}"
 PKGPATH="gno.land/r/${NAMESPACE}/hearthstead"
 
 echo "1) Verifying all unit tests pass before deploy..."
@@ -37,8 +37,8 @@ call() {
   gnokey maketx call \
     -pkgpath "${PKGPATH}" \
     -func "${fn}" \
-    -gas-fee 1000000ugnot \
-    -gas-wanted 18000000 \
+    -gas-fee 100000ugnot \
+    -gas-wanted 30000000 \
     -broadcast \
     -chainid "${CHAINID}" \
     -remote "${REMOTE}" \
@@ -62,6 +62,6 @@ call Plant -args "turnip" -args "5" -args "5"
 call GoValley
 
 echo "Done! Visit your live realm in gnoweb:"
-echo "  https://onyx.gno.land/r/${NAMESPACE}/hearthstead"
+echo "  https://onyx.testnets.gno.land/r/${NAMESPACE}/hearthstead"
 echo "Or open the web client:"
 echo "  client/?chain=onyx&realm=${PKGPATH}"

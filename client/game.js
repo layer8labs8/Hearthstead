@@ -678,8 +678,9 @@ function openChat() {
     <div class="actions"><button id="cancel">Cancel</button><button id="send-say">Say</button></div>`);
   $("#cancel").onclick = closeModal;
   const send = () => {
-    const msg = $("#say-msg").value.trim().replace(/[^ -~]/g, "");
-    if (!msg) { $("#err").textContent = "Write a short message (ASCII characters)."; return; }
+    // Same rule as the realm: plain ASCII, without < > " \ ` [ ] |
+    const msg = $("#say-msg").value.replace(/[^ -~]|[<>"\\`\[\]|]/g, "").trim();
+    if (!msg) { $("#err").textContent = "Write a short message in plain letters (no < > \" \\ ` [ ] |)."; return; }
     S.player.say = { text: msg, until: Date.now() + 8000 };
     if (LIVE) window.HSChain.say(msg);
     closeModal();

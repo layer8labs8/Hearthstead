@@ -9,17 +9,18 @@
   const NETWORKS = {
     local: {
       name: "Local gnodev", chainId: "dev", rpc: "http://127.0.0.1:26657",
-      realm: params.get("realm") || "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 1000000,
+      realm: params.get("realm") || "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 100000,
     },
     onyx: {
-      name: "Onyx testnet", chainId: "onyx", rpc: "https://rpc.onyx.gno.land:443",
-      realm: params.get("realm") || "gno.land/r/hearthstead/hearthstead", gasWanted: 50000000, gasFee: 1000000,
+      // Testnet minimum is 1 ugnot per 1,000 gas, so 50M gas needs 50,000 ugnot; we pay 2x.
+      name: "Onyx testnet", chainId: "onyx-1", rpc: "https://rpc.onyx.testnets.gno.land:443",
+      realm: params.get("realm") || "gno.land/r/hearthstead/hearthstead", gasWanted: 50000000, gasFee: 100000,
     },
   };
   const NET = NETWORKS[params.get("chain")] || NETWORKS.local;
   const SESSION_HOURS = 72;           // one approval lasts 3 days
-  const SESSION_FUND = 20000000;      // ugnot sent to the session key for fees
-  const SESSION_LOW = 5000000;        // top up below this
+  const SESSION_FUND = 10000000;      // ugnot sent to the session key for fees and storage (~100 actions)
+  const SESSION_LOW = 3000000;        // top up below this
   const POLL_MS = 2500;
   const IDLE_REPORT_MS = 3000;        // tell the chain where you stopped
 
@@ -66,16 +67,23 @@
     if (!el) return;
     const left = me.sessionUntil - Date.now();
     const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
-    el.textContent = (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
-    if (left > 0 && me.session === sessAddr) {
-      const btn = document.createElement("button");
-      btn.className = "mini";
-      btn.textContent = "revoke";
-      btn.title = "Revoke this browser's game key on chain";
-      btn.onclick = () => window.HSChain.revoke();
-      el.appendChild(btn);
-    }
+    const text = (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
+    // Update in place: rebuilding the button on every poll would swallow clicks.
+    if (!modeText || !el.contains(modeText)) { el.textContent = ""; modeText = document.createTextNode(""); el.appendChild(modeText); }
+    if (modeText.nodeValue !== text) modeText.nodeValue = text;
+    const canRevoke = left > 0 && me.session === sessAddr;
+    if (canRevoke && !el.contains(revokeBtn)) {
+      if (!revokeBtn) {
+        revokeBtn = document.createElement("button");
+        revokeBtn.className = "mini";
+        revokeBtn.textContent = "revoke";
+        revokeBtn.title = "Revoke this browser's game key on chain";
+        revokeBtn.onclick = () => window.HSChain.revoke();
+      }
+      el.appendChild(revokeBtn);
+    } else if (!canRevoke && revokeBtn) revokeBtn.remove();
   }
+  let modeText = null, revokeBtn = null;
 
   async function fetchLive() {
     const out = await provider.getRenderOutput(NET.realm, "api/live/" + owner.address);
@@ -303,7 +311,7 @@
     if (!busy && !queue.length) await refresh(false);
     if (me && Date.now() - lastSessionCheck > 60000) {
       lastSessionCheck = Date.now();
-      if (!sessionOk(me) || await sessionBalance() < 1000000) askToStart();
+      if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
     }
     setTimeout(poll, POLL_MS);
   }
@@ -323,7 +331,7 @@
         return;
       }
       if (!me) { setMode("Not in the village yet · " + NET.name); openCreator(true); }
-      else if (!sessionOk(me) || await sessionBalance() < 1000000) askToStart();
+      else if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
       else toast("Welcome back, " + me.name + "!");
       lastSessionCheck = Date.now();
       showMode();
@@ -364,10 +372,14 @@
       busy = true;
       setMode("⏳ revoking game key…");
       try {
-        await signAndSend(sess, sessAddr, [call("RevokeSession", [])]);
+        // Send what is left on the game key back to your wallet in the same tx.
+        const left = (await sessionBalance()) - NET.gasFee - 10000;
+        const msgs = [call("RevokeSession", [])];
+        if (left > 0) msgs.push(send(owner.address, left));
+        await signAndSend(sess, sessAddr, msgs);
         localStorage.removeItem("hs-session:" + NET.chainId + ":" + NET.realm + ":" + owner.address);
         await loadSession(owner.address);
-        toast("Game key revoked on chain.");
+        toast("Game key revoked on chain. Its leftover GNOT went back to your wallet.");
       } catch (e) {
         toast(errText(e), true);
       }
