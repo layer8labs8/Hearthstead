@@ -4,12 +4,10 @@ A cozy farming village that lives in one Gno realm. Players gather and build a t
 
 Built for the **Gnome Tavern Hackathon** (DoraHacks) on the **Gno.land Onyx testnet**.
 
-| | |
-|---|---|
-| ▶ **Play** | [layer8labs8.github.io/Hearthstead](https://layer8labs8.github.io/Hearthstead/) (Adena wallet, Onyx) |
-| 🎮 **Try without a wallet** | [demo mode](https://layer8labs8.github.io/Hearthstead/client/) (the realm's rules run in the browser) |
-| ⛓️ **Realm on Onyx** | [`gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead) |
-| 🎬 **Demo video** | coming soon |
+- ▶ **[Play now](https://layer8labs8.github.io/Hearthstead/)** with the Adena wallet on Onyx
+- 🎮 **[Demo mode](https://layer8labs8.github.io/Hearthstead/client/)** without a wallet (the realm's rules run in the browser)
+- ⛓️ **[The realm on Onyx](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead)**: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`
+- 🎬 **Demo video:** coming soon
 
 <p align="center">
   <img src="docs/assets/era4-city-festival.svg" alt="Hearthstead city during a festival night, rendered by the realm" width="760" />
