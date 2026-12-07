@@ -196,7 +196,7 @@ func renderAdmin() string {
 		sb.WriteString("> 📣 " + announce + "\n\n")
 	}
 	if admin != "" {
-		sb.WriteString("**Admin actions:** [Announce](" + action("Announce") + ") · [Pause or resume](" + action("SetPaused") + ") · [Rename a villager](" + action("RenameVillager") + ") · [Mute](" + action("Mute") + ") · [Transfer](" + action("TransferAdmin") + ") · [Renounce](" + action("RenounceAdmin") + ")\n\n")
+		sb.WriteString("**Admin actions:** [Announce](" + action("Announce") + ") · [Pause](" + action("SetPaused", "pause", "true") + ") · [Resume](" + action("SetPaused", "pause", "false") + ") · [Rename a villager](" + action("RenameVillager") + ") · [Mute](" + action("Mute") + ") · [Transfer](" + action("TransferAdmin") + ") · [Renounce](" + action("RenounceAdmin") + ")\n\n")
 	}
 	sb.WriteString("### Log\n\n")
 	if len(adminLog) == 0 {
