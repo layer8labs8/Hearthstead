@@ -45,7 +45,7 @@ All images below were generated straight from `r/hearthstead` unit tests (`TestP
 
 **▶ Play now:** [layer8labs8.github.io/Hearthstead](https://layer8labs8.github.io/Hearthstead/) (Onyx, with the Adena wallet) · [demo without a wallet](https://layer8labs8.github.io/Hearthstead/client/)
 
-**Live on the Onyx testnet (`onyx-1`):** [`gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)
+**Live on the Onyx testnet (`onyx-1`):** [`gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead)
 
 1. **Open the realm in `gnoweb`** and explore the live animated map, `<gno-columns>` dashboard, `:world` minimap, `:wardrobe`, and `:town`.
 2. **Arrive (`Join`):** Enter a 3–16 char name in the Home page `<gno-form exec="Join">`. You spawn in the habitable central valley around `(64, 64)` with `🪵30 🪨15 🌾30 🪙5` and **⚡ 4/4 instant daily Forage energy**.
@@ -300,10 +300,10 @@ For local testing without a wallet, put a gnodev test mnemonic in `client/dev-ke
 
 ## 🚀 Deploying to Gno.land Onyx Testnet
 
-The live realm is at `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead`. It was published from an Adena wallet with [tools/deploy-adena.mjs](tools/deploy-adena.mjs), which needs no username: it builds a local page that deploys to `gno.land/r/<your address>/hearthstead` (about 39 GNOT, almost all of it the storage deposit; the Onyx faucet gives 100).
+The live realm is at `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v2/hearthstead`. It was published from an Adena wallet with [tools/deploy-adena.mjs](tools/deploy-adena.mjs), which needs no username: it builds a local page that deploys to `gno.land/r/<your address>/hearthstead` (about 39 GNOT, almost all of it the storage deposit; the Onyx faucet gives 100).
 
 ```sh
-node tools/deploy-adena.mjs   # writes tools/deploy.local.html
+node tools/deploy-adena.mjs v2   # writes tools/deploy.local.html for gno.land/r/<address>/v2/hearthstead
 node tools/serve.mjs          # open http://127.0.0.1:5175/tools/deploy.local.html, connect Adena, deploy
 ```
 

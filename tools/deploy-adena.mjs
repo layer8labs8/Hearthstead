@@ -2,12 +2,13 @@
 // realm to the Onyx testnet from your Adena wallet, at
 // gno.land/r/<your address>/hearthstead (no username needed).
 //
-//   node tools/deploy-adena.mjs
+//   node tools/deploy-adena.mjs [version]   e.g. v2 -> gno.land/r/<address>/v2/hearthstead
 //   node tools/serve.mjs   then open http://127.0.0.1:5175/tools/deploy.local.html
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const VERSION = (process.argv[2] || "").replace(/[^a-z0-9]/g, "");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = path.join(ROOT, "r/hearthstead");
 const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".gno")).sort()
@@ -31,6 +32,7 @@ It costs about 1 GNOT in fees and ~38 GNOT locked as storage deposit, so have ~4
 <pre id="log"></pre>
 <script>
 const FILES = ${JSON.stringify(files)};
+const SUB = ${JSON.stringify(VERSION ? "/" + VERSION : "")};
 const NET = { chainId: "onyx-1", name: "Onyx testnet", rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land" };
 const log = (s) => { document.querySelector("#log").textContent += s + "\\n"; };
 let addr = null;
@@ -48,13 +50,13 @@ document.querySelector("#connect").onclick = async () => {
     addr = acc.data.address;
     const gnot = Number(String(acc.data.coins || "0").replace(/ugnot$/, "")) / 1e6;
     log("Wallet: " + addr + " on " + acc.data.chainId + ", balance " + gnot + " GNOT");
-    log("Realm path: gno.land/r/" + addr + "/hearthstead");
+    log("Realm path: gno.land/r/" + addr + SUB + "/hearthstead");
     if (gnot < 45) log("⚠ Less than 45 GNOT: get more from https://faucet.gno.land (Onyx) first.");
     document.querySelector("#deploy").disabled = false;
   } catch (e) { log("Error: " + (e.message || JSON.stringify(e))); }
 };
 document.querySelector("#deploy").onclick = async () => {
-  const pkgPath = "gno.land/r/" + addr + "/hearthstead";
+  const pkgPath = "gno.land/r/" + addr + SUB + "/hearthstead";
   const files = [...FILES, { name: "gnomod.toml", body: 'module = "' + pkgPath + '"\\ngno = "0.9"\\n' }]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)); // the chain wants files in name order
   document.querySelector("#deploy").disabled = true;
@@ -66,11 +68,11 @@ document.querySelector("#deploy").onclick = async () => {
     });
     if (r.status !== "success") { log("Not deployed: " + (r.message || "") + " " + JSON.stringify(r.data || {}).slice(0, 600)); document.querySelector("#deploy").disabled = false; return; }
     log("✅ Deployed at height " + (r.data && r.data.height) + ".");
-    log("gnoweb: " + NET.web + "/r/" + addr + "/hearthstead");
+    log("gnoweb: " + NET.web + "/r/" + addr + SUB + "/hearthstead");
     log("game:   ../client/?chain=onyx&realm=" + pkgPath);
   } catch (e) { log("Error: " + (e.message || JSON.stringify(e))); document.querySelector("#deploy").disabled = false; }
 };
 </script>
 `;
 fs.writeFileSync(path.join(ROOT, "tools/deploy.local.html"), page);
-console.log(`wrote tools/deploy.local.html (${files.length} files, ${Math.round(bytes / 1024)} KB)`);
+console.log(`wrote tools/deploy.local.html for ${VERSION || "the base path"} (${files.length} files, ${Math.round(bytes / 1024)} KB)`);
