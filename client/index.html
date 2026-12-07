@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hearthstead — On-Chain 2D Sandbox</title>
+<title>Hearthstead — On-Chain Sandbox & Village</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,13 +17,13 @@
     <div id="chatbox" class="panel"></div>
     <div id="hint" class="panel"></div>
   </div>
-  <div id="toasts"></div>
   <div id="tip" class="panel hidden"></div>
   <div id="announce" class="panel hidden"></div>
   <div id="guide" class="panel hidden"></div>
   <div id="blockmode" class="panel hidden"></div>
   <div id="hotbar" class="panel"></div>
   <div id="bar" class="panel">
+    <button data-act="deep" class="accent" title="Enter 2D side-view Deephollow survival & mining world (X)">⛏️ Deep <kbd>X</kbd></button>
     <button data-act="forage" title="Forage where you stand (F)">🧺 Forage <kbd>F</kbd></button>
     <button data-act="craft" title="Crafting Table & 4-tier Tools (R)">⚒️ Craft <kbd>R</kbd></button>
     <button data-act="town" title="Town Hall, Market AMM, Bank & Granary (M)">🏛️ Town <kbd>M</kbd></button>
@@ -42,6 +42,22 @@
   <div id="mode" class="panel">Demo mode · actions are simulated in your browser</div>
 </div>
 
+<div id="deep-hud" class="hidden">
+  <div id="deep-res" class="panel"></div>
+  <div id="deep-actions" class="panel">
+    <button data-dact="craft" title="Crafting Table & Tools (R)">⚒️ Craft <kbd>R</kbd></button>
+    <button data-dact="eat" title="Eat 2 food to restore 3 hearts (F)">🍖 Eat <kbd>F</kbd></button>
+    <button data-dact="night" title="Toggle Day / Night (N)">🌙 <kbd>N</kbd></button>
+    <button data-dact="sfx" title="Toggle 8-bit sound">🔊</button>
+    <button data-dact="exit" class="accent" title="Return to Hearthstead Village (X)">🏡 Village <kbd>X</kbd></button>
+  </div>
+  <div id="deep-bottom">
+    <div id="deep-hearts" class="panel"></div>
+    <div id="deep-hotbar" class="panel"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
 <div id="modal" class="hidden"><div class="panel card" id="modal-body"></div></div>
 
 <script src="data.js"></script>
@@ -51,5 +67,6 @@
 <script src="guide.js"></script>
 <script src="blocks.js"></script>
 <script src="panels.js"></script>
+<script src="deep.js"></script>
 </body>
 </html>

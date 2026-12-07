@@ -691,7 +691,7 @@ func mapSVGFocusTile(now time.Time, cx, cy int, focusAddr address, focusX, focus
 		}
 	}
 
-	// ---- player-placed valley sandbox blocks (2D Minecraft layer!)
+	// ---- player-placed valley sandbox blocks
 	for ccy := cy0; ccy <= cy1; ccy++ {
 		base := ccy * chunkCols
 		for ccx := cx0; ccx <= cx1; ccx++ {

@@ -1,6 +1,6 @@
-// 2D Minecraft-style sandbox blocks: 14 placeable blocks across BOTH the shared
+// Hearthstead sandbox blocks: 14 placeable blocks across BOTH the shared
 // 128x128 valley AND private islands (PlaceBlock / PlaceSign / BreakBlock on chain).
-// Provides Minecraft 1-9 hotbar, translucent ghost preview, auto-tiling pixel art,
+// Provides a 1-9 hotbar, translucent ghost preview, auto-tiling pixel art,
 // dynamic night light pools, wooden bridges over valley water, and readable signs.
 (() => {
   const KINDS = D.blocks.kinds;
@@ -17,7 +17,7 @@
     "#4fc3f7", "#b07a3e",
   ];
 
-  // Classic Minecraft 1-9 hotbar slots (slot 4 can be swapped from the V full palette).
+  // 1-9 hotbar slots (slot 5 can be swapped from the V full palette).
   const HOTBAR = [
     { type: "act", label: "Act", emoji: "⛏️" },
     { type: "break", label: "Break", emoji: "🔨" },
@@ -210,7 +210,7 @@
     return baseIntent(x, y);
   };
 
-  // ------------------------------------------------------------ icons & Minecraft 1-9 hotbar
+  // ------------------------------------------------------------ icons & 1-9 hotbar
   const iconCache = [];
   function iconDataUrl(k) {
     if (!iconCache[k]) {
@@ -292,7 +292,7 @@
       const tag = b.bridge ? "bridge" : b.light ? "glows" : b.solid ? "solid" : "walkable";
       return `<button class="blk" data-k="${k}"><span class="ico">${icon(k)}</span><b>${b.name}</b><small>${shortCost(b.cost)} · ${tag}</small></button>`;
     }).join("");
-    openModal(`<h2>🧱 2D Minecraft Blocks <small>${where} (${count})</small></h2>
+    openModal(`<h2>🧱 Hearthstead Blocks <small>${where} (${count})</small></h2>
       <p>Build cabins, castles, torches, campfires, river bridges and readable signs — anywhere on your island or in the shared 128×128 valley! Breaking refunds 100%.</p>
       <div class="blocks">${rows}<button class="blk" data-k="break"><span class="ico">🔨</span><b>break</b><small>100% refund</small></button></div>
       <div class="actions"><button id="cancel">Close</button></div>`);
@@ -362,7 +362,7 @@
       g.fillStyle = ok ? (inReach ? "rgba(255,112,67,.28)" : "rgba(255,213,79,.22)") : "rgba(239,83,80,.18)";
       g.fillRect(X, Y, ts, ts);
       if (ok) {
-        // Minecraft-style pixel cracks
+        // pixel break cracks
         g.strokeStyle = "rgba(20,14,10,.75)";
         g.lineWidth = Math.max(1.5, px * 0.7);
         g.beginPath();
@@ -448,7 +448,7 @@
         r(5 + sway, 3, 3, 2, "#43a047"); r(10 + sway, 5, 2, 2, "#43a047");
         break;
       }
-      case 6: // wood wall (Minecraft cabin timber logs!)
+      case 6: // wood wall (cabin timber logs)
         r(0, nb.u ? 0 : 2, 16, nb.u ? 16 : 14, "#8d5b2d");
         if (!nb.u) { r(0, 1, 16, 3, "#b88248"); r(0, 1, 16, 1, "#cfa065"); }
         r(0, 5, 16, 1, "#5d3a1a"); r(0, 9, 16, 1, "#5d3a1a"); r(0, 13, 16, 1, "#5d3a1a");

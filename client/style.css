@@ -27,12 +27,12 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 #chatbox .cline b { color: #ffe082; }
 #hint { padding: 4px 8px; font-size: 11px; color: #d8ccb0; }
 
-/* Active block tooltip sits right above the Minecraft 1-9 hotbar */
+/* Active block tooltip sits right above the 1-9 hotbar */
 #blockmode { position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); padding: 4px 10px; font-size: 12px; border-color: #e8c97a; color: #ffe082; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; z-index: 4; }
 #blockmode small { color: #c9b37e; margin-left: 6px; }
 #blockmode img { width: 15px; height: 15px; vertical-align: middle; image-rendering: pixelated; }
 
-/* Classic Minecraft 1-9 Hotbar (centered above the action bar) */
+/* 1-9 Block Hotbar (centered above the action bar) */
 #hotbar { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); display: flex; gap: 3px; padding: 4px; background: rgba(20, 15, 11, .92); border-color: #8a6a3a; z-index: 3; }
 #hotbar .slot { position: relative; width: 44px; height: 46px; padding: 2px; background: #2c2116; border: 2px solid #5a4224; border-radius: 4px; color: #f4ecd8; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; transition: transform .08s, border-color .1s; }
 #hotbar .slot:hover { background: #3d2e1e; border-color: #c9a66b; }
@@ -45,9 +45,33 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 #hotbar .slot.more { background: #3a2a18; border-color: #7c5c32; }
 
 #bar { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 3px; padding: 4px; max-width: 98vw; flex-wrap: nowrap; justify-content: center; z-index: 3; }
-#bar button, .card button { background: #4a3520; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 4px 7px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
-#bar button:hover, .card button:hover { background: #5e4428; border-color: #e8c97a; }
+#bar button, .card button, #deep-actions button { background: #4a3520; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 4px 7px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+#bar button:hover, .card button:hover, #deep-actions button:hover { background: #5e4428; border-color: #e8c97a; }
+#bar button.accent, #deep-actions button.accent { background: #2e5932; border-color: #8bc34a; color: #f4ffe8; font-weight: bold; }
+#bar button.accent:hover, #deep-actions button.accent:hover { background: #3b7040; border-color: #c5e1a5; }
 .card button { font-size: 13px; padding: 6px 10px; }
+
+/* Deephollow 2D Side-View Survival HUD */
+#deep-res { position: fixed; top: 10px; left: 10px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 4; }
+#deep-res .r { display: flex; gap: 4px; align-items: center; font-weight: bold; }
+#deep-res .depth { color: #81d4fa; font-weight: bold; margin-left: 4px; }
+#deep-actions { position: fixed; top: 10px; right: 10px; padding: 4px; display: flex; gap: 4px; z-index: 4; }
+#deep-bottom { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 4; max-width: 98vw; }
+#deep-hearts { padding: 4px 10px; display: flex; align-items: center; gap: 12px; font-size: 12px; }
+#deep-hearts .hearts { display: flex; gap: 2px; font-size: 15px; line-height: 1; }
+#deep-hearts .heart { color: #5a4224; }
+#deep-hearts .heart.full { color: #ef5350; text-shadow: 0 0 4px rgba(239,83,80,.5); }
+#deep-hearts .heart.half { color: #ff8a65; }
+#deep-hearts .dinfo { color: #ffe082; white-space: nowrap; }
+#deep-hotbar { display: flex; gap: 3px; padding: 4px; background: rgba(20, 15, 11, .92); border-color: #8a6a3a; }
+#deep-hotbar .slot { position: relative; width: 46px; height: 48px; padding: 2px; background: #2c2116; border: 2px solid #5a4224; border-radius: 4px; color: #f4ecd8; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; transition: transform .08s, border-color .1s; }
+#deep-hotbar .slot:hover { background: #3d2e1e; border-color: #c9a66b; }
+#deep-hotbar .slot.on { background: #4f3a22; border-color: #ffe082; box-shadow: 0 0 0 1px #ffe082, inset 0 0 8px rgba(255, 224, 130, .28); transform: translateY(-2px); }
+#deep-hotbar .slot img { width: 24px; height: 24px; image-rendering: pixelated; }
+#deep-hotbar .slot .em { font-size: 19px; line-height: 24px; }
+#deep-hotbar .slot .num { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: bold; color: #c9b37e; text-shadow: 1px 1px 0 #000; }
+#deep-hotbar .slot.on .num { color: #ffe082; }
+#deep-hotbar .slot .tag { font-size: 9px; color: #d8ccb0; line-height: 1; margin-top: 1px; white-space: nowrap; }
 
 #toasts { position: fixed; top: 56px; left: 10px; display: flex; flex-direction: column; gap: 5px; pointer-events: none; z-index: 6; max-width: 320px; }
 #toasts div { background: rgba(28,22,16,.92); border-left: 4px solid #e8c97a; padding: 4px 9px; border-radius: 3px; font-size: 12px; animation: fade 4s forwards; }
@@ -120,4 +144,11 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
   #hotbar { bottom: 44px; }
   #blockmode { bottom: 92px; font-size: 11px; }
   #left-dock { bottom: 126px; width: 215px; }
+  #deep-res { gap: 6px; padding: 5px 7px; font-size: 11px; max-width: 54vw; }
+  #deep-actions { gap: 2px; padding: 3px; }
+  #deep-actions button { padding: 4px 6px; font-size: 11px; }
+  #deep-actions button kbd { display: none; }
+  #deep-hotbar .slot { width: 40px; height: 42px; }
+  #deep-hotbar .slot img { width: 22px; height: 22px; }
+  #deep-hearts { font-size: 11px; gap: 8px; padding: 3px 8px; }
 }

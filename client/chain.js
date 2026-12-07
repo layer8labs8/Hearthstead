@@ -129,6 +129,10 @@
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     S.vblocks = live.vblocks || [];
     if (window.HSBlocks) window.HSBlocks.invalidate();
+    if (live.deep) {
+      S.deep = live.deep;
+      if (window.HSDeep) window.HSDeep.onChainSync();
+    }
     if (live.town) S.town = live.town;
     if (live.chat) {
       S.chat = live.chat;
@@ -322,7 +326,7 @@
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay"]);
   // Where a call leaves you: on the jetty, or somewhere in the valley (null:
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
@@ -502,6 +506,13 @@
       S.chest.ready = false;
       toast("Opening your chest…");
       enqueue(call("OpenChest", []), undefined, undefined, () => showChest(me.chestStreak, me.lastChest));
+    },
+    deepEdit(editsStr) {
+      if (!editsStr) return;
+      enqueue(call("DeepEdit", [editsStr]));
+    },
+    deepSlay(mobKind) {
+      enqueue(call("DeepSlay", [mobKind]));
     },
     async buyToken(gnot) {
       if (!me) return;

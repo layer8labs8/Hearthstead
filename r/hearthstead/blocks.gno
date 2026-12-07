@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Blocks turn Hearthstead into a 2D Minecraft-style sandbox on chain: place
+// Blocks turn Hearthstead into a 2D block-building sandbox on chain: place
 // wooden cabin walls, plank floors/bridges, stone & brick castle walls, doors,
 // glowing torches, campfires, lamps, water ponds, fences, paths, flowers,
 // trees, and readable wooden signs — both on your private island AND in the

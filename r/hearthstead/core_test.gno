@@ -56,6 +56,10 @@ func reset() {
 	worldBlocks = map[int]*WorldBlock{}
 	chunkWorldBlocks = map[int][]*WorldBlock{}
 	ownValleyBlocks = map[address]int{}
+	deepEdits = map[int]int{}
+	deepOrder = nil
+	deepKills = map[address]int{}
+	deepDay = -1
 	townChat = nil
 	mailboxes = map[address][]ChatMessage{}
 	townMotto = ""

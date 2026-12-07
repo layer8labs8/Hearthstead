@@ -39,7 +39,7 @@ func TestPlaceAndBreakBlocks(cur realm, t *testing.T) {
 	BuyPlot(cross(cur), 5, 7)
 	PlaceBlock(cross(cur), "tree", 7, 8)
 
-	// New v3 Minecraft blocks: wood wall, door, campfire, and custom readable sign!
+	// New v3 sandbox blocks: wood wall, door, campfire, and custom readable sign!
 	PlaceBlock(cross(cur), "wood wall", 8, 7)
 	PlaceBlock(cross(cur), "door", 8, 6)
 	Walk(cross(cur), 8, 6) // doors are walkable!

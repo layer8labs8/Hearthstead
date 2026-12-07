@@ -108,6 +108,13 @@ func renderAPILive(name string, now time.Time) string {
 			sb.WriteString("[" + itoa(wb.X) + "," + itoa(wb.Y) + "," + itoa(wb.Kind) + "," + strconv.Quote(nameOf(wb.Owner)) + "]")
 		}
 	}
+	sb.WriteString(`],"deep":[`)
+	for i, id := range deepOrder {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString("[" + itoa(id%DeepW) + "," + itoa(id/DeepW) + "," + itoa(deepEdits[id]) + "]")
+	}
 	m := merchantOffer(now)
 	sb.WriteString(`],"town":{"treasury":` + jsonInts(treasury[0], treasury[1], treasury[2], treasury[3]) +
 		`,"granary":` + jsonInts(fedOn(now), foodNeed(), granaryReserve, reserveCap()) +
@@ -209,7 +216,7 @@ func renderAPILive(name string, now time.Time) string {
 			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
 			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
-			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)
+			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"deepKills":` + itoa(deepKillsOn(a, now)) + `,"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)
 		// The island you stand on, or your own while you are in the valley.
 		isle := a
 		if v.onIsland() {

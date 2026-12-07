@@ -156,8 +156,8 @@ function demoTown() {
 function newWorld() {
   const now = Date.now();
   const s = {
-    buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [],
-    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! Press 1-9 to build cabins & torches!", now - 90000], ["Tobin", "Try pressing N at night to see our campfire glow!", now - 30000]],
+    buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [],
+    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! Press X for side-view Deephollow caves & survival!", now - 90000], ["Tobin", "Press 1-9 to build cabins & torches, or N for night!", now - 30000]],
     nextSite: 2, level: 2, treasury: [25, 15, 20, 12], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null,
   };
   const taken = new Set();
@@ -167,7 +167,7 @@ function newWorld() {
   }
   s.sites.push({ id: 1, kind: K.HOUSE, x: 64, y: 67, need: D.kinds.costs[K.HOUSE].slice(), paid: [28, 6, 0, 0], by: "Mira" });
   taken.add(key(64, 67));
-  // Starter 2D Minecraft showcase cabin on verified open grass (65..69, 60..62)
+  // Starter showcase cabin on verified open grass (65..69, 60..62)
   // + glowing campfire + torches + readable welcome sign in the plaza
   const demoCabin = [
     [65, 60, 6], [66, 60, 6], [67, 60, 6], [68, 60, 6], [69, 60, 6],
@@ -192,7 +192,7 @@ function newWorld() {
 }
 function newIsland() { return { owner: "", plots: [], blocks: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
 function emptyWorld() {
-  return { buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
+  return { buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
 }
 let S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
@@ -200,6 +200,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (!s || !s.buildings) return null;
     if (!s.vblocks) s.vblocks = [];
+    if (!s.deep) s.deep = [];
     if (!s.town) s.town = demoTown();
     if (!s.chat) s.chat = [];
     if (s.player && !s.player.parts) s.player.parts = [0, 0, 0];
@@ -582,6 +583,7 @@ canvas.addEventListener("click", (e) => { if (S.player) clickTile(...tileFromEve
 canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (S.player) walkTo(...tileFromEvent(e)); });
 document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("click", () => {
   const a = b.dataset.act;
+  if (a === "deep" && window.HSDeep) window.HSDeep.toggle();
   if (a === "forage") run("forage");
   if (a === "build") openBuild();
   if (a === "plant") openSeeds();
@@ -718,7 +720,7 @@ function join(name, look) {
   setScene();
   save();
   $("#hud").classList.remove("hidden");
-  toast("Welcome, " + name + "! Press 1-9 to place Minecraft blocks, R to craft tools, or N for night!");
+  toast("Welcome, " + name + "! Press 1-9 to place blocks, R to craft tools, or N for night!");
 }
 function openBuild() {
   const px = Math.round(S.player.px), py = Math.round(S.player.py);
@@ -1111,7 +1113,7 @@ function render(tMs) {
     else { ctx.fillStyle = "rgba(10,16,48,.18)"; ctx.fillRect(0, 0, cw, ch); }
   }
 
-  // cursor highlight + 2D Minecraft ghost block preview on top
+  // cursor highlight + ghost block preview on top
   if (p && mouse.inside && $("#modal").classList.contains("hidden")) {
     const X = sx(mouse.tx), Y = sy(mouse.ty);
     let label, ok = true;
@@ -1313,10 +1315,15 @@ function frame(tMs) {
   // Fixed small steps keep movement correct even when frames arrive slowly.
   let dt = Math.min(1, (tMs - last) / 1000);
   last = tMs;
-  while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
-  render(tMs);
-  if (window.HSGuide) window.HSGuide.draw(tMs);
-  updateHUD(tMs);
+  if (window.HSDeep && window.HSDeep.isActive()) {
+    while (dt > 0) { const step = Math.min(0.05, dt); window.HSDeep.update(step); dt -= step; }
+    window.HSDeep.render(tMs);
+  } else {
+    while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
+    render(tMs);
+    if (window.HSGuide) window.HSGuide.draw(tMs);
+    updateHUD(tMs);
+  }
   requestAnimationFrame(frame);
 }
 setScene();

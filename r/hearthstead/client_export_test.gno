@@ -152,6 +152,13 @@ func TestExportClient(t *testing.T) {
 		`,"tiers":` + jsonStrList(toolTierNames[:]) + `,"boosts":[0,20,45,75,110],"blades":` + jsonStrList(toolTierBladeColors[:]) +
 		`,"recipes":[` + strings.Join(recipes, ",") + `]}`)
 
+	var deepBlocks []string
+	for _, b := range deepBlockSpecs {
+		deepBlocks = append(deepBlocks, `{"name":`+strconv.Quote(b.Name)+`,"solid":`+jsonBool(b.Solid)+`,"light":`+itoa(b.Light)+`,"placeable":`+jsonBool(b.Placeable)+`,"cost":[`+i64(b.PlaceCost[0])+","+i64(b.PlaceCost[1])+","+i64(b.PlaceCost[2])+","+i64(b.PlaceCost[3])+`]}`)
+	}
+	sb.WriteString(`,"deep":{"w":` + itoa(DeepW) + `,"h":` + itoa(DeepH) + `,"spawnX":` + itoa(DeepSpawnX) + `,"seed":` + itoa(worldSeed) +
+		`,"maxKills":` + itoa(MaxDeepKills) + `,"blocks":[` + strings.Join(deepBlocks, ",") + `],"mobs":` + jsonStrList(mobNames[:]) + `}`)
+
 	// Avatars: option names, colour tables and the assembled bitmap of every
 	// hair x hat x tool combination (colours are applied by letter).
 	sb.WriteString(`,"avatar":{"options":[`)
