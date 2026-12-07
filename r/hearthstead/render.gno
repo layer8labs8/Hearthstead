@@ -916,6 +916,27 @@ func renderCatalogue() string {
 		}
 	}
 	sb.WriteString("\n<gno-form exec=\"Propose\">\n" + selectBlock("building", avail, 0) + "  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n")
+	sb.WriteString("\n---\n\n## 🧱 Sandbox Blocks (Valley & Private Island)\n\n")
+	sb.WriteString("Build cabins, castles, torches, campfires, river bridges and readable signs anywhere within " + strconv.Itoa(BuildReach) + " tiles! Valley cap: " + strconv.Itoa(len(worldBlocks)) + "/" + strconv.Itoa(MaxValleyBlocks) + " (" + strconv.Itoa(MaxOwnValleyBlocks) + " per villager). Breaking refunds 100%.\n\n")
+	sb.WriteString("| Block | Cost | Properties |\n|---|---|---|\n")
+	var bNames []string
+	for _, b := range blockSpecs {
+		bNames = append(bNames, b.Name)
+		props := "walkable"
+		if b.Bridge {
+			props = "walkable, bridge over water"
+		} else if b.Solid && b.Light {
+			props = "solid, glows at night"
+		} else if b.Light {
+			props = "walkable, glows at night"
+		} else if b.Solid {
+			props = "solid wall/obstacle"
+		}
+		sb.WriteString("| `" + b.Name + "` | " + b.Cost.String() + " | " + props + " |\n")
+	}
+	sb.WriteString("\n<gno-form exec=\"PlaceBlock\">\n" + selectBlock("kind", bNames, 6) + "  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n")
+	sb.WriteString("\n<gno-form exec=\"PlaceSign\">\n  <gno-input name=\"text\" type=\"text\" placeholder=\"Welcome to my cabin!\" />\n  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n")
+	sb.WriteString("\n<gno-form exec=\"BreakBlock\">\n  <gno-input name=\"x\" type=\"number\" placeholder=\"x\" />\n  <gno-input name=\"y\" type=\"number\" placeholder=\"y\" />\n</gno-form>\n")
 	return sb.String()
 }
 

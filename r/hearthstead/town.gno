@@ -293,6 +293,9 @@ func checkPlacement(k Kind, x, y int) {
 	if _, ok := siteAt[key(x, y)]; ok {
 		panic(coordName(x, y) + " is already a construction site")
 	}
+	if worldBlocks[key(x, y)] != nil {
+		panic(coordName(x, y) + " already has a placed block")
+	}
 	if k.Radius > 0 && kindNear(k.ID, x, y, k.Radius) {
 		panic("there is already a " + k.Name + " within " + strconv.Itoa(k.Radius) + " tiles")
 	}

@@ -4,7 +4,7 @@
   // ------------------------------------------------------------ daily tasks
   // The same pick as the realm's dailyTasks: sha256 of the UTC day.
   const POOL = D.tasks.pool, PER_DAY = D.tasks.perDay;
-  const KIND = { chop: 0, mine: 1, forage: 2, plant: 3, harvest: 4, water: 5, contribute: 6, sell: 7, placeBlock: 8 };
+  const KIND = { chop: 0, mine: 1, forage: 2, plant: 3, harvest: 4, water: 5, contribute: 6, sell: 7, placeBlock: 8, placeSign: 8 };
   const taskCache = {};
   async function dailyTasks(day) {
     if (taskCache[day]) return taskCache[day];

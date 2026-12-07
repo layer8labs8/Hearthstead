@@ -691,6 +691,53 @@ func mapSVGFocusTile(now time.Time, cx, cy int, focusAddr address, focusX, focus
 		}
 	}
 
+	// ---- player-placed valley sandbox blocks (2D Minecraft layer!)
+	for ccy := cy0; ccy <= cy1; ccy++ {
+		base := ccy * chunkCols
+		for ccx := cx0; ccx <= cx1; ccx++ {
+			for _, wb := range chunkWorldBlocks[base+ccx] {
+				if !inView(wb.X, wb.Y) {
+					continue
+				}
+				x, y := px(wb.X), py(wb.Y)
+				switch wb.Kind {
+				case BFence:
+					sb.WriteString(`<rect x="` + itoa(x+2) + `" y="` + itoa(y+5) + `" width="12" height="2" fill="` + shadeIf("#a0703c", night) + `"/><rect x="` + itoa(x+2) + `" y="` + itoa(y+10) + `" width="12" height="2" fill="` + shadeIf("#a0703c", night) + `"/><rect x="` + itoa(x+3) + `" y="` + itoa(y+3) + `" width="2" height="11" fill="` + shadeIf("#6d4c33", night) + `"/><rect x="` + itoa(x+11) + `" y="` + itoa(y+3) + `" width="2" height="11" fill="` + shadeIf("#6d4c33", night) + `"/>`)
+				case BPath:
+					sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y) + `" width="16" height="16" fill="` + shadeIf("#a89f91", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+5) + `" width="16" height="1" fill="` + shadeIf("#857b6e", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+11) + `" width="16" height="1" fill="` + shadeIf("#857b6e", night) + `"/>`)
+				case BWall:
+					sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y+1) + `" width="16" height="2" fill="` + shadeIf("#b0b6bd", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+3) + `" width="16" height="13" fill="` + shadeIf("#8a8f96", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+8) + `" width="16" height="1" fill="` + shadeIf("#5f646b", night) + `"/>`)
+				case BWoodWall:
+					sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y+1) + `" width="16" height="2" fill="` + shadeIf("#c08a50", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+3) + `" width="16" height="13" fill="` + shadeIf("#8a5a2b", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+7) + `" width="16" height="1" fill="` + shadeIf("#5d3a1a", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+12) + `" width="16" height="1" fill="` + shadeIf("#5d3a1a", night) + `"/>`)
+				case BWoodFloor:
+					sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y) + `" width="16" height="16" fill="` + shadeIf("#b8854c", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+4) + `" width="16" height="1" fill="` + shadeIf("#8a5a2b", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+8) + `" width="16" height="1" fill="` + shadeIf("#8a5a2b", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+12) + `" width="16" height="1" fill="` + shadeIf("#8a5a2b", night) + `"/>`)
+				case BBrickWall:
+					sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y+1) + `" width="16" height="2" fill="` + shadeIf("#d96b52", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+3) + `" width="16" height="13" fill="` + shadeIf("#b54836", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+7) + `" width="16" height="1" fill="` + shadeIf("#d8cbb8", night) + `"/><rect x="` + itoa(x) + `" y="` + itoa(y+11) + `" width="16" height="1" fill="` + shadeIf("#d8cbb8", night) + `"/>`)
+				case BDoor:
+					sb.WriteString(`<rect x="` + itoa(x+2) + `" y="` + itoa(y+1) + `" width="12" height="15" fill="` + shadeIf("#5d3a1a", night) + `"/><rect x="` + itoa(x+4) + `" y="` + itoa(y+3) + `" width="8" height="13" fill="` + shadeIf("#a0703c", night) + `"/><rect x="` + itoa(x+10) + `" y="` + itoa(y+9) + `" width="1" height="2" fill="#f2c14e"/>`)
+				case BLamp, BTorch:
+					if night {
+						sb.WriteString(`<rect x="` + itoa(x+2) + `" y="` + itoa(y+2) + `" width="12" height="12" fill="#ffd76a" opacity=".25"/>`)
+					}
+					sb.WriteString(`<rect x="` + itoa(x+7) + `" y="` + itoa(y+6) + `" width="2" height="9" fill="#5d4037"/><rect x="` + itoa(x+6) + `" y="` + itoa(y+3) + `" width="4" height="4" fill="#ff9800"/><rect x="` + itoa(x+7) + `" y="` + itoa(y+4) + `" width="2" height="2" fill="#fff176"/>`)
+				case BCampfire:
+					if night {
+						sb.WriteString(`<rect x="` + itoa(x) + `" y="` + itoa(y) + `" width="16" height="16" fill="#ff9800" opacity=".25"/>`)
+					}
+					sb.WriteString(`<rect x="` + itoa(x+3) + `" y="` + itoa(y+11) + `" width="10" height="3" fill="#5d3a1a"/><rect x="` + itoa(x+5) + `" y="` + itoa(y+6) + `" width="6" height="6" fill="#ff5722"><animate attributeName="y" values="` + itoa(y+6) + `;` + itoa(y+5) + `;` + itoa(y+6) + `" dur="0.8s" repeatCount="indefinite"/></rect><rect x="` + itoa(x+6) + `" y="` + itoa(y+7) + `" width="4" height="4" fill="#ffeb3b"/>`)
+				case BWater:
+					sb.WriteString(`<rect x="` + itoa(x+1) + `" y="` + itoa(y+1) + `" width="14" height="14" fill="` + pal['W'] + `"/><rect x="` + itoa(x+3) + `" y="` + itoa(y+5) + `" width="5" height="1" fill="` + pal['w'] + `"/>`)
+				case BFlowers:
+					sb.WriteString(`<rect x="` + itoa(x+4) + `" y="` + itoa(y+5) + `" width="2" height="2" fill="#e74c3c"/><rect x="` + itoa(x+10) + `" y="` + itoa(y+4) + `" width="2" height="2" fill="#f1c40f"/><rect x="` + itoa(x+7) + `" y="` + itoa(y+10) + `" width="2" height="2" fill="#ab47bc"/>`)
+				case BTree:
+					sb.WriteString(`<rect x="` + itoa(x+7) + `" y="` + itoa(y+10) + `" width="2" height="5" fill="#6d4c33"/><rect x="` + itoa(x+3) + `" y="` + itoa(y+3) + `" width="10" height="7" fill="` + pal['t'] + `"/>`)
+				case BSign:
+					sb.WriteString(`<rect x="` + itoa(x+7) + `" y="` + itoa(y+9) + `" width="2" height="6" fill="#6d4c33"/><rect x="` + itoa(x+2) + `" y="` + itoa(y+3) + `" width="12" height="7" fill="` + shadeIf("#c08a50", night) + `"/><rect x="` + itoa(x+4) + `" y="` + itoa(y+5) + `" width="8" height="1" fill="#4e342e"/><rect x="` + itoa(x+4) + `" y="` + itoa(y+7) + `" width="6" height="1" fill="#4e342e"/>`)
+				}
+			}
+		}
+	}
+
 	// ---- construction sites with animated progress bar & builder hammer spark
 	for i, s := range ss {
 		x, y := px(s.X), py(s.Y)

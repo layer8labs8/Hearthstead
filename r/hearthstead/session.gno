@@ -171,7 +171,10 @@ func Walk(cur realm, x, y int) {
 	}
 	t := terrainAt(x, y)
 	b := buildingAt(x, y)
-	if !walkable(t) && !(b != nil && b.Kind == Bridge) {
+	if worldSolidAt(x, y) {
+		panic("a block stands in the way")
+	}
+	if !walkable(t) && !(b != nil && b.Kind == Bridge) && !worldBridgeAt(x, y) {
 		panic("you cannot stand on " + terrainNames[t])
 	}
 	d := dist(v.X, v.Y, x, y)

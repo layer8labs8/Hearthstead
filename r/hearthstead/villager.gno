@@ -276,7 +276,10 @@ func Travel(cur realm, x, y int) {
 	}
 	t := terrainAt(x, y)
 	_, bridge := builtAt[key(x, y)]
-	if !walkable(t) && !(bridge && buildingAt(x, y).Kind == Bridge) {
+	if worldSolidAt(x, y) {
+		panic("a block stands in the way")
+	}
+	if !walkable(t) && !(bridge && buildingAt(x, y).Kind == Bridge) && !worldBridgeAt(x, y) {
 		panic("you cannot stand on " + terrainNames[t])
 	}
 	d := dist(v.X, v.Y, x, y)

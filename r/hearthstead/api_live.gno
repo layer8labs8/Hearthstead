@@ -95,6 +95,36 @@ func renderAPILive(name string, now time.Time) string {
 		first = false
 		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
 	}
+	sb.WriteString(`],"vblocks":[`)
+	first = true
+	for _, wb := range worldBlocks {
+		if !first {
+			sb.WriteString(",")
+		}
+		first = false
+		if wb.Text != "" {
+			sb.WriteString("[" + itoa(wb.X) + "," + itoa(wb.Y) + "," + itoa(wb.Kind) + "," + strconv.Quote(nameOf(wb.Owner)) + "," + strconv.Quote(wb.Text) + "]")
+		} else {
+			sb.WriteString("[" + itoa(wb.X) + "," + itoa(wb.Y) + "," + itoa(wb.Kind) + "," + strconv.Quote(nameOf(wb.Owner)) + "]")
+		}
+	}
+	m := merchantOffer(now)
+	sb.WriteString(`],"town":{"treasury":` + jsonInts(treasury[0], treasury[1], treasury[2], treasury[3]) +
+		`,"granary":` + jsonInts(fedOn(now), foodNeed(), granaryReserve, reserveCap()) +
+		`,"festivalEnd":` + ms(festivalEnd) + `,"marketOpen":` + jsonBool(hasBuilt(Market)) +
+		`,"marketPool":` + jsonInts(marketPool[0], marketPool[1], marketPool[2], marketPool[3]) +
+		`,"merchant":` + jsonInts(int64(m.X), int64(m.Y), int64(m.Res), m.Qty, m.Gold) + `},"chat":[`)
+	chatStart := 0
+	if len(townChat) > 12 {
+		chatStart = len(townChat) - 12
+	}
+	for i := chatStart; i < len(townChat); i++ {
+		if i > chatStart {
+			sb.WriteString(",")
+		}
+		cm := townChat[i]
+		sb.WriteString("[" + strconv.Quote(nameOf(cm.From)) + "," + strconv.Quote(cm.Text) + "," + ms(cm.At) + "]")
+	}
 	sb.WriteString(`],"villagers":[`)
 	n := 0
 	for i := len(joinOrder) - 1; i >= 0 && n < maxLiveVillagers; i-- {
@@ -173,6 +203,8 @@ func renderAPILive(name string, now time.Time) string {
 		}
 		sb.WriteString(`,"me":{"name":` + strconv.Quote(v.Name) + `,"addr":"` + a.String() + `","x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
 			`,"res":` + jsonInts(v.Res[0], v.Res[1], v.Res[2], v.Res[3]) + `,"iron":` + i64(v.Iron) + `,"rep":` + i64(v.Rep) +
+			`,"parts":` + jsonInts(v.Parts[0], v.Parts[1], v.Parts[2]) + `,"tools":` + jsonInts(int64(v.Tools[0]), int64(v.Tools[1]), int64(v.Tools[2]), int64(v.Tools[3])) +
+			`,"job":` + itoa(v.Job) + `,"jobEnd":` + ms(v.JobEnd) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
 			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
@@ -205,7 +237,11 @@ func jsonIsland(is *Island, now time.Time) string {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString(jsonInts(int64(b.X), int64(b.Y), int64(b.Kind)))
+		if b.Text != "" {
+			sb.WriteString("[" + itoa(b.X) + "," + itoa(b.Y) + "," + itoa(b.Kind) + "," + strconv.Quote(b.Text) + "]")
+		} else {
+			sb.WriteString(jsonInts(int64(b.X), int64(b.Y), int64(b.Kind)))
+		}
 	}
 	sb.WriteString(`]}`)
 	return sb.String()

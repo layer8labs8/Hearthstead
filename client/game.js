@@ -57,12 +57,18 @@ function paletteFor(level, season, night) {
   p.n = "#ffd76a";
   return p;
 }
-function avatarColors(look, night) {
+function avatarColors(look, night, toolTier) {
   const hx = D.avatar.hex;
   const glove = [hx[0][look.skin], "#7a5230", "#f2c14e"][look.gloves];
-  const m = { E: hx[0][look.skin], H: hx[1][look.hairColor], i: hx[2][look.shirt], J: hx[2][look.pants], g: glove, h: hx[3][look.hat], X: hx[4][look.hat], C: hx[4][look.hat], Y: "#cfd8dc", a: "#2b2b2b", b: "#8a5a2b", e: "#ffffff" };
+  const blade = (D.craft && D.craft.blades && D.craft.blades[toolTier || 0]) || "#cfd8dc";
+  const m = { E: hx[0][look.skin], H: hx[1][look.hairColor], i: hx[2][look.shirt], J: hx[2][look.pants], g: glove, h: hx[3][look.hat], X: hx[4][look.hat], C: hx[4][look.hat], Y: blade, a: "#2b2b2b", b: "#8a5a2b", e: "#ffffff" };
   if (night) for (const k in m) m[k] = shade(m[k]);
   return m;
+}
+function toolTierOf(v) {
+  if (!v || !v.tools || !v.look) return 0;
+  const map = [0, 0, 1, 3, 2]; // Look.Tool: 1=axe, 2=pickaxe, 3=rod, 4=hoe
+  return v.look.tool >= 1 && v.look.tool <= 4 ? (v.tools[map[v.look.tool]] || 0) : 0;
 }
 
 // ---------------------------------------------------------------- sprite cache
@@ -93,10 +99,10 @@ function avatarRows(look, frame) {
   if (frame === 2) { rows[13] = ".....J..J......."; rows[14] = ".....a..a......."; }
   return rows;
 }
-function avatarSprite(look, night, frame) {
-  const k = "av|" + JSON.stringify(look) + night + frame;
+function avatarSprite(look, night, frame, toolTier) {
+  const k = "av|" + JSON.stringify(look) + night + frame + "|" + (toolTier || 0);
   let c = spriteCache.get(k);
-  if (!c) { c = bitmap(avatarRows(look, frame), avatarColors(look, night)); spriteCache.set(k, c); }
+  if (!c) { c = bitmap(avatarRows(look, frame), avatarColors(look, night, toolTier)); spriteCache.set(k, c); }
   return c;
 }
 
@@ -129,7 +135,7 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v3";
+const SAVE_KEY = "hearthstead-demo-v4";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.TAVERN, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63], [K.WINDMILL, 58, 69],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
@@ -137,14 +143,46 @@ const DEMO_LAYOUT = [
 ];
 const NPC_NAMES = ["Mira", "Tobin", "Wren", "Oskar", "Lena", "Pip", "Hale", "Juno"];
 
+function demoTown() {
+  return {
+    treasury: [25, 15, 20, 12],
+    granary: [16, 36, 12, 72],
+    festivalEnd: 0,
+    marketOpen: true,
+    marketPool: [400, 260, 400, 60],
+    merchant: [61, 61, 0, 20, 12],
+  };
+}
 function newWorld() {
   const now = Date.now();
-  const s = { buildings: [], sites: [], stumps: {}, mined: {}, nextSite: 2, level: 2, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
+  const s = {
+    buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [],
+    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! Press 1-9 to build cabins & torches!", now - 90000], ["Tobin", "Try pressing N at night to see our campfire glow!", now - 30000]],
+    nextSite: 2, level: 2, treasury: [25, 15, 20, 12], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null,
+  };
+  const taken = new Set();
   for (const [k, x, y] of DEMO_LAYOUT) {
     const ok = k === K.BRIDGE ? terrainAt(x, y) === T.WATER : buildable(terrainAt(x, y));
-    if (ok) s.buildings.push({ kind: k, x, y });
+    if (ok) { s.buildings.push({ id: s.buildings.length + 1, kind: k, tier: 0, x, y }); taken.add(key(x, y)); }
   }
   s.sites.push({ id: 1, kind: K.HOUSE, x: 64, y: 67, need: D.kinds.costs[K.HOUSE].slice(), paid: [28, 6, 0, 0], by: "Mira" });
+  taken.add(key(64, 67));
+  // Starter 2D Minecraft showcase cabin on verified open grass (65..69, 60..62)
+  // + glowing campfire + torches + readable welcome sign in the plaza
+  const demoCabin = [
+    [65, 60, 6], [66, 60, 6], [67, 60, 6], [68, 60, 6], [69, 60, 6],
+    [65, 61, 6], [66, 61, 7], [67, 61, 7], [68, 61, 7], [69, 61, 6],
+    [65, 62, 6], [66, 62, 6], [67, 62, 9], [68, 62, 6], [69, 62, 6],
+    [65, 63, 10], [67, 63, 10], [65, 65, 11], [65, 64, 13, "Welcome to Hearthstead! Press 1-9 to build!"],
+    [63, 65, 10], [64, 64, 1], [64, 66, 1],
+  ];
+  for (const entry of demoCabin) {
+    const [bx, by, bk, txt] = entry;
+    if (inWorld(bx, by) && buildable(terrainAt(bx, by)) && !taken.has(key(bx, by))) {
+      s.vblocks.push(txt ? [bx, by, bk, "Mira", txt] : [bx, by, bk, "Mira"]);
+      taken.add(key(bx, by));
+    }
+  }
   NPC_NAMES.forEach((name, i) => {
     const spots = [[63, 64], [65, 64], [63, 66], [65, 66], [61, 66], [67, 65], [61, 64], [67, 64]];
     const [x, y] = spots[i];
@@ -152,13 +190,22 @@ function newWorld() {
   });
   return s;
 }
-function newIsland() { return { owner: "", plots: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
+function newIsland() { return { owner: "", plots: [], blocks: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
 function emptyWorld() {
-  return { buildings: [], sites: [], stumps: {}, mined: {}, nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
+  return { buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
 }
 let S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.buildings ? s : null; } catch { return null; }
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!s || !s.buildings) return null;
+    if (!s.vblocks) s.vblocks = [];
+    if (!s.town) s.town = demoTown();
+    if (!s.chat) s.chat = [];
+    if (s.player && !s.player.parts) s.player.parts = [0, 0, 0];
+    if (s.player && !s.player.tools) s.player.tools = [0, 0, 0, 0];
+    return s;
+  } catch { return null; }
 }
 function save() { if (LIVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
 
@@ -176,10 +223,13 @@ const stored = (is) => is.produce.reduce((a, b) => a + b, 0);
 // setScene points ISLE at the island the player stands on (or null) and fits the HUD to it.
 function setScene() {
   ISLE = !S.player || !S.at ? null : S.at === S.player.name ? S.home : S.visit;
+  if (window.HSBlocks) window.HSBlocks.invalidate();
   const on = (sel, show) => { const el = document.querySelector(sel); if (el) el.classList.toggle("hidden", !show); };
   on("#minimap", !ISLE);
+  on("#hotbar", !ISLE || atHome());
   on('#bar [data-act="forage"]', !ISLE); on('#bar [data-act="build"]', !ISLE);
-  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome()); on('#bar [data-act="blocks"]', atHome());
+  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
+  on('#bar [data-act="blocks"]', !ISLE || atHome());
   const sail = document.querySelector('#bar [data-act="sail"]');
   if (sail) sail.innerHTML = ISLE ? "⛵ Valley <kbd>H</kbd>" : "⛵ Home <kbd>H</kbd>";
 }
@@ -187,8 +237,11 @@ function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k &
 function walkable(x, y) {
   if (ISLE) return "sgJ".includes(isleChar(x, y)) && !(window.HSBlocks && window.HSBlocks.solid(x, y));
   const t = terrainAt(x, y);
-  if (t === T.WATER) { const b = buildingAt(x, y); return !!(b && b.kind === K.BRIDGE); }
-  return inWorld(x, y) && t !== T.MOUNTAIN;
+  if (t === T.WATER) {
+    const b = buildingAt(x, y);
+    return !!(b && b.kind === K.BRIDGE) || !!(window.HSBlocks && window.HSBlocks.bridge(x, y));
+  }
+  return inWorld(x, y) && t !== T.MOUNTAIN && !(window.HSBlocks && window.HSBlocks.solid(x, y));
 }
 function treeStage(x, y, now) {
   const until = S.stumps[key(x, y)];
@@ -229,6 +282,9 @@ const Actions = {
     spendEnergy(now);
     let bp = 25 * Math.min(countNear(K.SAWMILL, x, y, BOOST_RADIUS), 2);
     if (landmarkAt(x, y) === L.OAK) bp += 30;
+    const axeTier = (S.player.tools && S.player.tools[0]) || 0;
+    bp += (D.craft && D.craft.boosts && D.craft.boosts[axeTier]) || 0;
+    if (S.town && S.town.festivalEnd > now) bp += 25;
     const wood = Math.max(1, Math.floor(Math.floor(10 * (100 + bp) / 100) * seasonPct("wood", now) / 100));
     S.player.res[R.WOOD] += wood;
     S.stumps[key(x, y)] = now + RULES.regrowSec * 1000;
@@ -242,7 +298,8 @@ const Actions = {
     if (rockMined(x, y, now)) throw new Error("This vein is regenerating.");
     spendEnergy(now);
     const vein = landmarkAt(x, y) === L.GOLD;
-    const bp = 25 * Math.min(countNear(K.QUARRY, x, y, BOOST_RADIUS), 2) + (vein ? 30 : 0);
+    const pickTier = (S.player.tools && S.player.tools[1]) || 0;
+    const bp = 25 * Math.min(countNear(K.QUARRY, x, y, BOOST_RADIUS), 2) + (vein ? 30 : 0) + ((D.craft && D.craft.boosts && D.craft.boosts[pickTier]) || 0) + (S.town && S.town.festivalEnd > now ? 25 : 0);
     const stone = Math.max(1, Math.floor(Math.floor(8 * (100 + bp) / 100) * seasonPct("stone", now) / 100));
     S.player.res[R.STONE] += stone;
     S.player.iron += vein ? 5 : 3;
@@ -429,14 +486,19 @@ function run(name, ...args) {
   if (LIVE && window.HSChain.agentPlaying()) { toast("An AI agent is playing for you. Press \"take back\" at the top to play yourself.", true); return false; }
   try {
     const got = Actions[name](...args);
-    const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot"].includes(name);
+    const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot", "fertilize", "placeBlock", "placeSign", "breakBlock"].includes(name);
     const [ax, ay] = onTile ? args.slice(-2) : [S.player.px, S.player.py];
     got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
     if (name === "chop" || name === "mine") burst(args[0], args[1], name === "chop" ? "#8a5a2b" : "#9e9e9e");
+    if (window.HSSfx) {
+      const sfxMap = { chop: "chop", mine: "mine", forage: "chop", water: "water", harvest: "coin", sell: "coin", cook: "craft", buyPlot: "place", plant: "place", propose: "place", contribute: "place", upgradeDepot: "celebrate", craft: "craft", craftTool: "celebrate", deliverPart: "place", upgradeHouse: "celebrate", feed: "coin", swap: "coin", startFestival: "celebrate", fillOrder: "coin", visitMerchant: "coin", expandFarm: "celebrate", upgradeEnergy: "celebrate", fertilize: "water" };
+      if (sfxMap[name]) window.HSSfx.play(sfxMap[name]);
+    }
     if (LIVE) window.HSChain.send(name, args, got);
     save();
     return true;
   } catch (e) {
+    if (window.HSSfx) window.HSSfx.play("err");
     toast(e.message, true);
     return false;
   }
@@ -446,7 +508,10 @@ function run(name, ...args) {
 const fx = [];
 function floatText(x, y, text, res) { fx.push({ kind: "text", x, y, text, res, t0: performance.now(), life: 1400 }); }
 function burst(x, y, color) { for (let i = 0; i < 10; i++) fx.push({ kind: "chip", x: x + 0.5, y: y + 0.5, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3 - 1, color, t0: performance.now(), life: 700 }); }
-function celebrate(x, y) { for (let i = 0; i < 40; i++) fx.push({ kind: "chip", x: x + 0.5, y: y + 0.2, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 6 - 2, color: ["#f2c14e", "#e91e63", "#5aa9ef", "#ffffff"][i % 4], t0: performance.now(), life: 1300 }); }
+function celebrate(x, y) {
+  if (window.HSSfx) window.HSSfx.play("celebrate");
+  for (let i = 0; i < 40; i++) fx.push({ kind: "chip", x: x + 0.5, y: y + 0.2, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 6 - 2, color: ["#f2c14e", "#e91e63", "#5aa9ef", "#ffffff"][i % 4], t0: performance.now(), life: 1300 });
+}
 function toast(msg, bad) {
   const el = document.createElement("div");
   el.textContent = msg;
@@ -526,6 +591,11 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
   if (a === "wardrobe") openCreator(false);
   if (a === "chat") openChat();
   if (a === "night") toggleNight();
+  if (a === "sfx" && window.HSSfx) {
+    const m = window.HSSfx.toggle();
+    b.textContent = m ? "🔇" : "🔊";
+    toast(m ? "Sound muted" : "8-bit sound on");
+  }
 }));
 function toggleNight() {
   nightOverride = nightOverride === null ? !isNightNow() : nightOverride ? false : null;
@@ -643,12 +713,12 @@ function join(name, look) {
   if (LIVE) { window.HSChain.join(name, look); return; }
   const spot = findPath(64, 64, (x, y) => (terrainAt(x, y) === T.GRASS) && !buildingAt(x, y) && dist(x, y, 64, 65) >= 3) || [];
   const [x, y] = spot.length ? spot[spot.length - 1] : [64, 64];
-  S.player = { name, look, px: x, py: y, vx: x, vy: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 0, rep: 0, energyDay: -1, energyUsed: 0 };
+  S.player = { name, look, px: x, py: y, vx: x, vy: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 4, parts: [0, 0, 0], tools: [0, 0, 0, 0], rep: 0, energyDay: -1, energyUsed: 0 };
   S.at = ""; S.home = newIsland(); S.home.owner = name;
   setScene();
   save();
   $("#hud").classList.remove("hidden");
-  toast("Welcome, " + name + "! Chop trees in the valley, then press H to sail home to your island.");
+  toast("Welcome, " + name + "! Press 1-9 to place Minecraft blocks, R to craft tools, or N for night!");
 }
 function openBuild() {
   const px = Math.round(S.player.px), py = Math.round(S.player.py);
@@ -684,6 +754,11 @@ function openChat() {
     const msg = $("#say-msg").value.replace(/[^ -~]|[<>"\\`\[\]|]/g, "").trim();
     if (!msg) { $("#err").textContent = "Write a short message in plain letters (no < > \" \\ ` [ ] |)."; return; }
     S.player.say = { text: msg, until: Date.now() + 8000 };
+    if (!S.chat) S.chat = [];
+    S.chat.push([S.player.name, msg, Date.now()]);
+    if (S.chat.length > 20) S.chat.shift();
+    if (window.HSSfx) window.HSSfx.play("say");
+    if (window.HSPanels) window.HSPanels.renderChat();
     if (LIVE) window.HSChain.say(msg);
     closeModal();
   };
@@ -911,6 +986,7 @@ function render(tMs) {
         ctx.fillStyle = water[1];
         ctx.fillRect(X + ((2 + ph) % 14) * px, Y + 4 * px, 4 * px, px);
         ctx.fillRect(X + ((9 + ph) % 12) * px, Y + 10 * px, 5 * px, px);
+        if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
         continue;
       }
       if (ISLE && isleChar(x, y) === "J") { drawJetty(X, Y, px, night); continue; }
@@ -933,6 +1009,7 @@ function render(tMs) {
       }
       const plot = plotAt(x, y);
       if (plot) ctx.drawImage(sprite(plot.watered && plot.crop >= 0 ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
+      if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
     }
   }
 
@@ -968,7 +1045,7 @@ function render(tMs) {
         ctx.drawImage(sprite(name, pal, palKey), X, Y, ts, ts);
         if (now >= plot.readyAt) sparkle(X, Y, tMs, "#fff59d");
       }
-      if (ISLE && window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
+      if (window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
       const b = buildingAt(x, y);
       if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
       else if (b && b.chest) {
@@ -1004,7 +1081,7 @@ function render(tMs) {
       const X = sx(v.px), Y = sy(v.py) - 3 * px - bob;
       ctx.fillStyle = "rgba(0,0,0,.22)";
       ctx.beginPath(); ctx.ellipse(X + 8 * px, sy(v.py) + 13 * px, 4 * px, 1.5 * px, 0, 0, 7); ctx.fill();
-      const img = avatarSprite(v.look, night, frame);
+      const img = avatarSprite(v.look, night, frame, toolTierOf(v));
       if (v.face && v.face[0] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
       nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, X + ts / 2, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, X + ts / 2, Y - 14);
@@ -1025,15 +1102,20 @@ function render(tMs) {
     ctx.globalAlpha = 1;
   }
 
-  // weather and light
+  // weather, festival fireworks and dynamic night light pools
   if (currentWeather === 1) rain(cw, ch, tMs);
   if (currentWeather === 2) snow(cw, ch, tMs);
-  if (night) { ctx.fillStyle = "rgba(10,16,48,.18)"; ctx.fillRect(0, 0, cw, ch); }
+  if (!ISLE && S.town && S.town.festivalEnd > now) drawFireworks(cw, ch, tMs);
+  if (night) {
+    if (window.HSBlocks && window.HSBlocks.drawNightLight) window.HSBlocks.drawNightLight(ctx, cw, ch, sx, sy, ts, px, x0, y0, x1, y1, tMs, night);
+    else { ctx.fillStyle = "rgba(10,16,48,.18)"; ctx.fillRect(0, 0, cw, ch); }
+  }
 
-  // cursor highlight on top
+  // cursor highlight + 2D Minecraft ghost block preview on top
   if (p && mouse.inside && $("#modal").classList.contains("hidden")) {
     const X = sx(mouse.tx), Y = sy(mouse.ty);
     let label, ok = true;
+    let drewGhost = false;
     if (placing >= 0) {
       label = "Build " + D.kinds.names[placing] + " here";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach);
@@ -1041,15 +1123,18 @@ function render(tMs) {
       label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
     } else {
+      if (window.HSBlocks && window.HSBlocks.drawGhost) drewGhost = window.HSBlocks.drawGhost(ctx, mouse.tx, mouse.ty, X, Y, ts, px, tMs, night);
       const it = intentFor(mouse.tx, mouse.ty);
       label = it ? it.label : inWorld(mouse.tx, mouse.ty) ? (walkable(mouse.tx, mouse.ty) ? "Walk here" : D.world.terrainNames[terrainAt(mouse.tx, mouse.ty)]) : "";
       ok = !it || !it.go || it.reach >= 99 || nearPlayer(mouse.tx, mouse.ty, it.reach) || !!it.reach;
       const lm = landmarkAt(mouse.tx, mouse.ty);
       if (lm) label += " · ✨ " + D.world.landmarkNames[lm];
     }
-    ctx.strokeStyle = ok ? "rgba(255,245,157,.95)" : "rgba(255,138,128,.95)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(X + 1, Y + 1, ts - 2, ts - 2);
+    if (!drewGhost) {
+      ctx.strokeStyle = ok ? "rgba(255,245,157,.95)" : "rgba(255,138,128,.95)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(X + 1, Y + 1, ts - 2, ts - 2);
+    }
     const tip = $("#tip");
     if (label) { tip.textContent = label + "  (" + mouse.tx + "," + mouse.ty + ")"; tip.style.left = mouse.x + 16 + "px"; tip.style.top = mouse.y + 12 + "px"; tip.classList.remove("hidden"); } else tip.classList.add("hidden");
   } else $("#tip").classList.add("hidden");
@@ -1133,6 +1218,23 @@ function rain(cw, ch, t) {
     ctx.fillRect(x, y, 1.5, 10);
   }
 }
+function drawFireworks(cw, ch, t) {
+  const colors = ["#ffeb3b", "#ff5252", "#40c4ff", "#69f0ae", "#ea80fc"];
+  for (let i = 0; i < 4; i++) {
+    const cycle = (t / 1800 + i * 0.27) % 1;
+    const bx = ((i * 293 + Math.floor(t / 1800 + i * 0.27) * 137) % Math.max(200, cw - 160)) + 80;
+    const by = 70 + ((i * 97 + Math.floor(t / 1800 + i * 0.27) * 53) % Math.max(100, Math.floor(ch * 0.35)));
+    const col = colors[(i + Math.floor(t / 1800)) % colors.length];
+    ctx.fillStyle = col;
+    ctx.globalAlpha = Math.max(0, 1 - cycle * 1.15);
+    for (let p = 0; p < 12; p++) {
+      const ang = (p / 12) * Math.PI * 2;
+      const rad = cycle * 48;
+      ctx.fillRect(bx + Math.cos(ang) * rad, by + Math.sin(ang) * rad + cycle * cycle * 18, 3, 3);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 function snow(cw, ch, t) {
   ctx.fillStyle = "rgba(29,53,80,.12)"; ctx.fillRect(0, 0, cw, ch);
   ctx.fillStyle = "#ffffff";
@@ -1165,7 +1267,7 @@ function updateHUD(tMs) {
   const d = new Date(now);
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
   const rx = Math.round(p.px), ry = Math.round(p.py);
-  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · click to act · right-click to walk · wheel to zoom`;
+  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · <kbd>1-9</kbd> build · wheel zoom`;
   if (ISLE) {
     const is = ISLE, cap = ISL.depotCap[is.depotLevel];
     $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;
@@ -1173,8 +1275,10 @@ function updateHUD(tMs) {
   }
   mmCtx.imageSmoothingEnabled = false;
   mmCtx.drawImage(mmBase, 0, 0);
+  if (S.vblocks) { mmCtx.fillStyle = "#e8c97a"; for (const b of S.vblocks) mmCtx.fillRect(b[0], b[1], 1, 1); }
   for (const b of S.buildings) { mmCtx.fillStyle = "#c0392b"; mmCtx.fillRect(b.x - 1, b.y - 1, 2, 2); }
   for (const s of S.sites) { mmCtx.fillStyle = "#f2c14e"; mmCtx.fillRect(s.x - 1, s.y - 1, 2, 2); }
+  if (S.town && S.town.merchant) { mmCtx.fillStyle = "#ea80fc"; mmCtx.fillRect(S.town.merchant[0] - 1, S.town.merchant[1] - 1, 2, 2); }
   mmCtx.fillStyle = "#ffffff"; mmCtx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
   const vw = canvas.width / (TILE * scale), vh = canvas.height / (TILE * scale);
   mmCtx.strokeStyle = "#ffeb3b"; mmCtx.lineWidth = 1;

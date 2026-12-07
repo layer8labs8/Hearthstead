@@ -53,6 +53,9 @@ func reset() {
 	festivalHost = ""
 	festivalCount = 0
 	islands = map[address]*Island{}
+	worldBlocks = map[int]*WorldBlock{}
+	chunkWorldBlocks = map[int][]*WorldBlock{}
+	ownValleyBlocks = map[address]int{}
 	townChat = nil
 	mailboxes = map[address][]ChatMessage{}
 	townMotto = ""

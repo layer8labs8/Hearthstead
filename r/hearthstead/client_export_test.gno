@@ -139,9 +139,18 @@ func TestExportClient(t *testing.T) {
 		`],"plotCosts":[` + strings.Join(plotPrices, ",") + `],"depotCap":[` + strings.Join(caps, ",") + `],"depotUpgrade":[` + strings.Join(upgrades, ",") + `],"basePlots":` + itoa(BasePlots) + `}`)
 	var blocks []string
 	for _, b := range blockSpecs {
-		blocks = append(blocks, `{"name":`+strconv.Quote(b.Name)+`,"cost":[`+i64(b.Cost[0])+","+i64(b.Cost[1])+","+i64(b.Cost[2])+","+i64(b.Cost[3])+`],"solid":`+jsonBool(b.Solid)+`}`)
+		blocks = append(blocks, `{"name":`+strconv.Quote(b.Name)+`,"cost":[`+i64(b.Cost[0])+","+i64(b.Cost[1])+","+i64(b.Cost[2])+","+i64(b.Cost[3])+`],"solid":`+jsonBool(b.Solid)+`,"light":`+jsonBool(b.Light)+`,"bridge":`+jsonBool(b.Bridge)+`}`)
 	}
-	sb.WriteString(`,"blocks":{"kinds":[` + strings.Join(blocks, ",") + `],"max":` + itoa(MaxBlocks) + `}`)
+	sb.WriteString(`,"blocks":{"kinds":[` + strings.Join(blocks, ",") + `],"max":` + itoa(MaxBlocks) + `,"valleyMax":` + itoa(MaxValleyBlocks) + `,"ownValleyMax":` + itoa(MaxOwnValleyBlocks) + `}`)
+
+	var recipes []string
+	for tier := 1; tier <= 4; tier++ {
+		rc := toolRecipes[tier]
+		recipes = append(recipes, `{"planks":`+i64(rc.Planks)+`,"bricks":`+i64(rc.Bricks)+`,"nails":`+i64(rc.Nails)+`,"gold":`+i64(rc.Hearth)+`,"rep":`+i64(rc.MinRep)+`}`)
+	}
+	sb.WriteString(`,"craft":{"parts":` + jsonStrList(partNames[:]) + `,"tools":` + jsonStrList(funcToolNames[:]) +
+		`,"tiers":` + jsonStrList(toolTierNames[:]) + `,"boosts":[0,20,45,75,110],"blades":` + jsonStrList(toolTierBladeColors[:]) +
+		`,"recipes":[` + strings.Join(recipes, ",") + `]}`)
 
 	// Avatars: option names, colour tables and the assembled bitmap of every
 	// hair x hat x tool combination (colours are applied by letter).

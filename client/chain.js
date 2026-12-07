@@ -28,15 +28,15 @@
   let queue = [], busy = false, reported = null, stillSince = 0, lastSessionCheck = 0;
 
   // ------------------------------------------------------------ messages
-  const call = (func, args) => ({ func, args: args.map(String) });
+  const call = (func, args, coins) => ({ func, args: args.map(String), coins: coins || "" });
   const send = (to, ugnot) => ({ send: true, to, amount: ugnot + "ugnot" });
   function toProto(m, from) {
     if (m.send) return { type_url: "/bank.MsgSend", value: GnoLib.MsgSend.encode({ from_address: from, to_address: m.to, amount: m.amount }).finish() };
-    return { type_url: "/vm.m_call", value: GnoLib.MsgCall.encode({ caller: from, send: "", max_deposit: "", pkg_path: NET.realm, func: m.func, args: m.args }).finish() };
+    return { type_url: "/vm.m_call", value: GnoLib.MsgCall.encode({ caller: from, send: m.coins || "", max_deposit: "", pkg_path: NET.realm, func: m.func, args: m.args }).finish() };
   }
   function toAdena(m, from) {
     if (m.send) return { type: "/bank.MsgSend", value: { from_address: from, to_address: m.to, amount: m.amount } };
-    return { type: "/vm.m_call", value: { caller: from, send: "", pkg_path: NET.realm, func: m.func, args: m.args } };
+    return { type: "/vm.m_call", value: { caller: from, send: m.coins || "", pkg_path: NET.realm, func: m.func, args: m.args } };
   }
   async function signAndSend(wallet, from, msgs) {
     const tx = { messages: msgs.map((m) => toProto(m, from)), fee: { gas_wanted: BigInt(NET.gasWanted), gas_fee: NET.gasFee + "ugnot" }, memo: "", signatures: [] };
@@ -127,6 +127,13 @@
     S.sites = live.sites;
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
+    S.vblocks = live.vblocks || [];
+    if (window.HSBlocks) window.HSBlocks.invalidate();
+    if (live.town) S.town = live.town;
+    if (live.chat) {
+      S.chat = live.chat;
+      if (window.HSPanels) window.HSPanels.renderChat();
+    }
     S.tasks = live.tasks || []; S.leaders = live.leaders || [];
     S.teams = live.teams || null; S.aiLeaders = live.aiLeaders || [];
     S.paused = !!live.paused;
@@ -159,7 +166,12 @@
       Object.assign(S.player, me.at ? { px: me.ix, py: me.iy } : { px: me.x, py: me.y }, { vx: me.x, vy: me.y, path: [] });
       setScene();
     }
-    Object.assign(S.player, { res: me.res, iron: me.iron, rep: me.rep, energyDay: dayOf(Date.now()), energyUsed: me.maxEnergy - me.energy });
+    Object.assign(S.player, {
+      res: me.res, iron: me.iron, rep: me.rep,
+      parts: me.parts || [0, 0, 0], tools: me.tools || [0, 0, 0, 0],
+      job: me.job || 0, jobEnd: me.jobEnd || 0,
+      energyDay: dayOf(Date.now()), energyUsed: me.maxEnergy - me.energy,
+    });
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
     S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
@@ -292,12 +304,25 @@
       case "contribute": return call("Contribute", [args[0], RES_NAMES[args[1]], -got[0][1]]);
       case "propose": return call("Propose", [D.kinds.names[args[0]], args[1], args[2]]);
       case "placeBlock": return call("PlaceBlock", [D.blocks.kinds[args[0]].name, args[1], args[2]]);
+      case "placeSign": return call("PlaceSign", [args[0], args[1], args[2]]);
       case "breakBlock": return call("BreakBlock", args);
+      case "craft": return call("Craft", [D.craft.parts[args[0]], args[1]]);
+      case "craftTool": return call("CraftTool", [D.craft.tools[args[0]]]);
+      case "deliverPart": return call("DeliverPart", [args[0], D.craft.parts[args[1]], -got[0][1]]);
+      case "upgradeHouse": return call("UpgradeHouse", [args[0]]);
+      case "feed": return call("Feed", [-got[0][1]]);
+      case "swap": return call("Swap", [RES_NAMES[args[0]], RES_NAMES[args[1]], args[2]]);
+      case "startFestival": return call("StartFestival", []);
+      case "fillOrder": return call("FillOrder", []);
+      case "visitMerchant": return call("VisitMerchant", []);
+      case "expandFarm": return call("ExpandFarm", []);
+      case "upgradeEnergy": return call("UpgradeEnergy", []);
+      case "fertilize": return call("Fertilize", [args[0], args[1]]);
     }
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy"]);
   // Where a call leaves you: on the jetty, or somewhere in the valley (null:
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
@@ -477,6 +502,16 @@
       S.chest.ready = false;
       toast("Opening your chest…");
       enqueue(call("OpenChest", []), undefined, undefined, () => showChest(me.chestStreak, me.lastChest));
+    },
+    async buyToken(gnot) {
+      if (!me) return;
+      try {
+        await ownerSign([call("BuyToken", [], Math.floor(gnot * 1000000) + "ugnot")], "approve buying HEARTH with GNOT");
+        toast("🪙 Bought " + (gnot * 50) + " HEARTH!");
+        closeModal();
+      } catch (e) {
+        toast(errText(e), true);
+      }
     },
   };
 })();
