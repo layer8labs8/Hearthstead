@@ -52,8 +52,8 @@ func cropByName(s string) (CropSpec, bool) {
 const (
 	IsleW             = 14
 	IsleH             = 10
-	BasePlots         = 8  // plot slots before ExpandFarm
-	MaxNeighborWaters = 4  // rewarded waterings of other people's crops per UTC day
+	BasePlots         = 8 // plot slots before ExpandFarm
+	MaxNeighborWaters = 4 // rewarded waterings of other people's crops per UTC day
 	NeighborWaterGold = int64(2)
 	NeighborWaterRep  = int64(8)
 	MaxDepotLevel     = 4
@@ -310,6 +310,7 @@ func Plant(cur realm, crop string, x, y int) {
 		grow = grow * 60 / 100
 	}
 	p.Crop, p.Planted, p.ReadyAt = c.ID, now, now.Add(grow)
+	taskTick(v, TaskPlant, 1, now)
 	p.Watered, p.WaterBy, p.Fertilized = watered, "", false
 	chain.Emit("Plant", "villager", v.Addr.String(), "crop", c.Name, "x", strconv.Itoa(x), "y", strconv.Itoa(y))
 }
@@ -338,6 +339,7 @@ func Water(cur realm, x, y int) {
 	p.Watered = true
 	p.WaterBy = v.Addr
 	if v.OnIsle != v.Addr {
+		taskTick(v, TaskWater, 1, now)
 		today := dayOf(now)
 		if v.WaterDay != today {
 			v.WaterDay = today
@@ -390,6 +392,7 @@ func harvestPlot(v *Villager, is *Island, p *Plot, now time.Time) int64 {
 	is.Produce[c.ID] += n
 	addRep(v, c.Rep)
 	v.Harvests++
+	taskTick(v, TaskHarvest, 1, now)
 	p.Crop = -1
 	p.Watered, p.WaterBy, p.Fertilized = false, "", false
 	return n
@@ -459,6 +462,7 @@ func Sell(cur realm, crop string, qty int64) int64 {
 	_, c := takeProduce(v, crop, qty)
 	gold := qty * c.GoldValue
 	v.Res[Gold] += gold
+	taskTick(v, TaskSell, qty, time.Now())
 	chain.Emit("Sell", "villager", v.Addr.String(), "crop", c.Name, "qty", i64(qty), "gold", i64(gold))
 	return gold
 }

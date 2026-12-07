@@ -50,19 +50,20 @@ func navBar() string {
 }
 
 // Render serves:
-//   ""               the world around the central valley
-//   "map/<x>/<y>"    the world around a tile (also "map?x=..&y=..")
-//   "world"          the whole world as a minimap
-//   "farm"           crop planting, watering, fertilizing & harvesting hub
-//   "craft"          workshop: Planks/Bricks/Nails, 4-tier Tools & Stone Manors
-//   "bank"           HEARTH token exchange (GNOT -> HEARTH), faucet & upgrades
-//   "chat"           town square chat, direct mail & motto
-//   "v/<name>"       a villager
-//   "b/<id>"         a building's plaque
-//   "build"          the building catalogue
-//   "wardrobe"       visual cosmetic gallery & SetLook
-//   "town"           treasury, market pool, building directory & API docs
-//   "api/..."        machine-readable JSON endpoints for AI agents / gnomcp
+//
+//	""               the world around the central valley
+//	"map/<x>/<y>"    the world around a tile (also "map?x=..&y=..")
+//	"world"          the whole world as a minimap
+//	"farm"           crop planting, watering, fertilizing & harvesting hub
+//	"craft"          workshop: Planks/Bricks/Nails, 4-tier Tools & Stone Manors
+//	"bank"           HEARTH token exchange (GNOT -> HEARTH), faucet & upgrades
+//	"chat"           town square chat, direct mail & motto
+//	"v/<name>"       a villager
+//	"b/<id>"         a building's plaque
+//	"build"          the building catalogue
+//	"wardrobe"       visual cosmetic gallery & SetLook
+//	"town"           treasury, market pool, building directory & API docs
+//	"api/..."        machine-readable JSON endpoints for AI agents / gnomcp
 func Render(path string) string {
 	now := time.Now()
 	q := ""
@@ -445,7 +446,11 @@ func renderLeaders() string {
 	var sb strings.Builder
 	sb.WriteString("| # | Villager | Rank | Rep | Given |\n|---|---|---|---|---|\n")
 	for i, v := range top {
-		sb.WriteString("| " + strconv.Itoa(i+1) + " | " + villagerLink(v.Addr) + " | " + rankOf(v.Rep) + " | " + i64(v.Rep) + " | " + v.Given.String() + " |\n")
+		who := villagerLink(v.Addr)
+		if v.Agent {
+			who += " 🤖"
+		}
+		sb.WriteString("| " + strconv.Itoa(i+1) + " | " + who + " | " + rankOf(v.Rep) + " | " + i64(v.Rep) + " | " + v.Given.String() + " |\n")
 	}
 	return sb.String()
 }
@@ -667,6 +672,7 @@ func renderVillager(name string, now time.Time) string {
 			sb.WriteString("🎁 Today's chest (day " + itoa(v.ChestStreak) + "): " + v.LastChest + "\n\n")
 		}
 		sb.WriteString("[Open your island →](" + page("farm") + ")\n\n")
+		sb.WriteString(renderTasks(v, now))
 		sb.WriteString("<gno-columns-sep />\n\n")
 		sb.WriteString("#### 📬 Direct Mail (" + strconv.Itoa(len(inbox)) + ")\n\n")
 		if len(inbox) == 0 {
@@ -845,7 +851,7 @@ func renderBuilding(id string, now time.Time) string {
 		sb.WriteString("The founders of Hearthstead.\n")
 	}
 	sb.WriteString("\n<gno-columns-sep />\n\n")
-		if len(b.Top) > 0 {
+	if len(b.Top) > 0 {
 		if hero, ok := villagers[b.Top[0]]; ok {
 			sb.WriteString("**Lead Builder**\n\n" + svgImage(hero.Name, avatarSVGTiered(hero.Look, avatarToolTier(hero))) + "\n\n" + villagerLink(hero.Addr) + " · " + rankOf(hero.Rep) + "\n")
 		}
@@ -1092,4 +1098,25 @@ func capFirst(s string) string {
 		b[0] -= 'a' - 'A'
 	}
 	return string(b)
+}
+
+// renderTasks lists today's tasks for a villager, with claim links.
+func renderTasks(v *Villager, now time.Time) string {
+	var sb strings.Builder
+	sb.WriteString("**📋 Today's tasks** (everyone gets the same three; finishing all three pays +" + i64(TaskBonusGold) + " gold more)\n\n")
+	for i, t := range dailyTasks(dayOf(now)) {
+		got := taskProgress(v, t.Kind, now)
+		if got > t.Goal {
+			got = t.Goal
+		}
+		line := "- " + t.Text + " (" + i64(got) + "/" + i64(t.Goal) + ") · +" + i64(t.Gold) + " gold, +" + i64(t.Rep) + " rep"
+		switch {
+		case taskClaimed(v, i, now):
+			line += " · ✅ claimed"
+		case got >= t.Goal:
+			line += " · [ClaimTask](" + action("ClaimTask", "i", strconv.Itoa(i)) + ")"
+		}
+		sb.WriteString(line + "\n")
+	}
+	return sb.String() + "\n"
 }

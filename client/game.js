@@ -1208,6 +1208,7 @@ function frame(tMs) {
   last = tMs;
   while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
   render(tMs);
+  if (window.HSGuide) window.HSGuide.draw(tMs);
   updateHUD(tMs);
   requestAnimationFrame(frame);
 }

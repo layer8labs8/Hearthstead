@@ -99,6 +99,7 @@
     S.sites = live.sites;
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
+    S.tasks = live.tasks || []; S.leaders = live.leaders || [];
     me = live.me || null;
     const old = new Map(S.npcs.map((n) => [n.name, n]));
     S.npcs = live.villagers.filter((v) => !me || v.name !== me.name).map((v) => {
@@ -129,6 +130,7 @@
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
     S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
+    Object.assign(S.player, { taskGot: me.taskGot || [0, 0, 0], taskDone: me.taskDone || [false, false, false], ai: !!me.ai });
     setScene();
     if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
   }
@@ -250,7 +252,7 @@
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask"]);
   // Where a call leaves you: on the jetty, or somewhere in the valley (null:
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
@@ -375,6 +377,10 @@
     },
     setLook(look) { enqueue(call("SetLook", lookArgs(look))); },
     say(text) { enqueue(call("Say", [text])); },
+    claimTask(i, text) {
+      S.player.taskDone[i] = true;
+      enqueue(call("ClaimTask", [i]), undefined, undefined, () => { toast("📋 " + text + " done!"); celebrate(S.player.px, S.player.py); });
+    },
     async revoke() {
       if (!me || busy) return;
       busy = true;

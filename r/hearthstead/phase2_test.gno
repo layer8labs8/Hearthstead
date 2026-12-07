@@ -490,7 +490,6 @@ func TestPrintPreview(t *testing.T) {
 	autumnDay := findSeasonNoon(Autumn)
 	summerNight := summerDay.Add(10 * time.Hour)
 
-
 	spots := [][2]int{{63, 64}, {65, 64}, {63, 66}, {65, 66}, {61, 65}, {67, 65}, {61, 64}, {67, 64}, {63, 68}, {66, 68}}
 	for i, sp := range spots {
 		a := chainAddr(500 + i)

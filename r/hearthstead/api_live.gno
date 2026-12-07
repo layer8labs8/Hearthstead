@@ -117,15 +117,43 @@ func renderAPILive(name string, now time.Time) string {
 	}
 	sb.WriteString(`]`)
 
+	sb.WriteString(`,"leaders":[`)
+	for i, v := range topVillagers(10) {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"rep":` + i64(v.Rep) + `,"ai":` + jsonBool(v.Agent) +
+			`,"harvests":` + i64(v.Harvests) + `,"built":` + itoa(len(v.Carved)) + `}`)
+	}
+	sb.WriteString(`],"tasks":[`)
+	for i, t := range dailyTasks(dayOf(now)) {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"text":` + strconv.Quote(t.Text) + `,"goal":` + i64(t.Goal) + `,"gold":` + i64(t.Gold) + `,"rep":` + i64(t.Rep) + `}`)
+	}
+	sb.WriteString(`]`)
+
 	if a, ok := lookupVillager(name); ok {
 		v := villagers[a]
 		sess, until := SessionOf(a)
+		ts := dailyTasks(dayOf(now))
+		prog, done := ``, ``
+		for i, t := range ts {
+			if i > 0 {
+				prog += ","
+				done += ","
+			}
+			prog += i64(taskProgress(v, t.Kind, now))
+			done += jsonBool(taskClaimed(v, i, now))
+		}
 		sb.WriteString(`,"me":{"name":` + strconv.Quote(v.Name) + `,"addr":"` + a.String() + `","x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
 			`,"res":` + jsonInts(v.Res[0], v.Res[1], v.Res[2], v.Res[3]) + `,"iron":` + i64(v.Iron) + `,"rep":` + i64(v.Rep) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
 			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
-			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) + `}`)
+			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
+			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"ai":` + jsonBool(v.Agent) + `}`)
 		// The island you stand on, or your own while you are in the valley.
 		isle := a
 		if v.onIsland() {

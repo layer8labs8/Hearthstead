@@ -11,13 +11,13 @@ import (
 // motto notices. Strictly sanitized and ring-buffered for O(1) bounded storage.
 
 const (
-	maxChat       = 24
-	maxInbox      = 10
-	maxMsgLen     = 120
-	maxMottoLen   = 80
-	chatCooldown  = 10 * time.Second
-	bubbleTTL     = 30 * time.Minute
-	MottoMinRep   = int64(200) // Mason rank
+	maxChat      = 24
+	maxInbox     = 10
+	maxMsgLen    = 120
+	maxMottoLen  = 80
+	chatCooldown = 10 * time.Second
+	bubbleTTL    = 30 * time.Minute
+	MottoMinRep  = int64(200) // Mason rank
 )
 
 type ChatMessage struct {

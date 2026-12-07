@@ -52,8 +52,8 @@ func TestBuyPlotsPlantAndHarvestIntoDepot(cur realm, t *testing.T) {
 	eq(t, "gold after first plot", villagers[alice].Res[Gold], 2)
 	mustAbort(t, "next plot costs 8 gold", func() { BuyPlot(cross(cur), 5, 7) })
 	mustAbort(t, "already a plot", func() { BuyPlot(cross(cur), 6, 7) })
-	mustAbort(t, "plots go on grass", func() { BuyPlot(cross(cur), 6, 8) })     // sand
-	mustAbort(t, "within 3 tiles", func() { BuyPlot(cross(cur), 6, 2) })        // too far from the jetty
+	mustAbort(t, "plots go on grass", func() { BuyPlot(cross(cur), 6, 8) }) // sand
+	mustAbort(t, "within 3 tiles", func() { BuyPlot(cross(cur), 6, 2) })    // too far from the jetty
 	mustAbort(t, "buy a plot there first", func() { Plant(cross(cur), "turnip", 5, 7) })
 	mustAbort(t, "unknown crop", func() { Plant(cross(cur), "dragonfruit", 6, 7) })
 

@@ -121,13 +121,13 @@ type Site struct {
 }
 
 const (
-	BuildReach              = 3   // you can only propose within this many tiles of where you stand
-	MaxOwnSites             = 2   // open proposals per villager
-	MaxSites                = 200 // open sites in the whole world
-	ProposeFee        int64 = 5   // gold
-	AbandonAfter            = 72 * time.Hour
-	FoundingPop       int64 = 4
-	BoostRadius             = 6 // buildings boost work within this many tiles
+	BuildReach         = 3   // you can only propose within this many tiles of where you stand
+	MaxOwnSites        = 2   // open proposals per villager
+	MaxSites           = 200 // open sites in the whole world
+	ProposeFee   int64 = 5   // gold
+	AbandonAfter       = 72 * time.Hour
+	FoundingPop  int64 = 4
+	BoostRadius        = 6 // buildings boost work within this many tiles
 )
 
 var repPerUnit = [numRes]int64{1, 2, 1, 5}
@@ -371,6 +371,7 @@ func Contribute(cur realm, site int, resource string, amount int64) {
 	v.Given[r] += amount
 	s.Paid[r] += amount
 	s.LastPay = now
+	taskTick(v, TaskGive, amount, now)
 	rep := amount * repPerUnit[r]
 	if !v.onIsland() && !v.walking(now) && countNear(Chapel, v.X, v.Y, BoostRadius*2) > 0 {
 		rep = rep * 110 / 100
@@ -442,6 +443,7 @@ func ContributeBundle(cur realm, site int, wood, stone, food, gold int64) {
 	}
 	s.LastPay = now
 	addRep(v, repTotal)
+	taskTick(v, TaskGive, total, now)
 	if _, seen := s.Rep[v.Addr]; !seen {
 		s.Order = append(s.Order, v.Addr)
 	}
@@ -485,7 +487,7 @@ var (
 	fedToday       int64
 	granaryReserve int64 // surplus food stored for lean days
 	feeders        []address
-	feedBy         = map[address]int64{}
+	feedBy               = map[address]int64{}
 	hungryDay      int64 = -1 // a day on which everyone works at 80%
 )
 

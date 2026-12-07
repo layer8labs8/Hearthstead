@@ -45,3 +45,14 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .streak .day { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 2px solid #6b4f2a; border-radius: 4px; color: #8a7a5a; }
 .streak .day.got { background: #6b4f2a; color: #ffe082; border-color: #e8c97a; }
 .card .gift { font-size: 16px; color: #ffe082; }
+#guide { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); max-width: 460px; padding: 8px 12px; font-size: 14px; border-color: #e8c97a; }
+#guide .g-head { display: flex; justify-content: space-between; align-items: center; color: #ffe082; font-weight: bold; margin-bottom: 3px; }
+#guide button { background: none; border: none; color: #c9b37e; cursor: pointer; font: inherit; }
+.card .task { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; }
+.card .task > div { flex: 1; }
+.card .task .bar { height: 6px; background: #3a2c1a; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+.card .task .bar i { display: block; height: 100%; background: #8bc34a; }
+.card .task .ok { color: #8bc34a; }
+.card table.board { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.card table.board th, .card table.board td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #4a3520; }
+.card table.board tr.me td { color: #ffe082; font-weight: bold; }

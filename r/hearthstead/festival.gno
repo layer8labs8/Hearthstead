@@ -12,7 +12,7 @@ import (
 const (
 	FestivalCost     int64 = 20 // gold (paid from treasury first, shortfall from host)
 	FestivalDuration       = 24 * time.Hour
-	FestivalMinRep   int64 = 50  // Builder rank
+	FestivalMinRep   int64 = 50 // Builder rank
 	FestivalHostRep  int64 = 15
 	GrantMinRep      int64 = 200 // Mason rank
 )

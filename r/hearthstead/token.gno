@@ -18,9 +18,9 @@ import (
 // plus growth/upgrade sinks (ExpandFarm, UpgradeEnergy, Fertilize).
 
 const (
-	MaxExtraPlots       = 2
-	MaxExtraEnergy      = 2
-	FertilizeCost int64 = 6
+	MaxExtraPlots        = 2
+	MaxExtraEnergy       = 2
+	FertilizeCost  int64 = 6
 )
 
 var (
@@ -29,10 +29,10 @@ var (
 )
 
 // GRC20-compatible read-only token interface.
-func TokenName() string    { return "Hearthstead Coin" }
-func TokenSymbol() string  { return "HEARTH" }
-func TokenDecimals() int   { return 0 }
-func VaultUgnot() int64    { return ugnotIn }
+func TokenName() string     { return "Hearthstead Coin" }
+func TokenSymbol() string   { return "HEARTH" }
+func TokenDecimals() int    { return 0 }
+func VaultUgnot() int64     { return ugnotIn }
 func TreasuryHearth() int64 { return treasury[Gold] }
 
 // BalanceOf returns an address's HEARTH balance (0 if not yet a villager).

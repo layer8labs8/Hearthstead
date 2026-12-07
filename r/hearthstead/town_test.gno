@@ -292,7 +292,7 @@ func TestSpatialChunkAndLeaderboardInvariants(cur realm, t *testing.T) {
 	}
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := Propose(cross(cur), "Well", hx+1, hy) // needs 10w 50s
-	Contribute(cross(cur), id, "wood", 10)       // alice rep 10
+	Contribute(cross(cur), id, "wood", 10)      // alice rep 10
 	testing.SetRealm(testing.NewUserRealm(carol))
 	Contribute(cross(cur), id, "stone", 20) // carol rep 40
 	testing.SetRealm(testing.NewUserRealm(bob))

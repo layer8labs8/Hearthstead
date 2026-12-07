@@ -164,10 +164,10 @@ type toolRecipe struct {
 
 var toolRecipes = [5]toolRecipe{
 	{},
-	{Planks: 4, Hearth: 5},                       // Tier 1 Wooden (+20%)
-	{Planks: 4, Bricks: 6, Hearth: 15},           // Tier 2 Stone (+45%)
-	{Planks: 4, Nails: 6, Hearth: 35},            // Tier 3 Iron (+75%)
-	{Nails: 8, Hearth: 90, MinRep: 200},          // Tier 4 Golden (+110%, Mason)
+	{Planks: 4, Hearth: 5},              // Tier 1 Wooden (+20%)
+	{Planks: 4, Bricks: 6, Hearth: 15},  // Tier 2 Stone (+45%)
+	{Planks: 4, Nails: 6, Hearth: 35},   // Tier 3 Iron (+75%)
+	{Nails: 8, Hearth: 90, MinRep: 200}, // Tier 4 Golden (+110%, Mason)
 }
 
 // CraftTool upgrades your axe, pickaxe, hoe, or rod by 1 tier (Wooden -> Stone

@@ -175,6 +175,11 @@ func TestExportClient(t *testing.T) {
 	sb.WriteString(`}}`)
 
 	sb.WriteString(`,"rules":{"startBundle":[` + i64(StartBundle[0]) + `,` + i64(StartBundle[1]) + `,` + i64(StartBundle[2]) + `,` + i64(StartBundle[3]) + `],"maxEnergy":` + itoa(MaxEnergy) + `,"gatherReach":` + itoa(GatherReach) + `,"buildReach":` + itoa(BuildReach) + `,"regrowSec":` + i64(int64(RegrowTime.Seconds())) + `,"seasonSec":` + i64(int64(SeasonLength.Seconds())) + `}`)
+	var pool []string
+	for _, t := range taskPool() {
+		pool = append(pool, `{"kind":`+itoa(t.Kind)+`,"goal":`+i64(t.Goal)+`,"gold":`+i64(t.Gold)+`,"rep":`+i64(t.Rep)+`,"text":`+jsonStr(t.Text)+`}`)
+	}
+	sb.WriteString(`,"tasks":{"pool":[` + strings.Join(pool, ",") + `],"perDay":` + itoa(TasksPerDay) + `,"bonusGold":` + i64(TaskBonusGold) + `,"bonusRep":` + i64(TaskBonusRep) + `}`)
 	sb.WriteString(`}`)
 
 	out := sb.String()

@@ -186,8 +186,8 @@ func crowd(n int) {
 	}
 }
 
-func TestGasSetup(t *testing.T)   { busyTown(t); crowd(1000) }
-func TestGasHome(t *testing.T)    { busyTown(t); crowd(1000); Render("") }
-func TestGasMap(t *testing.T)     { busyTown(t); crowd(1000); Render("map/20/100") }
-func TestGasWorld(t *testing.T)   { busyTown(t); crowd(1000); Render("world") }
+func TestGasSetup(t *testing.T)    { busyTown(t); crowd(1000) }
+func TestGasHome(t *testing.T)     { busyTown(t); crowd(1000); Render("") }
+func TestGasMap(t *testing.T)      { busyTown(t); crowd(1000); Render("map/20/100") }
+func TestGasWorld(t *testing.T)    { busyTown(t); crowd(1000); Render("world") }
 func TestGasVillager(t *testing.T) { busyTown(t); crowd(1000); Render("v/c500") }

@@ -116,6 +116,7 @@ func Chop(cur realm, x, y int) int64 {
 	}
 	v.Res[Wood] += wood
 	v.TreesChopped++
+	taskTick(v, TaskChop, 1, now)
 	stumps[key(x, y)] = now.Add(RegrowTime)
 	chain.Emit("Chop", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "wood", i64(wood))
 	return wood
@@ -174,6 +175,7 @@ func Mine(cur realm, x, y int) (int64, int64) {
 	v.Res[Stone] += stone
 	v.Iron += iron
 	v.RocksMined++
+	taskTick(v, TaskMine, 1, now)
 	minedRocks[key(x, y)] = now.Add(RegrowTime)
 	chain.Emit("Mine", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "stone", i64(stone), "iron", i64(iron))
 	return stone, iron

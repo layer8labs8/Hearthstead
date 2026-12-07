@@ -19,13 +19,13 @@ const (
 )
 
 type Villager struct {
-	Addr         address
-	Name         string
-	Look         Look
-	X, Y         int // where the villager stands (or is walking to)
-	FromX        int // where the last trip started, for drawing the walk
-	FromY        int
-	ArriveAt     time.Time
+	Addr          address
+	Name          string
+	Look          Look
+	X, Y          int // where the villager stands (or is walking to)
+	FromX         int // where the last trip started, for drawing the walk
+	FromY         int
+	ArriveAt      time.Time
 	Res           Bundle
 	Iron          int64
 	Parts         [numParts]int64
@@ -35,15 +35,15 @@ type Villager struct {
 	TreesChopped  int64
 	RocksMined    int64
 	Rep           int64 // reputation from helping the town
-	Given        Bundle
-	Job          int // current job, or noJob
-	JobStart     time.Time
-	JobEnd       time.Time
-	JobHungry    bool // the job started on a hungry day
-	JobFestival  bool // the job started during an active festival
-	Joined       time.Time
-	JoinedIdx    int   // index in joinOrder, for O(1) tie-breaking
-	Carved       []int // building IDs where this villager's name is carved
+	Given         Bundle
+	Job           int // current job, or noJob
+	JobStart      time.Time
+	JobEnd        time.Time
+	JobHungry     bool // the job started on a hungry day
+	JobFestival   bool // the job started during an active festival
+	Joined        time.Time
+	JoinedIdx     int   // index in joinOrder, for O(1) tie-breaking
+	Carved        []int // building IDs where this villager's name is carved
 	EnergyDay     int64 // UTC day of last Forage
 	EnergyUsed    int   // Forage calls used on EnergyDay
 	Forages       int64 // instant forages completed
@@ -58,9 +58,14 @@ type Villager struct {
 	ChestDay      int64     // UTC day the daily chest was last opened
 	ChestStreak   int       // consecutive days opened (1..7, then again)
 	LastChest     string    // what the last chest gave
-	MerchantSeen  int64 // season index of last Wandering Merchant deal (-1 = none)
-	Jobs          int64 // jobs completed
+	MerchantSeen  int64     // season index of last Wandering Merchant deal (-1 = none)
+	Jobs          int64     // jobs completed
 	TavernDays    int64
+	TaskDay       int64               // UTC day TaskProg counts
+	TaskProg      [numTaskKinds]int64 // work done today, per task kind
+	TaskDone      [TasksPerDay]bool   // today's tasks already claimed
+	TaskDaysDone  int64               // days with all tasks finished
+	Agent         bool                // played by an AI agent
 }
 
 const noJob = -1
@@ -449,6 +454,7 @@ func Forage(cur realm) (string, int64) {
 		v.Res[Gold]++
 	}
 	v.Forages++
+	taskTick(v, TaskForage, 1, now)
 	chain.Emit("Forage", "villager", v.Addr.String(), "resource", resNames[r], "amount", i64(n))
 	return resNames[r], n
 }

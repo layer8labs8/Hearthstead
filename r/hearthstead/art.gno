@@ -541,7 +541,7 @@ func mapSVGFocusTile(now time.Time, cx, cy int, focusAddr address, focusX, focus
 	if !night && weather == Clear {
 		for i := 0; i < 3; i++ {
 			by := 5 + i*5
-			durS := itoa(22 + i*8) + "s"
+			durS := itoa(22+i*8) + "s"
 			begS := "-" + itoa(i*7) + "s"
 			sb.WriteString(`<g><animateTransform attributeName="transform" type="translate" from="-8 ` + itoa(by) + `" to="` + itoa(viewPW+8) + ` ` + itoa(by-2+i*2) + `" dur="` + durS + `" begin="` + begS + `" repeatCount="indefinite"/>`)
 			sb.WriteString(`<path d="M0 0h1v1h1v1h1v-1h1v-1h1v1h-1v1h-2v-1h-1v-1z" fill="#2c3e50" opacity=".8"><animate attributeName="opacity" values=".8;0;.8" calcMode="discrete" dur=".5s" repeatCount="indefinite"/></path>`)
