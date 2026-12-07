@@ -52,7 +52,8 @@ func lookupVillager(s string) (address, bool) {
 
 func renderAPILive(name string, now time.Time) string {
 	var sb strings.Builder
-	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)))
+	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)) +
+		`,"announce":` + strconv.Quote(announce) + `,"paused":` + jsonBool(paused) + `,"admin":"` + admin.String() + `"`)
 
 	sb.WriteString(`,"buildings":[`)
 	for i, b := range buildings {

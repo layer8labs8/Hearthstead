@@ -60,6 +60,7 @@ func Say(cur realm, message string) {
 	v := mustVillager(caller())
 	now := time.Now()
 	rollDay(now)
+	mustNotBeMuted(v, now)
 	clean, ok := sanitizeMsg(message, maxMsgLen)
 	if !ok {
 		panic("message must be 1-120 plain ASCII characters without < > \" \\ ` [ ] |")
@@ -82,6 +83,7 @@ func Whisper(cur realm, toName, message string) {
 	v := mustVillager(caller())
 	now := time.Now()
 	rollDay(now)
+	mustNotBeMuted(v, now)
 	if !validName(toName) {
 		panic("unknown recipient")
 	}

@@ -259,7 +259,10 @@ for (;;) {
   try {
     const v = await look();
     if (!v.me) { log(`no villager called ${WHO}`); process.exit(1); }
-    if (!v.me.agentLive || v.me.session !== ADDR) {
+    if (v.paused) {
+      log("waiting: the village is paused by its admin");
+      wait = 60000;
+    } else if (!v.me.agentLive || v.me.session !== ADDR) {
       log(`waiting: ${v.me.name}'s owner has not let this agent play (${ADDR})`);
       wait = 30000;
     } else {

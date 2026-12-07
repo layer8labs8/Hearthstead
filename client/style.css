@@ -70,3 +70,7 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .card .blk small { opacity: .8; font-size: 11px; }
 #blockmode img { width: 16px; height: 16px; vertical-align: middle; image-rendering: pixelated; }
 .card .blk img { image-rendering: pixelated; }
+#announce { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); max-width: 440px; padding: 6px 12px; font-size: 14px; color: #ffe082; border-color: #e8c97a; z-index: 5; }
+#announce button { background: none; border: none; color: #c9b37e; cursor: pointer; font: inherit; margin-left: 6px; }
+#announce:not(.hidden) ~ #guide { top: 124px; }
+#announce:not(.hidden) ~ #blockmode { top: 192px; }

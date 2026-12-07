@@ -36,6 +36,7 @@ func realCaller() address { return unsafe.PreviousRealm().Address() }
 // caller is the villager an action is for: the signer, or the owner of the
 // signer's live session.
 func caller() address {
+	notPaused()
 	a := realCaller()
 	if s, ok := sessions[a]; ok && time.Now().Before(s.Expires) {
 		return s.Owner
@@ -45,6 +46,7 @@ func caller() address {
 
 // ownerOnly returns the signer and refuses calls made through a session.
 func ownerOnly() address {
+	notPaused()
 	a := realCaller()
 	if s, ok := sessions[a]; ok && time.Now().Before(s.Expires) {
 		panic("this needs your own wallet, not a game session")

@@ -100,6 +100,8 @@ func Render(path string) string {
 		return renderWardrobe()
 	case len(parts) == 1 && parts[0] == "town":
 		return renderTown(now)
+	case len(parts) == 1 && parts[0] == "admin":
+		return renderAdmin()
 	case parts[0] == "api":
 		return renderAPI(parts, now)
 	}
@@ -188,6 +190,12 @@ func viewBlockFocus(now time.Time, cx, cy int, focusAddr address) string {
 func renderHome(now time.Time) string {
 	var sb strings.Builder
 	sb.WriteString("# 🏡 Hearthstead\n\n")
+	if paused {
+		sb.WriteString("> ⏸️ **The village is paused by its admin** while something is fixed. Reading still works. [Details](" + page("admin") + ")\n\n")
+	}
+	if announce != "" {
+		sb.WriteString("> 📣 **" + announce + "**\n\n")
+	}
 	if townMotto != "" {
 		sb.WriteString("> *\"" + townMotto + "\"*\n\n")
 	} else {
@@ -327,7 +335,7 @@ func renderHome(now time.Time) string {
 	}
 	sb.WriteString("\n</gno-columns>\n\n")
 
-	sb.WriteString(strconv.Itoa(len(buildings)) + " buildings · [building catalogue](" + page("build") + ") · [wardrobe](" + page("wardrobe") + ") · [town hall](" + page("town") + ") · [whole world](" + page("world") + ") · [JSON API](" + page("api/world") + ")\n")
+	sb.WriteString(strconv.Itoa(len(buildings)) + " buildings · [building catalogue](" + page("build") + ") · [wardrobe](" + page("wardrobe") + ") · [town hall](" + page("town") + ") · [whole world](" + page("world") + ") · [JSON API](" + page("api/world") + ") · [admin & moderation](" + page("admin") + ")\n")
 	return sb.String()
 }
 

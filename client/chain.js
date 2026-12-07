@@ -95,6 +95,24 @@
   }
   let modeText = null, revokeBtn = null, takeBtn = null;
 
+  // The admin's announcement (or the pause notice), until the player closes it.
+  function showAnnounce(text) {
+    const el = document.querySelector("#announce");
+    if (!el) return;
+    const seen = localStorage.getItem("hs-announce-seen") === text;
+    if (!text || seen) { el.classList.add("hidden"); return; }
+    if (el.dataset.text !== text) {
+      el.dataset.text = text;
+      el.textContent = text + " ";
+      const x = document.createElement("button");
+      x.textContent = "✕";
+      x.title = "Hide";
+      x.onclick = () => { localStorage.setItem("hs-announce-seen", text); el.classList.add("hidden"); };
+      el.appendChild(x);
+    }
+    el.classList.remove("hidden");
+  }
+
   async function fetchLive() {
     const out = await provider.getRenderOutput(NET.realm, "api/live/" + owner.address);
     return JSON.parse(out);
@@ -111,6 +129,8 @@
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     S.tasks = live.tasks || []; S.leaders = live.leaders || [];
     S.teams = live.teams || null; S.aiLeaders = live.aiLeaders || [];
+    S.paused = !!live.paused;
+    showAnnounce(live.paused ? "⏸ The village is paused by its admin while something is fixed. You can look around; actions wait." : live.announce ? "📣 " + live.announce : "");
     me = live.me || null;
     const old = new Map(S.npcs.map((n) => [n.name, n]));
     S.npcs = live.villagers.filter((v) => !me || v.name !== me.name).map((v) => {
@@ -428,6 +448,7 @@
       if (me && !sessionOk(me)) askToStart();
     },
     agentPlaying() { return !!(me && me.agentLive); },
+    paused() { return !!S.paused; },
     letAgent() {
       if (!me) return;
       openModal(`<h2>🤖 Let an AI play for you</h2>

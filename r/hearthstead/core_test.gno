@@ -46,6 +46,10 @@ func reset() {
 	marketSwaps = 0
 	festivalStart = time.Time{}
 	festivalEnd = time.Time{}
+	paused = false
+	announce = ""
+	adminLog = nil
+	mutedTill = map[address]time.Time{}
 	festivalHost = ""
 	festivalCount = 0
 	islands = map[address]*Island{}

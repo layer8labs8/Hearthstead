@@ -242,6 +242,16 @@ export default async function decide(view, H) {
 }
 ```
 
+### A small, accountable admin
+The deployer starts as admin, with a deliberately short list of powers, all shown on the `:admin` page with a public log:
+
+- **`Announce(text)`** shows a notice in gnoweb and in the game client.
+- **`SetPaused(bool)`** stops every player action while a problem is fixed; reading keeps working and AI agents wait.
+- **`RenameVillager(name, newName)`** and **`Mute(name, hours)`** handle offensive names and chat.
+- **`TransferAdmin(address)`** hands the role on; **`RenounceAdmin()`** ends it for good.
+
+The admin cannot touch anyone's gold, items, island or reputation, and only acts from their own wallet (a game session key never has admin rights).
+
 ### AI Agent / `gnomcp` JSON Endpoints
 Query pure JSON straight from `Render` with zero indexer setup:
 - `:api/world` — town level, season, weather, festival, granary, treasury, AMM pool, wandering merchant camp, open sites, top builders.

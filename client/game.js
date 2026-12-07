@@ -425,6 +425,7 @@ function nearTerrain(x, y, r, t) {
   return false;
 }
 function run(name, ...args) {
+  if (LIVE && window.HSChain.paused()) { toast("The village is paused by its admin. Try again soon.", true); return false; }
   if (LIVE && window.HSChain.agentPlaying()) { toast("An AI agent is playing for you. Press \"take back\" at the top to play yourself.", true); return false; }
   try {
     const got = Actions[name](...args);
