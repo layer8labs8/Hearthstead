@@ -39,6 +39,7 @@ The world is one shared map. It grows when a new player claims land: a new piece
 ## Links
 
 - Repository: https://github.com/layer8labs8/Hearthstead
+- Realm on Onyx (gnoweb): https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead
 - Play (Adena, Onyx testnet): https://layer8labs8.github.io/Hearthstead/
 - Demo mode without a wallet: https://layer8labs8.github.io/Hearthstead/client/
 - Demo video: (to add)

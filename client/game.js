@@ -29,6 +29,7 @@ const SPEED = 5; // tiles per second
 // screen, null in the valley). Every map lookup below asks the current one.
 const ISL = D.island, IW = 0, IH = 0;
 let ISLE = null; // there are no islands any more: everyone lives in the one world
+let S = null; // the world state; set once the helpers below exist
 const isleChar = () => "~";
 const inWorld = (x, y) => window.HSLand.inWorld(x, y);
 // a tree somebody planted turns its grass tile into forest
@@ -209,7 +210,7 @@ function newIsland() { return { owner: "", plots: [], blocks: [], produce: [0, 0
 function emptyWorld() {
   return { buildings: [], sites: [], stumps: {}, planted: {}, mined: {}, vblocks: [], deep: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
 }
-let S = LIVE ? emptyWorld() : load() || newWorld();
+S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));

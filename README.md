@@ -6,7 +6,7 @@ Built for the **Gnome Tavern Hackathon** (DoraHacks) on the **Gno.land Onyx test
 
 - ▶ **[Play now](https://layer8labs8.github.io/Hearthstead/)** with the Adena wallet on Onyx
 - 🎮 **[Demo mode](https://layer8labs8.github.io/Hearthstead/client/)** without a wallet (the realm's rules run in the browser)
-- ⛓️ **[The realm on Onyx](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead)**: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead`
+- ⛓️ **[The realm on Onyx](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead)**: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead`
 - 🎬 **Demo video:** coming soon
 
 <p align="center">
@@ -49,7 +49,7 @@ The picture above is drawn by the realm's own `Render()` as animated SVG inside 
 | Q | today's tasks | K | leaderboard |
 | `[` `]` | turn the camera | `+` `-` | zoom |
 
-**In `gnoweb`:** open the [realm page](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead). Every action is a form or a link signed in your wallet. Pages: `:ledger`, `:world`, `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`.
+**In `gnoweb`:** open the [realm page](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead). Every action is a form or a link signed in your wallet. Pages: `:ledger`, `:world`, `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`.
 
 ---
 
@@ -131,7 +131,7 @@ export default async function decide(view, H) {
 
 ## Admin
 
-The deployer starts as admin with a short list of powers, shown with a public log on the [`:admin`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead:admin) page:
+The deployer starts as admin with a short list of powers, shown with a public log on the [`:admin`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead:admin) page:
 
 - `Announce(text)` shows a notice in gnoweb and the game (empty text removes it).
 - `SetPaused(true|false)` stops or resumes player actions; reading keeps working.

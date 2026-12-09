@@ -62,9 +62,9 @@
   }
 
   function update(dt) {
-    H.max = window.HSBody ? window.HSBody.hearts() : 20; // endurance adds hearts
     const p = S.player;
-    if (!p) return;
+    if (!p) return; // no villager yet (wallet screen)
+    H.max = window.HSBody ? window.HSBody.hearts() : 20; // endurance adds hearts
     if (H.invuln > 0) H.invuln -= dt;
     if (H.swing > 0) H.swing -= dt;
     const night = isNight();
