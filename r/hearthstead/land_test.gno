@@ -150,3 +150,31 @@ func TestChestAtCamp(cur realm, t *testing.T) {
 	}
 	mustAbort(t, "already opened", func() { OpenChest(cross(cur)) })
 }
+
+func TestDrinkAtWater(cur realm, t *testing.T) {
+	reset()
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Join(cross(cur), "Alice")
+	v := villagers[alice]
+	now := time.Now()
+	spendStamina(v, 50, now)
+	// find a dry tile next to water in the valley
+	wx, wy := -1, -1
+	for y := 1; y < WorldH-1 && wx < 0; y++ {
+		for x := 1; x < WorldW-1; x++ {
+			if t := terrainAt(x, y); t != TWater && t != TMountain && nearWater(x, y) {
+				wx, wy = x, y
+				break
+			}
+		}
+	}
+	v.X, v.Y = 64, 64
+	if !nearWater(64, 64) {
+		mustAbort(t, "next to water", func() { Drink(cross(cur)) })
+	}
+	v.X, v.Y = wx, wy
+	before := v.staminaNow(time.Now())
+	Drink(cross(cur))
+	eq(t, "drinking restores stamina", int64(v.staminaNow(time.Now())), int64(before+drinkGain))
+	mustAbort(t, "not thirsty", func() { Drink(cross(cur)) })
+}

@@ -215,7 +215,7 @@ func renderAPILive(name string, now time.Time) string {
 			`,"parts":` + jsonInts(v.Parts[0], v.Parts[1], v.Parts[2]) + `,"tools":` + jsonInts(int64(v.Tools[0]), int64(v.Tools[1]), int64(v.Tools[2]), int64(v.Tools[3])) +
 			`,"job":` + itoa(v.Job) + `,"jobEnd":` + ms(v.JobEnd) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
-			`,"sleptAt":` + ms(v.SleptAt) + `,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
+			`,"sleptAt":` + ms(v.SleptAt) + `,"drankAt":` + ms(v.DrankAt) + `,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
 			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
 			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"deepKills":` + itoa(deepKillsOn(a, now)) + `,"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)

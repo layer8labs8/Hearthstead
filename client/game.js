@@ -267,7 +267,17 @@ function seasonPct(job, ms) {
 }
 // Stamina: work spends it, it comes back by itself (1 point every 3 minutes),
 // faster when you sleep at your camp, and a little with every bite of food.
-const STAMINA_REGEN = 180000, SLEEP_GAIN = 60, SLEEP_COOLDOWN = 4 * 3600000, FOOD_STAMINA = 3;
+const STAMINA_REGEN = 180000, SLEEP_GAIN = 60, SLEEP_COOLDOWN = 4 * 3600000, FOOD_STAMINA = 3, DRINK_GAIN = 15, DRINK_COOLDOWN = 20 * 60000;
+// nearWater: next to open water or a well, where you can drink.
+function nearWater(x, y) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const b = buildingAt(x + dx, y + dy);
+    if (b && b.kind === K.WELL) return true;
+    if (terrainAt(x + dx, y + dy) === T.WATER && !(window.HSBlocks && window.HSBlocks.bridge(x + dx, y + dy)) && !b) return true;
+  }
+  return false;
+}
+const thirsty = () => !S.player.drankAt || Date.now() - S.player.drankAt >= DRINK_COOLDOWN;
 const STAMINA_COST = { chop: 5, mine: 6, forage: 4 };
 function staminaCap() { return RULES.maxEnergy; }
 function energyLeft(now) {
@@ -372,6 +382,15 @@ const Actions = {
     p.sleptAt = now;
     setStamina(energyLeft(now) + SLEEP_GAIN, now);
     floatText(l.x, l.y, "😴 +" + SLEEP_GAIN);
+    return [];
+  },
+  drink() {
+    const now = Date.now(), p = S.player;
+    if (!nearWater(Math.round(p.px), Math.round(p.py))) throw new Error("Stand next to water or a well to drink.");
+    if (!thirsty()) throw new Error("You are not thirsty yet: try again in " + fmtDur(p.drankAt + DRINK_COOLDOWN - now) + ".");
+    p.drankAt = now;
+    setStamina(energyLeft(now) + DRINK_GAIN, now);
+    floatText(Math.round(p.px), Math.round(p.py), "💧 +" + DRINK_GAIN);
     return [];
   },
   eat(food) {
@@ -537,7 +556,7 @@ function run(name, ...args) {
     got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
     if (name === "chop" || name === "mine") burst(args[0], args[1], name === "chop" ? "#8a5a2b" : "#9e9e9e");
     if (window.HSSfx) {
-      const sfxMap = { chop: "chop", mine: "mine", forage: "chop", water: "water", harvest: "coin", sell: "coin", cook: "craft", buyPlot: "place", plant: "place", propose: "place", contribute: "place", upgradeDepot: "celebrate", craft: "craft", craftTool: "celebrate", deliverPart: "place", upgradeHouse: "celebrate", feed: "coin", swap: "coin", startFestival: "celebrate", fillOrder: "coin", visitMerchant: "coin", expandFarm: "celebrate", upgradeEnergy: "celebrate", fertilize: "water" };
+      const sfxMap = { drink: "water", sleep: "celebrate", eat: "craft", chop: "chop", mine: "mine", forage: "chop", water: "water", harvest: "coin", sell: "coin", cook: "craft", buyPlot: "place", plant: "place", propose: "place", contribute: "place", upgradeDepot: "celebrate", craft: "craft", craftTool: "celebrate", deliverPart: "place", upgradeHouse: "celebrate", feed: "coin", swap: "coin", startFestival: "celebrate", fillOrder: "coin", visitMerchant: "coin", expandFarm: "celebrate", upgradeEnergy: "celebrate", fertilize: "water" };
       if (sfxMap[name]) window.HSSfx.play(sfxMap[name]);
     }
     if (LIVE) window.HSChain.send(name, args, got);
@@ -688,7 +707,9 @@ function intentFor(x, y) {
   if (t === T.FOREST) return treeStage(x, y, now) === 2 ? { label: "Chop tree", reach: RULES.gatherReach, go: () => run("chop", x, y) } : { label: "Young tree, regrowing", reach: 0 };
   if (t === T.MOUNTAIN) return rockMined(x, y, now) ? { label: "Vein regenerating", reach: 0 } : { label: "Mine rock", reach: RULES.gatherReach, go: () => run("mine", x, y) };
   const b = buildingAt(x, y);
+  if (b && b.kind === K.WELL) return thirsty() ? { label: "Drink from the well (+" + DRINK_GAIN + " stamina)", reach: 1, go: () => run("drink") } : { label: "Well · not thirsty yet", reach: 0 };
   if (b) return { label: b.kind === K.HOUSE && b.tier >= 1 ? "Stone Manor" : D.kinds.names[b.kind], reach: 0 };
+  if (t === T.WATER && S.player && thirsty()) return { label: "Drink water (+" + DRINK_GAIN + " stamina)", reach: 1, go: () => run("drink") };
   return null;
 }
 // Plots and camps: yours to tend, a friend's to water.

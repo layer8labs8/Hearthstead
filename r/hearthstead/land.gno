@@ -264,6 +264,8 @@ const (
 	sleepGain     = 60
 	sleepCooldown = 4 * time.Hour
 	foodStamina   = 3 // stamina per food eaten
+	drinkGain     = 15
+	drinkCooldown = 20 * time.Minute
 )
 
 func (v *Villager) staminaCap() int { return staminaMax + 25*v.ExtraEnergy }
@@ -327,6 +329,36 @@ func Eat(cur realm, food int64) {
 	v.Res[Food] -= food
 	v.setStamina(v.staminaNow(now)+int(food)*foodStamina, now)
 	chain.Emit("Eat", "villager", v.Addr.String(), "food", i64(food))
+}
+
+// nearWater reports whether (x, y) is next to open water or a well.
+func nearWater(x, y int) bool {
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			if terrainAt(x+dx, y+dy) == TWater && worldBlockAt(x+dx, y+dy) == nil {
+				return true
+			}
+			if b := buildingAt(x+dx, y+dy); b != nil && b.Kind == Well {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Drink from a river, the sea shore or a well: free stamina, every 20 minutes.
+func Drink(cur realm) {
+	v := mustVillager(caller())
+	now := time.Now()
+	if !nearWater(v.X, v.Y) {
+		panic("stand next to water or a well to drink")
+	}
+	if !v.DrankAt.IsZero() && now.Sub(v.DrankAt) < drinkCooldown {
+		panic("you are not thirsty yet: try again in " + dur(v.DrankAt.Add(drinkCooldown).Sub(now)))
+	}
+	v.DrankAt = now
+	v.setStamina(v.staminaNow(now)+drinkGain, now)
+	chain.Emit("Drink", "villager", v.Addr.String())
 }
 
 // landJSON lists the land that has risen, for the game client.

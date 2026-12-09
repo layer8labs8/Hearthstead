@@ -177,7 +177,7 @@
       res: me.res, iron: me.iron, rep: me.rep,
       parts: me.parts || [0, 0, 0], tools: me.tools || [0, 0, 0, 0],
       job: me.job || 0, jobEnd: me.jobEnd || 0,
-      stamina: me.energy, staminaAt: Date.now(), sleptAt: me.sleptAt || 0,
+      stamina: me.energy, staminaAt: Date.now(), sleptAt: me.sleptAt || 0, drankAt: me.drankAt || 0,
     });
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
@@ -306,6 +306,7 @@
       case "upgradeDepot": return call("UpgradeDepot", []);
       case "goHome": return call("GoHome", []);
       case "sleep": return call("Sleep", []);
+      case "drink": return call("Drink", []);
       case "eat": return call("Eat", [args[0]]);
       case "goValley": return call("GoValley", []);
       case "water": return call("Water", args);

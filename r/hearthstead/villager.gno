@@ -61,6 +61,7 @@ type Villager struct {
 	Stamina       int       // stamina at StaminaAt
 	StaminaAt     time.Time // zero means full
 	SleptAt       time.Time // last Sleep at camp
+	DrankAt       time.Time // last Drink at water or a well
 	MerchantSeen  int64     // season index of last Wandering Merchant deal (-1 = none)
 	Jobs          int64     // jobs completed
 	TavernDays    int64

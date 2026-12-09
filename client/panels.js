@@ -502,7 +502,7 @@
         if (b.kind === K.HOUSE) return { label: (b.tier >= 1 ? "🏰 Stone Manor" : "🏡 House · click to upgrade"), reach: 99, go: () => openHouse(b) };
         if (b.kind === K.MARKET) return { label: "⚖️ Market AMM · click to swap resources", reach: 99, go: () => openTown("market") };
         if (b.kind === K.TAVERN) return { label: "🍺 Tavern · click for today's order", reach: 99, go: openTavern };
-        if (b.kind === K.TOWNHALL || b.kind === K.WELL || b.kind === K.CHAPEL) return { label: "🏛️ " + D.kinds.names[b.kind] + " · click for Town Hall & Granary", reach: 99, go: () => openTown("granary") };
+        if (b.kind === K.TOWNHALL || b.kind === K.CHAPEL || (b.kind === K.WELL && !thirsty())) return { label: "🏛️ " + D.kinds.names[b.kind] + " · click for Town Hall & Granary", reach: 99, go: () => openTown("granary") };
       }
     }
     return base;
