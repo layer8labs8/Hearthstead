@@ -502,13 +502,24 @@
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(c[0], c[1] + 1, 4, 2, 0, 0, 7); ctx.fill();
     if (pl.invuln > 0 && Math.floor(tMs / 80) % 2) return;
     const frame = pl.moving ? 1 + Math.floor(tMs / 140) % 2 : pl.swing > 0 ? 1 : 0;
-    const img = avatarSprite(p.look, false, frame, toolTierOf(p), p.worn);
-    if (pl.face[0] - pl.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    let top = null;
+    if (window.HS3D && window.HS3D.ready()) {
+      const sword = SLOTS[slot].type === "sword";
+      const now = performance.now();
+      // a swing is short; keep the strike playing long enough to be seen
+      if (pl.swing > 0 && !(p.act3d && p.act3d.until > now)) p.act3d = { anim: sword ? "Sword_Regular_A" : "TreeChopping_Loop", tool: sword ? "sword" : "axe", until: now + 600 };
+      const a = p.act3d && p.act3d.until > now ? p.act3d : null;
+      top = window.HS3D.draw(ctx, p, c[0], c[1] + 1, ts, { face: pl.face, anim: a ? a.anim : pl.moving ? "Jog_Fwd_Loop" : "Idle_Loop", tool: a ? a.tool : null });
+    }
+    if (top === null) {
+      const img = avatarSprite(p.look, false, frame, toolTierOf(p), p.worn);
+      if (pl.face[0] - pl.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    }
     if (pl.swing > 0 && SLOTS[slot].type === "sword") { // a quick arc
       ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(c[0] + (pl.face[0] - pl.face[1]) * 3, c[1] - 7, 8, -2.2 + pl.swing * 6, -0.6 + pl.swing * 6); ctx.stroke();
     }
-    nameTag(p.name, c[0], Y - 2, true);
+    nameTag(p.name, c[0], (top === null ? Y : top) - 2, true);
   }
 
   function drawScene(tMs) {

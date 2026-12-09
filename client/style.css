@@ -96,7 +96,7 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .card .grid button[disabled] { opacity: .45; cursor: not-allowed; }
 .card .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 .creator { display: flex; gap: 20px; align-items: flex-start; }
-.creator canvas { width: 160px; height: 160px; image-rendering: pixelated; background: #e9f3e1; border: 2px solid #8a6a3a; border-radius: 4px; }
+.creator canvas { width: 200px; height: 260px; background: radial-gradient(ellipse at 50% 85%, #b9d89a, #e9f3e1 70%); border: 2px solid #8a6a3a; border-radius: 4px; }
 .err { color: #ff8a80; min-height: 1.2em; }
 .ico { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; }
 .blade { display: inline-block; width: 12px; height: 12px; border: 1px solid #1a120a; border-radius: 2px; vertical-align: -2px; margin-right: 4px; }

@@ -582,6 +582,7 @@ function run(name, ...args) {
   if (LIVE && window.HSChain.agentPlaying()) { toast("An AI agent is playing for you. Press \"take back\" at the top to play yourself.", true); return false; }
   try {
     const got = Actions[name](...args);
+    if (window.HS3D) window.HS3D.act(S.player, name, args);
     const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot", "fertilize", "placeBlock", "placeSign", "breakBlock"].includes(name);
     const [ax, ay] = onTile ? args.slice(-2) : [S.player.px, S.player.py];
     got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
@@ -685,7 +686,7 @@ canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.c
 canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
 canvas.addEventListener("wheel", (e) => { zoomBy(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
 // Camera: turn the world a quarter at a time, and zoom in or out.
-function zoomBy(d) { scale = Math.max(2, Math.min(6, scale + d)); }
+function zoomBy(d) { scale = Math.max(2, Math.min(9, scale + d)); }
 function turnCam(d) {
   if (window.HSDeep && window.HSDeep.isActive()) return;
   ROT = (ROT + d + 4) % 4;
@@ -821,7 +822,7 @@ function openCreator(first) {
   const rows = SLOTS.map(([slot, opt]) => `<div class="row"><label>${slot === "hairColor" ? "hair colour" : slot}</label><button data-s="${slot}" data-d="-1">◀</button><span class="val" id="v-${slot}"></span><button data-s="${slot}" data-d="1">▶</button></div>`).join("");
   openModal(`<h2>${first ? "🏡 Welcome to Hearthstead" : "👕 Your look"}</h2>
     <p>${first ? "An open world that every player builds together. Make your villager, then walk out into the valley." : "Fancy items cost gold or need a rank on chain; in demo mode you can try them all."}</p>
-    <div class="creator"><canvas id="preview" width="16" height="16"></canvas><div>${first ? '<div class="row"><label>name</label><input id="name" type="text" maxlength="16" placeholder="3-16 letters"></div>' : ""}${rows}</div></div>
+    <div class="creator"><canvas id="preview" width="200" height="260"></canvas><div>${first ? '<div class="row"><label>name</label><input id="name" type="text" maxlength="16" placeholder="3-16 letters"></div>' : ""}${rows}</div></div>
     <div class="err" id="err"></div>
     <div class="actions">${first ? "" : '<button id="cancel">Cancel</button>'}<button id="ok">${first ? "Arrive ➜" : "Wear it"}</button></div>`);
   const draw = () => {
@@ -829,9 +830,19 @@ function openCreator(first) {
       const extra = PREMIUM[slot] && PREMIUM[slot][look[slot]] ? " ★" : "";
       $("#v-" + slot).textContent = D.avatar.options[opt][look[slot]] + extra;
     }
-    const pc = $("#preview").getContext("2d");
-    pc.clearRect(0, 0, 16, 16);
-    pc.drawImage(avatarSprite(look, false, 0), 0, 0);
+    who = { look: { ...look }, name: "preview", px: 0, py: 0 }; // a fresh body for the new look
+  };
+  // the villager turns slowly on the spot in 3D, or shows the old sprite until the models load
+  let who = null;
+  const spin = () => {
+    const c = $("#preview");
+    if (!c || !who) return;
+    const pc = c.getContext("2d");
+    pc.clearRect(0, 0, c.width, c.height);
+    const a = performance.now() / 1600;
+    const top = window.HS3D && window.HS3D.ready() ? window.HS3D.draw(pc, who, 100, 248, 430, { face: [Math.cos(a), Math.sin(a)] }) : null;
+    if (top === null) { pc.imageSmoothingEnabled = false; pc.drawImage(avatarSprite(who.look, false, 0), 20, 50, 160, 160); }
+    requestAnimationFrame(spin);
   };
   document.querySelectorAll(".creator button").forEach((b) => b.addEventListener("click", () => {
     const slot = b.dataset.s, opt = SLOTS.find((s) => s[0] === slot)[1];
@@ -854,6 +865,7 @@ function openCreator(first) {
     closeModal();
   };
   draw();
+  spin();
   if (first) setTimeout(() => $("#name").focus(), 50);
 }
 function join(name, look) {
@@ -1146,6 +1158,11 @@ function viewCorner(x, y) { const a = rotP(x, y), b = rotP(x + 1, y + 1); return
 let FRAME = null;
 function setFrame(x, y) { const v = viewCorner(x, y); FRAME = [x, y, v[0], v[1]]; }
 function objPt(wx, wy) { return FRAME ? isoV(FRAME[2] + wx - FRAME[0], FRAME[3] + wy - FRAME[1]) : isoPt(wx, wy); }
+// A villager in 3D (villager3d.js) once the models have loaded; null until then.
+function villager3d(v, cx, cy, ts, isPlayer, po) {
+  if (!window.HS3D || !window.HS3D.ready()) return null;
+  return window.HS3D.draw(ctx, v, cx, cy, ts, isPlayer ? { face: v.face, run: true, train: po ? po.kind : null } : null);
+}
 const faceFlip = (f) => { if (!f) return false; const v = rotDir(f[0], f[1]); return v[0] - v[1] < 0; };
 // Top-left corner of a 16x16 sprite standing on a tile.
 function isoTop(x, y) { const c = isoPt(x + 0.5, y + 0.5); return [Math.round(c[0] - ISO.ts / 2), Math.round(c[1] + ISO.A * 0.3 - ISO.ts)]; }
@@ -1436,16 +1453,19 @@ function pickTile(mx, my) {
 function render(tMs) {
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-  ZOOM = scale;
+  // The world is drawn at full screen resolution (scale = the zoom level), so
+  // the 3D villagers stay sharp; ZOOM = 1 means nothing is upscaled after.
+  const zoomLevel = scale;
+  ZOOM = 1;
   VIEW = { w: Math.ceil(W / ZOOM), h: Math.ceil(H / ZOOM) };
   if (view.width !== VIEW.w || view.height !== VIEW.h) { view.width = VIEW.w; view.height = VIEW.h; }
   deferredText = [];
-  ctx = viewCtx; scale = 1;
+  ctx = viewCtx; scale = zoomLevel;
   try {
     if (window.HSDeep && window.HSDeep.isActive()) window.HSDeep.drawScene(tMs);
     else { renderScene(tMs); if (window.HSGuide) window.HSGuide.draw(tMs); }
   }
-  finally { scale = ZOOM; ctx = screenCtx; }
+  finally { scale = zoomLevel; ctx = screenCtx; }
   const g = screenCtx;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.imageSmoothingEnabled = false;
@@ -1695,11 +1715,15 @@ function renderScene(tMs) {
       const frame = po ? po.frame : v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
       const bob = po ? po.dy * px : v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
       const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
-      const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
-      shadow(cx, cy + A * 0.12, 4 * px);
-      const img = avatarSprite(v.look, night, frame, toolTierOf(v), v.worn);
-      if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
-      if (po && po.extra) po.extra(cx, Y, px);
+      let X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
+      shadow(cx, cy + A * 0.12, (window.HS3D && window.HS3D.ready() ? 2.4 : 4) * px);
+      const top3d = villager3d(v, cx, cy + A * 0.12, ts, pp.isPlayer, po);
+      if (top3d !== null) Y = top3d;
+      else {
+        const img = avatarSprite(v.look, night, frame, toolTierOf(v), v.worn);
+        if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+        if (po && po.extra) po.extra(cx, Y, px);
+      }
       nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
@@ -1711,10 +1735,15 @@ function renderScene(tMs) {
     const v = pp.who;
     if (pp.draw) { ctx.globalAlpha = 0.6; pp.draw(tMs); ctx.globalAlpha = 1; continue; }
     const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
-    const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px;
-    const img = avatarSprite(v.look, night, v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0, toolTierOf(v), v.worn);
+    const X = Math.round(cx - ts / 2);
+    let Y = Math.round(cy + A * 0.3 - ts) - 2 * px;
     ctx.globalAlpha = pp.isPlayer ? 0.7 : 0.5;
-    if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    const top3d = villager3d(v, cx, cy + A * 0.12, ts, pp.isPlayer, null);
+    if (top3d !== null) Y = top3d;
+    else {
+      const img = avatarSprite(v.look, night, v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0, toolTierOf(v), v.worn);
+      if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    }
     ctx.globalAlpha = 1;
     nameTag(v.name, cx, Y - 2, pp.isPlayer);
   }

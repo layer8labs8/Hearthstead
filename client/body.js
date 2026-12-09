@@ -86,7 +86,7 @@
     const now = performance.now();
     if (!pose) pose = { prev: scale };
     Object.assign(pose, { kind, t0: now, xp });
-    scale = Math.min(6, Math.max(scale + 2, 5));
+    scale = Math.min(9, Math.max(scale + 2, 6));
   }
   function tick() {
     if (pose && performance.now() - pose.t0 > 2600) { scale = pose.prev; pose = null; }
@@ -96,7 +96,7 @@
     tick();
     if (!pose) return null;
     const t = (performance.now() - pose.t0) / 1000, k = pose.kind;
-    const out = { frame: 0, dy: 0, extra: null };
+    const out = { frame: 0, dy: 0, extra: null, kind: k };
     if (k === 0) { // lift a log over the head
       const up = Math.floor(t * 2.2) % 2;
       out.extra = (cx, Y, px) => {
