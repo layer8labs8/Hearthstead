@@ -260,16 +260,16 @@ func mustBeAtCamp(v *Villager) *Parcel {
 // Stamina is spent by work, comes back slowly by itself, quickly when you
 // sleep at your camp, and a little with every bite of food.
 const (
-	staminaRegen  = 3 * time.Minute // one point back every 3 minutes
-	sleepGain     = 60
-	sleepCooldown = 4 * time.Hour
-	foodStamina   = 3 // stamina per food eaten
-	drinkGain     = 15
-	drinkCooldown = 20 * time.Minute
+	staminaRegen  = time.Minute // one point back every minute
+	sleepCooldown = 2 * time.Hour // sleep fills you up again
+	foodStamina   = 5 // stamina per food eaten
+	drinkGain     = 20
+	drinkCooldown = 10 * time.Minute
 )
 
 func (v *Villager) staminaCap() int {
-	return staminaMax + 25*v.ExtraEnergy + 5*(v.level(SkillEnd)-1) + v.wornStat(func(g GearSpec) int { return g.Stamina })
+	// every level in any skill adds stamina, endurance even more
+	return staminaMax + 25*v.ExtraEnergy + 4*(v.totalLevel()-numSkills) + 6*(v.level(SkillEnd)-1) + v.wornStat(func(g GearSpec) int { return g.Stamina })
 }
 
 func (v *Villager) staminaNow(now time.Time) int {
@@ -307,7 +307,7 @@ func Sleep(cur realm) {
 		panic("you are not sleepy yet: try again in " + dur(v.SleptAt.Add(sleepCooldown).Sub(now)))
 	}
 	v.SleptAt = now
-	v.setStamina(v.staminaNow(now)+sleepGain, now)
+	v.setStamina(v.staminaCap(), now)
 	chain.Emit("Sleep", "villager", v.Addr.String())
 }
 

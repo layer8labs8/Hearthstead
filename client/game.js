@@ -281,7 +281,7 @@ function seasonPct(job, ms) {
 }
 // Stamina: work spends it, it comes back by itself (1 point every 3 minutes),
 // faster when you sleep at your camp, and a little with every bite of food.
-const STAMINA_REGEN = 180000, SLEEP_GAIN = 60, SLEEP_COOLDOWN = 4 * 3600000, FOOD_STAMINA = 3, DRINK_GAIN = 15, DRINK_COOLDOWN = 20 * 60000;
+const STAMINA_REGEN = 60000, SLEEP_COOLDOWN = 2 * 3600000, FOOD_STAMINA = 5, DRINK_GAIN = 20, DRINK_COOLDOWN = 10 * 60000;
 // nearWater: next to open water or a well, where you can drink.
 function nearWater(x, y) {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -292,7 +292,7 @@ function nearWater(x, y) {
   return false;
 }
 const thirsty = () => !S.player.drankAt || Date.now() - S.player.drankAt >= DRINK_COOLDOWN;
-const STAMINA_COST = { chop: 5, mine: 6, forage: 4 };
+const STAMINA_COST = { chop: 3, mine: 4, forage: 2 };
 function staminaCap() { return RULES.maxEnergy + (!LIVE && window.HSBody && S.player ? window.HSBody.capBonus() : 0); }
 function energyLeft(now) {
   const p = S.player;
@@ -396,8 +396,8 @@ const Actions = {
     if (!nearPlayer(l.x, l.y, RULES.buildReach)) throw new Error("Go to your camp first.");
     if (p.sleptAt && now - p.sleptAt < SLEEP_COOLDOWN) throw new Error("You are not sleepy yet: try again in " + fmtDur(p.sleptAt + SLEEP_COOLDOWN - now) + ".");
     p.sleptAt = now;
-    setStamina(energyLeft(now) + SLEEP_GAIN, now);
-    floatText(l.x, l.y, "😴 +" + SLEEP_GAIN);
+    setStamina(staminaCap(), now); // sleep fills you up
+    floatText(l.x, l.y, "😴 full");
     return [];
   },
   drink() {
@@ -933,7 +933,7 @@ function openCamp() {
   const sleepy = !p.sleptAt || now - p.sleptAt >= SLEEP_COOLDOWN;
   openModal(`<h2>🏕️ Your camp</h2><p>Stamina ${energyLeft(now)}/${staminaCap()}. It comes back by itself, faster when you sleep, and a little with every bite of food.</p>
     <div class="menu-grid">
-      <button id="c-sleep" ${sleepy ? "" : "disabled"}><span>😴</span>Sleep${sleepy ? " +" + SLEEP_GAIN : "<br><small>in " + fmtDur(p.sleptAt + SLEEP_COOLDOWN - now) + "</small>"}</button>
+      <button id="c-sleep" ${sleepy ? "" : "disabled"}><span>😴</span>Sleep${sleepy ? " · full" : "<br><small>in " + fmtDur(p.sleptAt + SLEEP_COOLDOWN - now) + "</small>"}</button>
       <button id="c-eat"><span>🍞</span>Eat</button>
       <button id="c-chest" ${c.ready ? "" : "disabled"}><span>🎁</span>${c.ready ? "Daily chest" : "Opened today"}</button>
       <button id="c-store"><span>📦</span>Harvest store</button>

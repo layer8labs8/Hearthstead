@@ -14,17 +14,16 @@
   STAMINA_COST.train = B.trainStamina;
   STAMINA_COST.spar = B.sparStamina;
 
+  // reaching level L takes 15*L*(L-1) experience; there is no top level
   function level(xp) {
-    let lv = 1, need = 30;
-    while (lv < B.maxSkill && xp >= need) { xp -= need; lv++; need = 30 * lv; }
+    if (xp <= 0) return 1;
+    let lv = Math.floor((1 + Math.sqrt(1 + 4 * xp / 15)) / 2);
+    while (15 * lv * (lv - 1) > xp) lv--;
+    while (15 * (lv + 1) * lv <= xp) lv++;
     return lv;
   }
   // experience inside the current level, and what the next level needs
-  function progress(xp) {
-    let lv = 1, need = 30;
-    while (lv < B.maxSkill && xp >= need) { xp -= need; lv++; need = 30 * lv; }
-    return [xp, need];
-  }
+  function progress(xp) { const l = level(xp); return [xp - 15 * l * (l - 1), 30 * l]; }
   function me() {
     const p = S.player;
     if (!p.skills) p.skills = [0, 0, 0];
@@ -34,6 +33,25 @@
   }
   const lv = (s) => level(me().skills[s]);
   const today = () => dayOf(Date.now());
+  const Cap = (s) => s[0].toUpperCase() + s.slice(1);
+  // experience from training, work and fights; a new level is worth a cheer
+  function gain(s, xp) {
+    const p = me(), before = lv(s);
+    p.skills[s] += xp;
+    const after = lv(s);
+    if (after > before) {
+      p.rep = (p.rep || 0) + 3;
+      setTimeout(() => toast(`${ICON[s]} ${Cap(NAMES[s])} reached level ${after}! Your stamina grows.`), 700);
+      if (window.HSSfx) window.HSSfx.play("celebrate");
+    }
+  }
+  // Work counts too: chopping and mining build strength, foraging agility, harvests endurance.
+  for (const [name, s, xp] of [["chop", 0, 3], ["mine", 0, 4], ["forage", 2, 2], ["harvest", 1, 2]]) {
+    const base = Actions[name];
+    if (base) Actions[name] = function (...a) { const got = base.apply(this, a); gain(s, xp); return got; };
+  }
+  // A creature beaten: the bigger it was, the more you learn.
+  function slay(kind) { gain(0, 4 + 3 * kind); gain(2, 3 + 2 * kind); }
   function fed() { const p = me(); return p.fedDay === today() ? [p.kcal || 0, p.protein || 0] : [0, 0]; }
   function addMeal(kcal, protein) {
     const p = me(), d = today();
@@ -44,11 +62,13 @@
   const armor = () => wornStat("armor");
   const agility = () => lv(2) + wornStat("agi");
   const strPct = () => 100 + 3 * (lv(0) - 1);
-  const capBonus = () => 5 * (lv(1) - 1) + wornStat("stamina");
+  const totalLevel = () => lv(0) + lv(1) + lv(2);
+  const capBonus = () => 4 * (totalLevel() - 3) + 6 * (lv(1) - 1) + wornStat("stamina");
   const hearts = () => 20 + 2 * (lv(1) - 1);
   const dmgBonus = () => Math.floor((lv(0) - 1) / 2);
-  const dodgePct = () => Math.min(40, Math.max(0, agility()) * 3);
-  const speed = () => 1 + 0.02 * Math.max(0, agility() - 1);
+  // dodging keeps growing but never reaches 60%; speed tops out at double
+  const dodgePct = () => { const a = Math.max(0, agility()); return Math.round(60 * a / (a + 20)); };
+  const speed = () => Math.min(2, 1 + 0.02 * Math.max(0, agility() - 1));
   const wellFed = () => fed()[1] >= B.dailyProtein;
   const atYard = (x, y) => Math.max(Math.abs(x - YX), Math.abs(y - YY)) <= B.yardReach;
   const meAtYard = () => atYard(Math.round(S.player.px), Math.round(S.player.py));
@@ -158,7 +178,6 @@
     if (!S.player || !onYard(x, y)) return null;
     const st = STATIONS.find((s) => s.x === x && s.y === y);
     if (st) {
-      if (lv(st.skill) >= B.maxSkill) return { label: st.name + " · " + NAMES[st.skill] + " mastered", reach: 0 };
       return { label: `${ICON[st.skill]} ${st.name}: train ${NAMES[st.skill]} (${B.trainStamina} stamina${wellFed() ? ", well fed ×2" : ""})`, reach: 1, go: () => run("train", st.skill) };
     }
     return { label: "🥋 Training yard: skills, gear, sparring", reach: 2, go: open };
@@ -176,15 +195,13 @@
   const partners = () => S.npcs.filter((n) => (n.at || "") === "" && (LIVE ? atYard(Math.round(n.px), Math.round(n.py)) : true));
   Object.assign(Actions, {
     train(s) {
-      const p = me(), now = Date.now();
+      const now = Date.now();
       if (!meAtYard()) throw new Error("Go to the training yard (south of the well) to train.");
-      if (lv(s) >= B.maxSkill) throw new Error("You have mastered " + NAMES[s] + ".");
       spendEnergy(now, "train");
-      const xp = B.trainXP * (wellFed() ? 2 : 1), before = lv(s);
-      p.skills[s] += xp;
+      const xp = B.trainXP * (wellFed() ? 2 : 1);
+      gain(s, xp);
       startPose(s, xp);
       if (window.HSSfx) window.HSSfx.play("craft");
-      if (lv(s) > before) { p.rep += 3; setTimeout(() => toast(`${ICON[s]} ${NAMES[s][0].toUpperCase() + NAMES[s].slice(1)} reached level ${lv(s)}!`), 900); }
       return [];
     },
     eatProduce(c, n) {
@@ -230,7 +247,7 @@
       const mine = sparPower(p.skills, p.worn, Math.floor(Math.random() * 21));
       const theirs = sparPower(npcSkills(name), [0, 0, 0], Math.floor(Math.random() * 21));
       const won = mine > theirs, xp = won ? 6 : 3;
-      p.skills = p.skills.map((v) => v + xp);
+      [0, 1, 2].forEach((s) => gain(s, xp));
       if (won) { p.rep += 3; p.sparWins = (p.sparWins || 0) + 1; }
       pose.xp = xp * 3;
       setTimeout(() => toast(won ? `🥋 You beat ${name}, ${mine} to ${theirs}! +${xp} XP in every skill.` : `🥋 ${name} won, ${theirs} to ${mine}. You still learned: +${xp} XP in every skill.`, !won), 1400);
@@ -243,14 +260,14 @@
   const bar = (v, max, col) => `<span class="bbar"><i style="width:${Math.min(100, Math.round(100 * v / max))}%;background:${col}"></i></span>`;
   const effect = (s, l) => [
     `+${3 * (l - 1)}% wood and stone, +${Math.floor((l - 1) / 2)} sword damage`,
-    `+${5 * (l - 1)} stamina, +${2 * (l - 1)} hearts`,
-    `walk ${2 * (l - 1)}% faster, dodge ${Math.min(40, l * 3)}% of blows`,
+    `+${10 * (l - 1)} stamina, +${2 * (l - 1)} hearts`,
+    `walk ${Math.min(100, 2 * (l - 1))}% faster, dodge ${Math.round(60 * l / (l + 20))}% of blows`,
   ][s];
   function open() {
     const p = me(), [kcal, protein] = fed(), here = meAtYard();
     const skills = [0, 1, 2].map((s) => {
       const l = lv(s), [x, need] = progress(p.skills[s]);
-      return `<div class="skill"><b>${ICON[s]} ${NAMES[s]} ${l}</b>${l < B.maxSkill ? bar(x, need, "#f2c14e") + `<small>${x}/${need} XP</small>` : "<small>mastered</small>"}<small>${effect(s, l)}</small>
+      return `<div class="skill"><b>${ICON[s]} ${NAMES[s]} ${l}</b>${bar(x, need, "#f2c14e")}<small>${x}/${need} XP to level ${l + 1}</small><small>${effect(s, l)}</small>
         <button data-train="${s}"${here ? "" : " disabled"}>Train · ${B.trainStamina}⚡</button></div>`;
     }).join("");
     const crops = D.crops.map((c, i) => `<tr><td>${c.name}</td><td>${B.crops[i][0]}</td><td>${B.crops[i][1]} g</td><td>${(S.home && S.home.produce[i]) || 0}</td><td><button data-eat="${i}"${S.home && S.home.produce[i] > 0 ? "" : " disabled"}>Eat 1</button></td></tr>`).join("");
@@ -261,6 +278,7 @@
     }).join("");
     const mates = partners().map((n) => `<button data-spar="${n.name}"${here ? "" : " disabled"}>🥋 ${n.name}</button>`).join(" ") || "<small>Nobody is at the yard right now.</small>";
     openModal(`<h2>💪 Body</h2>
+      <p>Every level in any skill adds stamina; there is no top level. Work, fights and training all count: chopping and mining build strength, harvests endurance, foraging and fights agility.</p>
       <p>${here ? "You are at the training yard." : `Walk to the <b>training yard</b> south of the well (${YX}, ${YY}) to train and spar.`} Armour ${armor()} · dodge ${dodgePct()}% · hearts ${hearts()}</p>
       <div class="skills">${skills}</div>
       <h3>🍽️ Today</h3>
@@ -296,5 +314,5 @@
     return o;
   }
 
-  window.HSBody = { tick, open, intent, drawFloor, drawProp, pose: poseOf, hurt, hearts, dmgBonus, speed, strPct, capBonus, dress, onYard, level, yard: B.yard };
+  window.HSBody = { gain, slay, tick, open, intent, drawFloor, drawProp, pose: poseOf, hurt, hearts, dmgBonus, speed, strPct, capBonus, dress, onYard, level, yard: B.yard };
 })();

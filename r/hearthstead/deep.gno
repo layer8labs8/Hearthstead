@@ -337,6 +337,9 @@ func DeepSlay(cur realm, mobKind int) {
 		panic("you already claimed today's creature bounty (" + strconv.Itoa(MaxDeepKills) + "/day)")
 	}
 	deepKills[v.Addr]++
+	// fighting makes you stronger and quicker: the bigger the creature, the more
+	gainXP(v, SkillStr, int64(4+3*mobKind))
+	gainXP(v, SkillAgi, int64(3+2*mobKind))
 	switch mobKind {
 	case MobWisp:
 		v.Res[Food] += 2

@@ -213,7 +213,7 @@ func TestExportClient(t *testing.T) {
 		food = append(food, "["+i64(n.Kcal)+","+i64(n.Protein)+"]")
 	}
 	sb.WriteString(`,"body":{"skills":["strength","endurance","agility"],"yard":[` + itoa(YardX) + `,` + itoa(YardY) + `],"yardReach":` + itoa(YardReach) +
-		`,"trainStamina":` + itoa(TrainStamina) + `,"trainXP":` + itoa(TrainXP) + `,"maxSkill":` + itoa(MaxSkill) +
+		`,"trainStamina":` + itoa(TrainStamina) + `,"trainXP":` + itoa(TrainXP) +
 		`,"dailyKcal":` + itoa(DailyKcal) + `,"dailyProtein":` + itoa(DailyProtein) + `,"fullKcal":` + itoa(FullKcal) +
 		`,"food":[` + itoa(FoodKcal) + `,` + itoa(FoodProtein) + `],"crops":[` + strings.Join(food, ",") + `],"gear":[` + strings.Join(gear, ",") + `]` +
 		`,"maxSpars":` + itoa(MaxSpars) + `,"sparStamina":` + itoa(SparStamina) + `}`)

@@ -11,7 +11,14 @@ func TestSkillLevels(cur realm, t *testing.T) {
 	eq(t, "30 xp", int64(skillLevel(30)), 2)
 	eq(t, "89 xp", int64(skillLevel(89)), 2)
 	eq(t, "90 xp", int64(skillLevel(90)), 3)
-	eq(t, "cap", int64(skillLevel(1<<40)), MaxSkill)
+	eq(t, "no top level", int64(skillLevel(15*100*99)), 100)
+	eq(t, "just below 100", int64(skillLevel(15*100*99-1)), 99)
+	for xp := int64(0); xp < 2000; xp += 7 {
+		lv := int64(skillLevel(xp))
+		if 15*lv*(lv-1) > xp || 15*(lv+1)*lv <= xp {
+			t.Fatalf("level %d wrong for %d xp", lv, xp)
+		}
+	}
 }
 
 func TestTrainAtTheYard(cur realm, t *testing.T) {
@@ -28,7 +35,7 @@ func TestTrainAtTheYard(cur realm, t *testing.T) {
 	Train(cross(cur), "endurance")
 	Train(cross(cur), "endurance")
 	eq(t, "endurance 2", int64(v.level(SkillEnd)), 2)
-	eq(t, "endurance raises stamina", int64(v.staminaCap()), int64(cap0+5))
+	eq(t, "a level raises stamina, endurance more", int64(v.staminaCap()), int64(cap0+4+6))
 
 	// protein for the day doubles what training gives
 	v.Res[Food] = 20

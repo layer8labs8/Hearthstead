@@ -31,7 +31,7 @@ func TestForageAndDailyEnergy(cur realm, t *testing.T) {
 	// Next UTC day refreshes energy.
 	skip(24 * time.Hour)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	eq(t, "refreshed energy", int64(villagers[alice].energyLeft(time.Now())), int64(MaxEnergy))
+	eq(t, "refreshed energy", int64(villagers[alice].energyLeft(time.Now())), int64(villagers[alice].staminaCap()))
 
 	// Blocked while walking or working.
 	gx, gy := findTile(func(x, y int) bool { return isGrass(x, y) && dist(x, y, fx, fy) == 3 })

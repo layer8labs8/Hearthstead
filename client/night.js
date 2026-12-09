@@ -53,6 +53,7 @@
         if (m.kind === 0) { p.res[R.FOOD] += 2; p.res[R.GOLD] += 2; p.rep += 3; } else { p.iron += 2; p.res[R.GOLD] += 3; p.rep += 5; }
         fx.push({ x: m.x + 0.5, y: m.y, text: m.kind === 0 ? "+2🍞 +2🪙" : "+2⚙️ +3🪙", color: "#ffe082", t0: performance.now() });
         sfx("coin");
+        if (window.HSBody) window.HSBody.slay(m.kind);
         if (LIVE && window.HSChain && window.HSChain.deepSlay) window.HSChain.deepSlay(m.kind); else save();
       }
     }

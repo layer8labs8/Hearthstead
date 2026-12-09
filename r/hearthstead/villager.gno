@@ -454,6 +454,7 @@ func Forage(cur realm) (string, int64) {
 		v.Res[Gold]++
 	}
 	v.Forages++
+	gainXP(v, SkillAgi, 2)
 	taskTick(v, TaskForage, 1, now)
 	chain.Emit("Forage", "villager", v.Addr.String(), "resource", resNames[r], "amount", i64(n))
 	return resNames[r], n

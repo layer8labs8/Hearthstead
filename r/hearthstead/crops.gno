@@ -323,6 +323,7 @@ func harvestPlot(v *Villager, is *Island, p *Plot, now time.Time) int64 {
 	is.Produce[c.ID] += n
 	addRep(v, c.Rep)
 	v.Harvests++
+	gainXP(v, SkillEnd, 2)
 	taskTick(v, TaskHarvest, 1, now)
 	p.Crop = -1
 	p.Watered, p.WaterBy, p.Fertilized = false, "", false

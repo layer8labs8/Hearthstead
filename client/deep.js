@@ -186,6 +186,7 @@
     float(m.x + 0.5, m.y, ["+2🍞 +2🪙", "+2⚙️ +3🪙", "+3⚙️ +5🪙"][m.kind], "#ffe082");
     chips(m.x + 0.5, m.y + 0.5, "#ffe082", 14);
     sfx("coin");
+    if (window.HSBody) window.HSBody.slay(m.kind);
     if (LIVE && window.HSChain && window.HSChain.deepSlay) window.HSChain.deepSlay(m.kind); else save();
   }
   function eat() {

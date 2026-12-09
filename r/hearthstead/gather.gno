@@ -60,9 +60,9 @@ func rockMined(x, y int, now time.Time) bool {
 
 // Stamina each kind of work costs.
 const (
-	ChopStamina   = 5
-	MineStamina   = 6
-	ForageStamina = 4
+	ChopStamina   = 3
+	MineStamina   = 4
+	ForageStamina = 2
 )
 
 // Chop fells a forest tree at (x, y) within GatherReach, placing wood into
@@ -113,6 +113,7 @@ func Chop(cur realm, x, y int) int64 {
 	}
 	v.Res[Wood] += wood
 	v.TreesChopped++
+	gainXP(v, SkillStr, 3)
 	taskTick(v, TaskChop, 1, now)
 	stumps[key(x, y)] = now.Add(RegrowTime)
 	// one tree in three drops a sapling you can plant on your own land
@@ -178,6 +179,7 @@ func Mine(cur realm, x, y int) (int64, int64) {
 	v.Res[Stone] += stone
 	v.Iron += iron
 	v.RocksMined++
+	gainXP(v, SkillStr, 4)
 	taskTick(v, TaskMine, 1, now)
 	minedRocks[key(x, y)] = now.Add(RegrowTime)
 	chain.Emit("Mine", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "stone", i64(stone), "iron", i64(iron))

@@ -8,7 +8,8 @@ import (
 
 // The body. Three skills grow with training at the village yard: strength
 // (more wood and stone from each swing), endurance (more stamina) and agility
-// (dodging in a fight). Food counts calories and protein; a body that got its
+// (speed, dodging in a fight). There is no top level: whoever works, trains
+// and fights the most grows the strongest. Food counts calories and protein; a body that got its
 // protein for the day trains twice as fast. Clothes and armour are crafted and
 // worn, and villagers can spar with each other at the yard.
 
@@ -25,9 +26,8 @@ const (
 	YardX        = 64 // the training yard, just south of the well
 	YardY        = 70
 	YardReach    = 2
-	TrainStamina = 6
+	TrainStamina = 4
 	TrainXP      = 10
-	MaxSkill     = 20
 
 	DailyKcal    = 2000 // what a working villager needs in a day
 	DailyProtein = 50   // grams; reach it and training counts double
@@ -36,7 +36,7 @@ const (
 	FoodProtein  = 4
 
 	MaxSpars    = 5
-	SparStamina = 8
+	SparStamina = 5
 )
 
 // Calories and grams of protein in one unit of raw produce: a turnip, a sheaf
@@ -55,15 +55,52 @@ func absInt(a int) int {
 	return a
 }
 
-// skillLevel turns experience into a level: 1 to start, each next level costs 30 more.
+// skillLevel turns experience into a level: 1 to start, each next level costs
+// 30 more than the last, so reaching level L takes 15*L*(L-1) experience.
+// There is no top level.
 func skillLevel(xp int64) int {
-	lv, need := 1, int64(30)
-	for lv < MaxSkill && xp >= need {
-		xp -= need
-		lv++
-		need = int64(30 * lv)
+	if xp <= 0 {
+		return 1
 	}
-	return lv
+	lv := (1 + isqrt64(1+4*xp/15)) / 2
+	for 15*lv*(lv-1) > xp {
+		lv--
+	}
+	for 15*(lv+1)*lv <= xp {
+		lv++
+	}
+	return int(lv)
+}
+
+func isqrt64(n int64) int64 {
+	if n < 2 {
+		return n
+	}
+	x := n
+	y := (x + 1) / 2
+	for y < x {
+		x = y
+		y = (x + n/x) / 2
+	}
+	return x
+}
+
+func (v *Villager) totalLevel() int {
+	n := 0
+	for s := 0; s < numSkills; s++ {
+		n += v.level(s)
+	}
+	return n
+}
+
+// gainXP adds experience from work, fights or training and notes new levels.
+func gainXP(v *Villager, s int, xp int64) {
+	before := v.level(s)
+	v.Skill[s] += xp
+	if after := v.level(s); after > before {
+		addRep(v, 3)
+		logEvent(v.Name + " reached " + skillNames[s] + " " + strconv.Itoa(after))
+	}
 }
 
 func (v *Villager) level(s int) int { return skillLevel(v.Skill[s]) }
@@ -142,20 +179,12 @@ func Train(cur realm, skill string) int64 {
 		panic("go to the training yard at " + coordName(YardX, YardY) + " to train")
 	}
 	s := skillIndex(skill)
-	before := v.level(s)
-	if before >= MaxSkill {
-		panic("you have mastered " + skillNames[s])
-	}
 	spendStamina(v, TrainStamina, now)
 	xp := int64(TrainXP)
 	if _, p := v.fedToday(now); p >= DailyProtein {
 		xp *= 2
 	}
-	v.Skill[s] += xp
-	if after := v.level(s); after > before {
-		addRep(v, 3)
-		logEvent(v.Name + " reached " + skillNames[s] + " " + strconv.Itoa(after))
-	}
+	gainXP(v, s, xp)
 	chain.Emit("Train", "villager", v.Addr.String(), "skill", skillNames[s], "xp", i64(xp))
 	return xp
 }
@@ -317,7 +346,7 @@ func Spar(cur realm, name string) bool {
 		o.SparWins++
 	}
 	for s := 0; s < numSkills; s++ {
-		v.Skill[s] += xp
+		gainXP(v, s, xp)
 	}
 	chain.Emit("Spar", "villager", v.Addr.String(), "with", o.Addr.String(), "power", i64(mine), "against", i64(theirs), "won", jsonBool(won))
 	return won

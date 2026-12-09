@@ -120,13 +120,15 @@ func TestStaminaSleepAndEat(cur realm, t *testing.T) {
 	mustAbort(t, "ClaimLand first", func() { Sleep(cross(cur)) })
 	settle(alice)
 	Sleep(cross(cur))
-	if v.staminaNow(time.Now()) < 10+sleepGain {
-		t.Fatal("sleep should restore stamina")
+	if v.staminaNow(time.Now()) != v.staminaCap() {
+		t.Fatal("sleep should fill stamina up")
 	}
 	mustAbort(t, "not sleepy", func() { Sleep(cross(cur)) })
 
 	give(alice, Bundle{Food: 50})
 	food := v.Res[Food]
+	mustAbort(t, "not hungry", func() { Eat(cross(cur), 5) })
+	spendStamina(v, 30, time.Now())
 	Eat(cross(cur), 5)
 	if v.Res[Food] >= food {
 		t.Fatal("eating uses food")
