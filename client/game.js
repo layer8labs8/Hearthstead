@@ -578,7 +578,7 @@ canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.c
 canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
 canvas.addEventListener("wheel", (e) => { scale = Math.max(2, Math.min(5, scale + (e.deltaY < 0 ? 1 : -1))); e.preventDefault(); }, { passive: false });
 let cam = { x: 0, y: 0, ts: 48 };
-const tileFromEvent = (e) => isoTile(e.clientX, e.clientY);
+const tileFromEvent = (e) => pickTile(e.clientX, e.clientY);
 canvas.addEventListener("click", (e) => { if (S.player) clickTile(...tileFromEvent(e)); });
 canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (S.player) walkTo(...tileFromEvent(e)); });
 document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("click", () => {
@@ -1042,6 +1042,97 @@ function drawIsoHouse(x, y, b, night, tMs) {
   return null;
 }
 
+// A box from (x0,y0) to (x1,y1) on the ground, z0..z1 px high: front, side and top faces.
+function isoBox(x0, y0, x1, y1, z0, z1, color, lit, top) {
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], mulHex(color, 0.9 * lit));
+  poly([P(x1, y1, z0), P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1)], mulHex(color, 0.7 * lit));
+  poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top || mulHex(color, 1.08 * lit));
+}
+// Windmill, well and statue as small 3D models. Returns true when it drew the building.
+function drawIsoProp(x, y, b, night, tMs, pal, palKey) {
+  const A = ISO.A, lit = night ? 0.55 : 1, ts = ISO.ts;
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  if (b.kind === K.WINDMILL) {
+    const zb = 1.7 * A;
+    isoBox(x + 0.2, y + 0.2, x + 0.8, y + 0.8, 0, zb, "#e3d5b3", lit);
+    const apex = P(x + 0.5, y + 0.5, zb + 0.8 * A);
+    poly([P(x + 0.14, y + 0.86, zb), P(x + 0.86, y + 0.86, zb), apex], mulHex("#9a4430", lit));
+    poly([P(x + 0.86, y + 0.86, zb), P(x + 0.86, y + 0.14, zb), apex], mulHex("#9a4430", 0.75 * lit));
+    const door = P(x + 0.42, y + 0.8, 0);
+    ctx.fillStyle = night ? "#3a2412" : "#5a3a1e"; ctx.fillRect(door[0] - A * 0.08, door[1] - A * 0.45, A * 0.16, A * 0.45);
+    const hub = P(x + 0.5, y + 0.8, zb * 0.82);
+    ctx.save(); ctx.translate(hub[0], hub[1]); ctx.rotate(tMs / 1300);
+    ctx.drawImage(sprite("sails", pal, palKey), -ts * 0.7, -ts * 0.7, ts * 1.4, ts * 1.4);
+    ctx.restore();
+    return true;
+  }
+  if (b.kind === K.WELL) {
+    isoBox(x + 0.25, y + 0.25, x + 0.75, y + 0.75, 0, 0.4 * A, "#9aa0a6", lit, night ? "#173a63" : "#2b6cb0");
+    ctx.strokeStyle = mulHex("#6b4426", lit); ctx.lineWidth = Math.max(2, A * 0.06);
+    for (const wx of [x + 0.3, x + 0.7]) { const a = P(wx, y + 0.5, 0.4 * A), c = P(wx, y + 0.5, 1.1 * A); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
+    const r = mulHex("#8a3b2b", lit), r2 = mulHex("#8a3b2b", 0.75 * lit);
+    poly([P(x + 0.2, y + 0.25, 1.05 * A), P(x + 0.8, y + 0.25, 1.05 * A), P(x + 0.8, y + 0.5, 1.35 * A), P(x + 0.2, y + 0.5, 1.35 * A)], r2);
+    poly([P(x + 0.2, y + 0.5, 1.35 * A), P(x + 0.8, y + 0.5, 1.35 * A), P(x + 0.8, y + 0.75, 1.05 * A), P(x + 0.2, y + 0.75, 1.05 * A)], r);
+    return true;
+  }
+  if (b.kind === K.STATUE) {
+    const zp = 0.45 * A;
+    isoBox(x + 0.2, y + 0.2, x + 0.8, y + 0.8, 0, zp, "#b8b2a6", lit);
+    const [X, Y] = isoTop(x, y);
+    ctx.drawImage(sprite("statue", pal, palKey), X, Y - zp - A * 0.2, ts, ts);
+    return true;
+  }
+  return false;
+}
+// A building site: scaffolding posts with the walls rising as people chip in.
+function drawIsoSite(x, y, s, night) {
+  const A = ISO.A, lit = night ? 0.55 : 1;
+  const need = s.need.reduce((a, b) => a + b, 0), paid = s.paid.reduce((a, b) => a + b, 0);
+  const prog = need ? Math.min(1, paid / need) : 0;
+  const spec = ISO_HOUSES[s.kind] || ["#d8c8a8", "#8a5a32", 1.0, 0.6];
+  const zb = spec[2] * A, i = 0.06, x0 = x + i, x1 = x + 1 - i, y0 = y + i, y1 = y + 1 - i;
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  ctx.strokeStyle = mulHex("#8a5a32", lit); ctx.lineWidth = Math.max(2, A * 0.05);
+  const post = (wx, wy) => { const a = P(wx, wy, 0), c = P(wx, wy, zb * 1.1); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); };
+  post(x0, y0); post(x1, y0);
+  if (prog > 0.02) isoBox(x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0, zb * prog, spec[0], lit * 0.92);
+  post(x0, y1); post(x1, y1);
+  const beam = (a, b2) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); };
+  beam(P(x0, y1, zb * 1.1), P(x1, y1, zb * 1.1)); beam(P(x1, y1, zb * 1.1), P(x1, y0, zb * 1.1));
+  beam(P(x0, y1, zb * 0.55), P(x1, y1, zb * 0.55)); beam(P(x1, y1, zb * 0.55), P(x1, y0, zb * 0.55));
+  const top = P(x + 0.5, y + 0.5, zb * 1.1 + A * 0.25);
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(top[0] - A * 0.45, top[1], A * 0.9, Math.max(4, A * 0.1));
+  ctx.fillStyle = "#f2c14e"; ctx.fillRect(top[0] - A * 0.45, top[1], Math.floor(A * 0.9 * prog), Math.max(4, A * 0.1));
+}
+
+// How tall the thing standing on a tile is, in px (0 = flat), for mouse picking.
+function standHeight(x, y) {
+  const A = ISO.A, ts = ISO.ts, t = terrainAt(x, y);
+  const b = buildingAt(x, y), site = siteAt(x, y);
+  if (b && b.kind !== K.BRIDGE && b.kind !== K.FIELD) {
+    const h = ISO_HOUSES[b.kind];
+    return h ? (h[2] + h[3]) * A : b.kind === K.WINDMILL ? 2.5 * A : ts * 0.9;
+  }
+  if (site) return ((ISO_HOUSES[site.kind] || [0, 0, 1])[2] * 1.1 + 0.3) * A;
+  if (t === T.MOUNTAIN) return ts * 0.8 + A * 0.6;
+  if (t === T.FOREST) return treeStage(x, y, Date.now()) === 2 ? ts * 0.9 : ts * 0.5;
+  if (window.HSBlocks && window.HSBlocks.solid && window.HSBlocks.solid(x, y)) return A;
+  return 0;
+}
+// The tile under the mouse, letting tall things in front (trees, houses) catch the click.
+function pickTile(mx, my) {
+  const base = isoTile(mx, my);
+  let best = base, bestD = -1e9;
+  for (let k = 0; k <= 3; k++) for (const [dx, dy] of [[k, k], [k + 1, k], [k, k + 1]]) {
+    const x = base[0] + dx, y = base[1] + dy, h = standHeight(x, y);
+    if (!h) continue;
+    const [cx, cy] = isoPt(x + 0.5, y + 0.5);
+    if (Math.abs(mx - cx) <= ISO.A * 0.6 && my <= cy + ISO.A * 0.3 && my >= cy - h && x + y > bestD) { best = [x, y]; bestD = x + y; }
+  }
+  return best;
+}
+
 function render(tMs) {
   const now = Date.now();
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -1124,6 +1215,8 @@ function render(tMs) {
           ctx.fillRect(X + 3 * px, Y + 8 * px, px, 8 * px); ctx.fillRect(X + 11 * px, Y + 8 * px, px, 8 * px);
         }
       }
+      const fb = buildingAt(x, y);
+      if (fb && fb.kind === K.FIELD) ctx.drawImage(sprite("field", pal, palKey), X, Y, ts, ts);
       const plot = plotAt(x, y);
       if (plot) ctx.drawImage(sprite(plot.watered && plot.crop >= 0 ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
       if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
@@ -1144,7 +1237,7 @@ function render(tMs) {
   }
 
   const p = S.player;
-  if (p && mouse.inside) [mouse.tx, mouse.ty] = isoTile(mouse.x, mouse.y);
+  if (p && mouse.inside) [mouse.tx, mouse.ty] = pickTile(mouse.x, mouse.y);
 
   // objects, back to front along the diagonals so nearer things overlap farther ones
   const people = [];
@@ -1198,8 +1291,8 @@ function render(tMs) {
         ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
       } else if (b && b.kind !== K.BRIDGE) {
-        shadow(cx, cy, A * 0.7);
-        if (ISO_HOUSES[b.kind]) {
+        if (b.kind !== K.FIELD) shadow(cx, cy, A * 0.7);
+        if (b.kind === K.FIELD) { /* drawn flat with the ground */ } else if (drawIsoProp(x, y, b, night, tMs, pal, palKey)) { /* drawn */ } else if (ISO_HOUSES[b.kind]) {
           const chim = drawIsoHouse(x, y, b, night, tMs);
           if (chim) smoke(chim[0], chim[1], tMs + hash(x, y, 1) % 3000);
         } else ctx.drawImage(sprite(b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
@@ -1213,12 +1306,7 @@ function render(tMs) {
 
       }
       const s = siteAt(x, y);
-      if (s) {
-        ctx.drawImage(sprite("scaffold", pal, palKey), X, Y, ts, ts);
-        const need = s.need.reduce((a, b2) => a + b2, 0), paid = s.paid.reduce((a, b2) => a + b2, 0);
-        ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(X + px, Y + 14 * px, 14 * px, 2 * px);
-        ctx.fillStyle = "#f2c14e"; ctx.fillRect(X + px, Y + 14 * px, Math.floor(14 * paid / need) * px, 2 * px);
-      }
+      if (s) { shadow(cx, cy, A * 0.6); drawIsoSite(x, y, s, night); }
     }
     const here = byDepth.get(d);
     if (!here) continue;
@@ -1271,6 +1359,12 @@ function render(tMs) {
     if (placing >= 0) {
       label = "Build " + D.kinds.names[placing] + " here";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach);
+      // a see-through preview of the building on the chosen tile
+      ctx.globalAlpha = ok ? 0.6 : 0.3;
+      const ghost = { kind: placing };
+      if (ISO_HOUSES[placing]) drawIsoHouse(mouse.tx, mouse.ty, ghost, night, tMs);
+      else if (!drawIsoProp(mouse.tx, mouse.ty, ghost, night, tMs, pal, palKey)) { const [gx, gy] = isoTop(mouse.tx, mouse.ty); ctx.drawImage(sprite(D.kinds.sprites[placing], pal, palKey), gx, gy, ts, ts); }
+      ctx.globalAlpha = 1;
     } else if (placingPlot) {
       label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
@@ -1439,14 +1533,22 @@ function updateHUD(tMs) {
 
 // placing a building: click handler wraps clickTile
 const baseClick = clickTile;
+// Walk within reach of a tile first, then do the action there.
+function reachThen(x, y, reach, go) {
+  if (nearPlayer(x, y, reach)) { go(); return; }
+  const path = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => dist(px, py, x, y) <= reach - 1 && walkable(px, py));
+  if (!path) { toast("You cannot find a way there.", true); return; }
+  S.player.path = path;
+  pending = { x, y, go };
+}
 clickTile = function (x, y) {
   if (placingPlot) {
-    if (run("buyPlot", x, y)) placingPlot = false;
+    reachThen(x, y, RULES.buildReach, () => { if (run("buyPlot", x, y)) placingPlot = false; });
     return;
   }
   if (placing >= 0) {
     const k = placing;
-    if (run("propose", k, x, y)) { placing = -1; toast(D.kinds.names[k] + " site opened. Click it to chip in."); }
+    reachThen(x, y, RULES.buildReach, () => { if (run("propose", k, x, y)) { placing = -1; toast(D.kinds.names[k] + " site opened. Click it to chip in."); } });
     return;
   }
   baseClick(x, y);
