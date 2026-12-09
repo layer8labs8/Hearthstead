@@ -1,0 +1,1332 @@
+// Hearthstead web client: a real-time view of the realm's world.
+// The world, sprites, palettes and avatar shapes come from client/data.js,
+// exported from the realm itself. In demo mode the realm's rules are mirrored
+// here so the game can be played without a chain.
+"use strict";
+
+const D = window.HS_DATA;
+const W = D.world.w, H = D.world.h;
+const TILE = 16;
+
+// ---------------------------------------------------------------- constants (mirroring the realm)
+const T = { GRASS: 0, FOREST: 1, MOUNTAIN: 2, WATER: 3, SAND: 4, FLOWERS: 5 };
+const L = { NONE: 0, OAK: 1, GOLD: 2, GLADE: 3, SHOAL: 4 };
+const R = { WOOD: 0, STONE: 1, FOOD: 2, GOLD: 3 };
+const RES_NAMES = ["wood", "stone", "food", "gold"];
+const K = { HOUSE: 0, FIELD: 1, WELL: 2, SAWMILL: 3, QUARRY: 4, WINDMILL: 5, TAVERN: 6, MARKET: 7, BRIDGE: 8, CHAPEL: 9, TOWNHALL: 10, STATUE: 11 };
+const KIND_LEVEL = [1, 1, 1, 1, 1, 2, 2, 2, 1, 3, 3, 4];
+const KIND_RADIUS = [0, 0, 6, 6, 6, 8, 10, 10, 2, 12, 16, 3];
+const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+const LEVEL_NAMES = ["", "Hamlet", "Village", "Town", "City"];
+const RULES = D.rules;
+const PROPOSE_FEE = 5, BOOST_RADIUS = 6, MAX_OWN_SITES = 2;
+const GRASS = [["#86cf5a", "#6fb848"], ["#6fbf45", "#5aa536"], ["#c4a24a", "#a98a3a"], ["#e8f0f4", "#cfdbe2"]];
+const ROAD = [["#c29f6d", "#9e7c4f"], ["#c29f6d", "#9e7c4f"], ["#a4acb4", "#7e8790"], ["#b2bac2", "#87919c"], ["#dfe4e8", "#c9b37e"]];
+const MM_COLORS = ["#7ec850", "#2f7d32", "#8a8f96", "#2b6cb0", "#e8d59a", "#9bd46a"];
+const SPEED = 5; // tiles per second
+
+// Two places to be: the shared valley, or an island (ISLE is the island on
+// screen, null in the valley). Every map lookup below asks the current one.
+const ISL = D.island, IW = ISL.w, IH = ISL.h;
+const ISLE_T = { "~": 3, s: 4, J: 4, g: 0, H: 0, C: 0, D: 0 };
+let ISLE = null;
+const isleChar = (x, y) => x >= 0 && y >= 0 && x < IW && y < IH ? ISL.map[y][x] : "~";
+const inWorld = (x, y) => x >= 0 && y >= 0 && (ISLE ? x < IW && y < IH : x < W && y < H);
+const terrainAt = (x, y) => ISLE ? ISLE_T[isleChar(x, y)] : inWorld(x, y) ? D.world.terrain.charCodeAt(y * W + x) - 48 : T.WATER;
+const landmarkAt = (x, y) => !ISLE && inWorld(x, y) ? D.world.landmarks.charCodeAt(y * W + x) - 48 : L.NONE;
+const key = (x, y) => y * W + x;
+const dist = (x1, y1, x2, y2) => Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
+const buildable = (t) => t === T.GRASS || t === T.FLOWERS || t === T.SAND;
+const dayOf = (ms) => Math.floor(ms / 86400000);
+const seasonAt = (ms) => Math.floor(ms / 1000 / RULES.seasonSec) % 4;
+const hash = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 2246822519 | 0)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
+
+// ---------------------------------------------------------------- colours
+function shade(hex) {
+  if (!hex || hex.length !== 7) return hex;
+  const r = Math.floor(parseInt(hex.slice(1, 3), 16) * 45 / 100);
+  const g = Math.floor(parseInt(hex.slice(3, 5), 16) * 50 / 100);
+  const b = Math.min(255, Math.floor(parseInt(hex.slice(5, 7), 16) * 60 / 100) + 30);
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function paletteFor(level, season, night) {
+  const base = D.palettes[Math.max(1, Math.min(4, level)) + "-" + season];
+  if (!night) return base;
+  const p = {};
+  for (const k in base) p[k] = shade(base[k]);
+  p.n = "#ffd76a";
+  return p;
+}
+function avatarColors(look, night, toolTier) {
+  const hx = D.avatar.hex;
+  const glove = [hx[0][look.skin], "#7a5230", "#f2c14e"][look.gloves];
+  const blade = (D.craft && D.craft.blades && D.craft.blades[toolTier || 0]) || "#cfd8dc";
+  const m = { E: hx[0][look.skin], H: hx[1][look.hairColor], i: hx[2][look.shirt], J: hx[2][look.pants], g: glove, h: hx[3][look.hat], X: hx[4][look.hat], C: hx[4][look.hat], Y: blade, a: "#2b2b2b", b: "#8a5a2b", e: "#ffffff" };
+  if (night) for (const k in m) m[k] = shade(m[k]);
+  return m;
+}
+function toolTierOf(v) {
+  if (!v || !v.tools || !v.look) return 0;
+  const map = [0, 0, 1, 3, 2]; // Look.Tool: 1=axe, 2=pickaxe, 3=rod, 4=hoe
+  return v.look.tool >= 1 && v.look.tool <= 4 ? (v.tools[map[v.look.tool]] || 0) : 0;
+}
+
+// ---------------------------------------------------------------- sprite cache
+const spriteCache = new Map();
+function bitmap(rows, colors) {
+  const c = document.createElement("canvas");
+  c.width = rows[0].length; c.height = rows.length;
+  const g = c.getContext("2d");
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const col = colors[rows[y][x]];
+      if (rows[y][x] === "." || !col) continue;
+      g.fillStyle = col;
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  return c;
+}
+function sprite(name, pal, palKey) {
+  const k = name + "|" + palKey;
+  let c = spriteCache.get(k);
+  if (!c) { c = bitmap(D.sprites[name], pal); spriteCache.set(k, c); }
+  return c;
+}
+function avatarRows(look, frame) {
+  const rows = D.avatar.rows[look.hair + "-" + look.hat + "-" + look.tool].slice();
+  if (frame === 1) { rows[13] = "......J...J....."; rows[14] = "......a...a....."; }
+  if (frame === 2) { rows[13] = ".....J..J......."; rows[14] = ".....a..a......."; }
+  return rows;
+}
+function avatarSprite(look, night, frame, toolTier) {
+  const k = "av|" + JSON.stringify(look) + night + frame + "|" + (toolTier || 0);
+  let c = spriteCache.get(k);
+  if (!c) { c = bitmap(avatarRows(look, frame), avatarColors(look, night, toolTier)); spriteCache.set(k, c); }
+  return c;
+}
+
+// Pixel icons for resources (newer emoji such as wood and coin are missing on many systems).
+const ICON_ROWS = [
+  ["........", "...BBBB.", "..BkkkkB", ".BkjjkkB", "BkkkkkB.", "BkjkkB..", ".BBBB...", "........"],
+  ["........", "...rrr..", "..rqqrr.", ".rqqrrRr", "rrrrrRRr", "rRrrRRRr", ".RRRRRR.", "........"],
+  ["...u....", "..uUu.u.", "...u.uUu", ".u.u..u.", "uUuu.u..", ".u.uu...", "...U....", "...U...."],
+  ["..MMMM..", ".MmmmmM.", "MmemmmmM", "MmmMMmmM", "MmmMMmmM", "MmmmmmmM", ".MmmmmM.", "..MMMM.."],
+];
+const ICON_COLORS = { B: "#4e342e", k: "#a0703c", j: "#c08a50", q: "#d0d5da", r: "#9e9e9e", R: "#6d6d6d", u: "#e0b94a", U: "#a8833a", m: "#f2c14e", M: "#b8862f", e: "#fff8d0" };
+const RES_IMG = ICON_ROWS.map((rows) => bitmap(rows, ICON_COLORS));
+const RES_ICON = RES_IMG.map((c, i) => `<img class="ico" alt="${RES_NAMES[i]}" src="${c.toDataURL()}">`);
+
+// ---------------------------------------------------------------- weather (same hash as the realm)
+const weatherCache = new Map();
+async function weatherFor(ms) {
+  const day = dayOf(ms);
+  if (weatherCache.has(day)) return weatherCache.get(day);
+  let w = 0;
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hearthstead/weather/" + day));
+    const roll = new Uint8Array(buf)[0] % 100;
+    w = seasonAt(ms) === 3 ? (roll < 45 ? 2 : 0) : (roll < 25 ? 1 : 0);
+  } catch { w = 0; }
+  weatherCache.set(day, w);
+  return w;
+}
+
+// ---------------------------------------------------------------- demo world state
+// ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
+const LIVE = new URLSearchParams(location.search).has("chain");
+const SAVE_KEY = "hearthstead-demo-v4";
+const DEMO_LAYOUT = [
+  [K.HOUSE, 64, 63], [K.TAVERN, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63], [K.WINDMILL, 58, 69],
+  [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
+  [K.HOUSE, 62, 67], [K.HOUSE, 66, 67], [K.SAWMILL, 68, 66],
+];
+const NPC_NAMES = ["Mira", "Tobin", "Wren", "Oskar", "Lena", "Pip", "Hale", "Juno"];
+
+function demoTown() {
+  return {
+    treasury: [25, 15, 20, 12],
+    granary: [16, 36, 12, 72],
+    festivalEnd: 0,
+    marketOpen: true,
+    marketPool: [400, 260, 400, 60],
+    merchant: [61, 61, 0, 20, 12],
+  };
+}
+function newWorld() {
+  const now = Date.now();
+  const s = {
+    buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [],
+    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! Press X for side-view Deephollow caves & survival!", now - 90000], ["Tobin", "Press 1-9 to build cabins & torches, or N for night!", now - 30000]],
+    nextSite: 2, level: 2, treasury: [25, 15, 20, 12], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null,
+  };
+  const taken = new Set();
+  for (const [k, x, y] of DEMO_LAYOUT) {
+    const ok = k === K.BRIDGE ? terrainAt(x, y) === T.WATER : buildable(terrainAt(x, y));
+    if (ok) { s.buildings.push({ id: s.buildings.length + 1, kind: k, tier: 0, x, y }); taken.add(key(x, y)); }
+  }
+  s.sites.push({ id: 1, kind: K.HOUSE, x: 64, y: 67, need: D.kinds.costs[K.HOUSE].slice(), paid: [28, 6, 0, 0], by: "Mira" });
+  taken.add(key(64, 67));
+  // Starter showcase cabin on verified open grass (65..69, 60..62)
+  // + glowing campfire + torches + readable welcome sign in the plaza
+  const demoCabin = [
+    [65, 60, 6], [66, 60, 6], [67, 60, 6], [68, 60, 6], [69, 60, 6],
+    [65, 61, 6], [66, 61, 7], [67, 61, 7], [68, 61, 7], [69, 61, 6],
+    [65, 62, 6], [66, 62, 6], [67, 62, 9], [68, 62, 6], [69, 62, 6],
+    [65, 63, 10], [67, 63, 10], [65, 65, 11], [65, 64, 13, "Welcome to Hearthstead! Press 1-9 to build!"],
+    [63, 65, 10], [64, 64, 1], [64, 66, 1],
+  ];
+  for (const entry of demoCabin) {
+    const [bx, by, bk, txt] = entry;
+    if (inWorld(bx, by) && buildable(terrainAt(bx, by)) && !taken.has(key(bx, by))) {
+      s.vblocks.push(txt ? [bx, by, bk, "Mira", txt] : [bx, by, bk, "Mira"]);
+      taken.add(key(bx, by));
+    }
+  }
+  NPC_NAMES.forEach((name, i) => {
+    const spots = [[63, 64], [65, 64], [63, 66], [65, 66], [61, 66], [67, 65], [61, 64], [67, 64]];
+    const [x, y] = spots[i];
+    s.npcs.push({ name, x, y, px: x, py: y, path: [], look: { skin: i % 5, hair: i % 5, hairColor: (i * 2) % 6, shirt: i % 8, pants: (i + 3) % 8, hat: [0, 1, 2, 3, 0, 1, 5, 0][i], gloves: i % 2, tool: (i + 1) % 5 }, next: now + 1000 + i * 700, say: null });
+  });
+  return s;
+}
+function newIsland() { return { owner: "", plots: [], blocks: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
+function emptyWorld() {
+  return { buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
+}
+let S = LIVE ? emptyWorld() : load() || newWorld();
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!s || !s.buildings) return null;
+    if (!s.vblocks) s.vblocks = [];
+    if (!s.deep) s.deep = [];
+    if (!s.town) s.town = demoTown();
+    if (!s.chat) s.chat = [];
+    if (s.player && !s.player.parts) s.player.parts = [0, 0, 0];
+    if (s.player && !s.player.tools) s.player.tools = [0, 0, 0, 0];
+    return s;
+  } catch { return null; }
+}
+function save() { if (LIVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ } }
+
+// ---------------------------------------------------------------- lookups
+const ISLE_HOUSE = { kind: K.HOUSE }, ISLE_DEPOT = { kind: -1, depot: true }, ISLE_CHEST = { kind: -1, chest: true };
+function buildingAt(x, y) {
+  if (ISLE) { const c = isleChar(x, y); return c === "H" ? ISLE_HOUSE : c === "D" ? ISLE_DEPOT : c === "C" ? ISLE_CHEST : undefined; }
+  return S.buildings.find((b) => b.x === x && b.y === y);
+}
+function siteAt(x, y) { return ISLE ? undefined : S.sites.find((b) => b.x === x && b.y === y); }
+function plotAt(x, y) { return ISLE ? ISLE.plots.find((p) => p.x === x && p.y === y) : undefined; }
+const atHome = () => !!S.player && S.at === S.player.name;
+const maxPlots = () => (S.player && S.player.maxPlots) || ISL.basePlots;
+const stored = (is) => is.produce.reduce((a, b) => a + b, 0);
+// setScene points ISLE at the island the player stands on (or null) and fits the HUD to it.
+function setScene() {
+  ISLE = !S.player || !S.at ? null : S.at === S.player.name ? S.home : S.visit;
+  if (window.HSBlocks) window.HSBlocks.invalidate();
+  const on = (sel, show) => { const el = document.querySelector(sel); if (el) el.classList.toggle("hidden", !show); };
+  on("#minimap", !ISLE);
+  on("#hotbar", !ISLE || atHome());
+  on('#bar [data-act="forage"]', !ISLE); on('#bar [data-act="build"]', !ISLE);
+  on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
+  on('#bar [data-act="blocks"]', !ISLE || atHome());
+  const sail = document.querySelector('#bar [data-act="sail"]');
+  if (sail) sail.innerHTML = ISLE ? "⛵ Valley <kbd>H</kbd>" : "⛵ Home <kbd>H</kbd>";
+}
+function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
+function walkable(x, y) {
+  if (ISLE) return "sgJ".includes(isleChar(x, y)) && !(window.HSBlocks && window.HSBlocks.solid(x, y));
+  const t = terrainAt(x, y);
+  if (t === T.WATER) {
+    const b = buildingAt(x, y);
+    return !!(b && b.kind === K.BRIDGE) || !!(window.HSBlocks && window.HSBlocks.bridge(x, y));
+  }
+  return inWorld(x, y) && t !== T.MOUNTAIN && !(window.HSBlocks && window.HSBlocks.solid(x, y));
+}
+function treeStage(x, y, now) {
+  const until = S.stumps[key(x, y)];
+  if (!until || now >= until) return 2;
+  return (until - now) * 2 <= RULES.regrowSec * 1000 ? 1 : 0;
+}
+function rockMined(x, y, now) { const u = S.mined[key(x, y)]; return !!u && now < u; }
+function population() { return 4 + 4 * S.buildings.filter((b) => b.kind === K.HOUSE).length; }
+function seasonPct(job, ms) {
+  const s = seasonAt(ms);
+  if (job === "farm" && s === 3) return 50;
+  if (job === "farm" && s === 1) return 125;
+  if (job === "fish" && s === 3) return 75;
+  if (job === "wood" && s === 2) return 125;
+  if (job === "stone" && s === 0) return 125;
+  return 100;
+}
+function energyLeft(now) {
+  const p = S.player;
+  return p.energyDay !== dayOf(now) ? RULES.maxEnergy : Math.max(0, RULES.maxEnergy - p.energyUsed);
+}
+function spendEnergy(now) {
+  if (energyLeft(now) <= 0) throw new Error("You are out of energy for today (" + RULES.maxEnergy + "/day). It refills at 00:00 UTC.");
+  const p = S.player;
+  if (p.energyDay !== dayOf(now)) { p.energyDay = dayOf(now); p.energyUsed = 0; }
+  p.energyUsed++;
+}
+function nearPlayer(x, y, reach) { return dist(Math.round(S.player.px), Math.round(S.player.py), x, y) <= reach; }
+
+// ---------------------------------------------------------------- actions (demo mirror of the realm's rules)
+const Actions = {
+  chop(x, y) {
+    const now = Date.now();
+    valleyOnly();
+    if (terrainAt(x, y) !== T.FOREST) throw new Error("There is no tree there.");
+    if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to chop.");
+    if (treeStage(x, y, now) < 2) throw new Error("This tree is still regrowing.");
+    spendEnergy(now);
+    let bp = 25 * Math.min(countNear(K.SAWMILL, x, y, BOOST_RADIUS), 2);
+    if (landmarkAt(x, y) === L.OAK) bp += 30;
+    const axeTier = (S.player.tools && S.player.tools[0]) || 0;
+    bp += (D.craft && D.craft.boosts && D.craft.boosts[axeTier]) || 0;
+    if (S.town && S.town.festivalEnd > now) bp += 25;
+    const wood = Math.max(1, Math.floor(Math.floor(10 * (100 + bp) / 100) * seasonPct("wood", now) / 100));
+    S.player.res[R.WOOD] += wood;
+    S.stumps[key(x, y)] = now + RULES.regrowSec * 1000;
+    return [[R.WOOD, wood]];
+  },
+  mine(x, y) {
+    const now = Date.now();
+    valleyOnly();
+    if (terrainAt(x, y) !== T.MOUNTAIN) throw new Error("There is no rock there.");
+    if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to mine.");
+    if (rockMined(x, y, now)) throw new Error("This vein is regenerating.");
+    spendEnergy(now);
+    const vein = landmarkAt(x, y) === L.GOLD;
+    const pickTier = (S.player.tools && S.player.tools[1]) || 0;
+    const bp = 25 * Math.min(countNear(K.QUARRY, x, y, BOOST_RADIUS), 2) + (vein ? 30 : 0) + ((D.craft && D.craft.boosts && D.craft.boosts[pickTier]) || 0) + (S.town && S.town.festivalEnd > now ? 25 : 0);
+    const stone = Math.max(1, Math.floor(Math.floor(8 * (100 + bp) / 100) * seasonPct("stone", now) / 100));
+    S.player.res[R.STONE] += stone;
+    S.player.iron += vein ? 5 : 3;
+    const got = [[R.STONE, stone]];
+    if (vein) { S.player.res[R.GOLD] += 2; got.push([R.GOLD, 2]); }
+    S.mined[key(x, y)] = now + RULES.regrowSec * 1000;
+    return got;
+  },
+  forage() {
+    const now = Date.now();
+    valleyOnly();
+    const x = Math.round(S.player.px), y = Math.round(S.player.py);
+    spendEnergy(now);
+    let has = new Set(), lm = new Set();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { has.add(terrainAt(x + dx, y + dy)); lm.add(landmarkAt(x + dx, y + dy)); }
+    let res = R.WOOD, base = 5, job = "wood";
+    if (lm.has(L.GOLD) || has.has(T.MOUNTAIN)) { res = R.STONE; base = 6; job = "stone"; }
+    else if (lm.has(L.OAK) || has.has(T.FOREST)) { res = R.WOOD; base = 8; job = "wood"; }
+    else if (lm.has(L.SHOAL) || has.has(T.WATER)) { res = R.FOOD; base = 8; job = "fish"; }
+    else if (terrainAt(x, y) === T.GRASS || terrainAt(x, y) === T.FLOWERS) { res = R.FOOD; base = 8; job = "farm"; }
+    const bonus = [...lm].some((l) => l !== L.NONE) ? 30 : 0;
+    const n = Math.max(1, Math.floor(Math.floor(base * (100 + bonus) / 100) * seasonPct(job, now) / 100));
+    S.player.res[res] += n;
+    return [[res, n]];
+  },
+  goHome() {
+    const p = S.player;
+    if (S.at === p.name) throw new Error("You are already home.");
+    setTimeout(() => { if (atHome() && chestState().ready) toast("🎁 Your daily chest is ready by the house!"); }, 400);
+    if (!S.at) { p.vx = Math.round(p.px); p.vy = Math.round(p.py); }
+    S.at = p.name; S.visit = null;
+    p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
+    setScene();
+    return [];
+  },
+  goValley() {
+    const p = S.player;
+    if (!S.at) throw new Error("You are already in the valley.");
+    S.at = ""; S.visit = null;
+    p.px = p.vx; p.py = p.vy; p.path = [];
+    setScene();
+    return [];
+  },
+  buyPlot(x, y) {
+    const is = mustHome();
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to lay a plot.");
+    if (isleChar(x, y) !== "g") throw new Error("Plots go on grass.");
+    if (plotAt(x, y)) throw new Error("There is already a plot there.");
+    if (is.plots.length >= maxPlots()) throw new Error("You have " + maxPlots() + " plots, your limit.");
+    const cost = ISL.plotCosts[is.plots.length];
+    if (S.player.res[R.GOLD] < cost) throw new Error("Your next plot costs " + cost + " gold.");
+    S.player.res[R.GOLD] -= cost;
+    is.plots.push({ x, y, crop: -1, planted: 0, readyAt: 0, watered: false, fertilized: false });
+    return [[R.GOLD, -cost]];
+  },
+  plant(c, x, y) {
+    const now = Date.now();
+    const crop = D.crops[c];
+    const is = mustHome();
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to plant.");
+    const p = plotAt(x, y);
+    if (!p) throw new Error("Buy a plot there first.");
+    if (p.crop >= 0) throw new Error("Something is already growing there.");
+    if (S.player.res[crop.seedRes] < crop.seedCost) throw new Error("Planting " + crop.name + " costs " + crop.seedCost + " " + RES_NAMES[crop.seedRes] + ".");
+    S.player.res[crop.seedRes] -= crop.seedCost;
+    let grow = crop.growSec * 1000;
+    if (seasonAt(now) === 3) grow = grow * 3 / 2;
+    const rain = currentWeather === 1;
+    if (rain) grow = grow * 0.6;
+    Object.assign(p, { crop: c, planted: now, readyAt: now + grow, watered: rain, fertilized: false });
+    void is;
+    return [[crop.seedRes, -crop.seedCost]];
+  },
+  water(x, y) {
+    const now = Date.now();
+    if (!ISLE) throw new Error("Crops grow on islands. Sail home or visit a friend.");
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to water.");
+    const p = plotAt(x, y);
+    if (!p || p.crop < 0) throw new Error("Nothing is growing there.");
+    if (p.watered) throw new Error("Already watered.");
+    if (now >= p.readyAt) throw new Error("It is ripe: harvest it.");
+    p.readyAt = now + (p.readyAt - now) * 0.6;
+    p.watered = true;
+    if (!atHome()) { S.player.res[R.GOLD] += 2; S.player.rep += 8; return [[R.GOLD, 2]]; }
+    return [];
+  },
+  harvest(x, y) {
+    const now = Date.now();
+    const is = mustHome();
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to harvest.");
+    const p = plotAt(x, y);
+    if (!p || p.crop < 0) throw new Error("Nothing is growing there.");
+    if (now < p.readyAt) throw new Error("Not ripe yet.");
+    const c = D.crops[p.crop];
+    let n = c.units + (p.watered ? 1 : 0) + (p.fertilized ? 1 : 0);
+    const s = seasonAt(now);
+    if (s === 1) n++; else if (s === 3) n--;
+    n = Math.max(1, n);
+    const cap = ISL.depotCap[is.depotLevel];
+    if (stored(is) + n > cap) throw new Error("Your depot is full (" + cap + "). Sell, cook or upgrade it.");
+    is.produce[p.crop] += n;
+    S.player.rep += c.rep || 0;
+    floatText(x, y, "+" + n + " " + c.name);
+    Object.assign(p, { crop: -1, watered: false, fertilized: false });
+    return [];
+  },
+  sell(c, qty) {
+    const is = mustHome();
+    qty = Math.min(qty, is.produce[c]);
+    if (qty <= 0) throw new Error("Your depot has no " + D.crops[c].name + ".");
+    is.produce[c] -= qty;
+    const gold = qty * D.crops[c].gold;
+    S.player.res[R.GOLD] += gold;
+    return [[R.GOLD, gold]];
+  },
+  cook(c, qty) {
+    const is = mustHome();
+    qty = Math.min(qty, is.produce[c]);
+    if (qty <= 0) throw new Error("Your depot has no " + D.crops[c].name + ".");
+    is.produce[c] -= qty;
+    const food = qty * D.crops[c].food;
+    S.player.res[R.FOOD] += food;
+    return [[R.FOOD, food]];
+  },
+  upgradeDepot() {
+    const is = mustHome();
+    if (is.depotLevel >= ISL.depotCap.length - 1) throw new Error("Your depot is as big as it gets.");
+    const cost = ISL.depotUpgrade[is.depotLevel + 1];
+    if (cost.some((v, r) => S.player.res[r] < v)) throw new Error("A bigger depot costs " + costText(cost) + ".");
+    cost.forEach((v, r) => { S.player.res[r] -= v; });
+    is.depotLevel++;
+    return cost.map((v, r) => [r, -v]).filter(([, v]) => v);
+  },
+  contribute(site, r, amount) {
+    const s = S.sites.find((q) => q.id === site);
+    if (!s) throw new Error("That site is finished or gone.");
+    const left = s.need[r] - s.paid[r];
+    if (left <= 0) throw new Error("This site needs no more " + RES_NAMES[r] + ".");
+    amount = Math.min(amount, left, S.player.res[r]);
+    if (amount <= 0) throw new Error("You have no " + RES_NAMES[r] + ".");
+    S.player.res[r] -= amount;
+    s.paid[r] += amount;
+    S.player.rep += amount * [1, 2, 1, 5][r];
+    if (s.paid.every((v, i) => v >= s.need[i])) {
+      S.sites = S.sites.filter((q) => q !== s);
+      S.buildings.push({ kind: s.kind, x: s.x, y: s.y });
+      celebrate(s.x, s.y);
+      toast("🎉 " + D.kinds.names[s.kind] + " finished at " + s.x + "," + s.y + "!");
+    }
+    return [[r, -amount]];
+  },
+  propose(k, x, y) {
+    valleyOnly();
+    const t = terrainAt(x, y);
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("You can only build within " + RULES.buildReach + " tiles of where you stand.");
+    if (S.level < KIND_LEVEL[k]) throw new Error(D.kinds.names[k] + " needs a " + LEVEL_NAMES[KIND_LEVEL[k]] + ".");
+    if (k === K.BRIDGE ? t !== T.WATER : !buildable(t)) throw new Error(k === K.BRIDGE ? "A bridge must be built on water." : "You cannot build on " + D.world.terrainNames[t] + ".");
+    if (k === K.SAWMILL && !nearTerrain(x, y, 2, T.FOREST)) throw new Error("A sawmill needs a forest within 2 tiles.");
+    if (k === K.QUARRY && !nearTerrain(x, y, 2, T.MOUNTAIN)) throw new Error("A quarry needs a mountain within 2 tiles.");
+    if (buildingAt(x, y) || siteAt(x, y) || plotAt(x, y)) throw new Error("That tile is taken.");
+    const r = KIND_RADIUS[k];
+    if (r > 0 && [...S.buildings, ...S.sites].some((b) => b.kind === k && dist(b.x, b.y, x, y) <= r)) throw new Error("There is already a " + D.kinds.names[k] + " within " + r + " tiles.");
+    if (S.sites.filter((s) => s.by === S.player.name).length >= MAX_OWN_SITES) throw new Error("You already have " + MAX_OWN_SITES + " open sites.");
+    if (S.player.res[R.GOLD] < PROPOSE_FEE) throw new Error("Proposing costs " + PROPOSE_FEE + " gold.");
+    S.player.res[R.GOLD] -= PROPOSE_FEE;
+    S.sites.push({ id: S.nextSite++, kind: k, x, y, need: D.kinds.costs[k].slice(), paid: [0, 0, 0, 0], by: S.player.name });
+    return [[R.GOLD, -PROPOSE_FEE]];
+  },
+};
+function mustHome() {
+  if (!atHome()) throw new Error("Go home to your island first.");
+  return S.home;
+}
+function valleyOnly() {
+  if (S.at) throw new Error("You are on an island. Sail back to the valley first.");
+}
+const costText = (cost) => cost.map((v, r) => v ? v + " " + RES_NAMES[r] : "").filter(Boolean).join(", ");
+function nearTerrain(x, y, r, t) {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (terrainAt(x + dx, y + dy) === t) return true;
+  return false;
+}
+function run(name, ...args) {
+  if (LIVE && window.HSChain.paused()) { toast("The village is paused by its admin. Try again soon.", true); return false; }
+  if (LIVE && window.HSChain.agentPlaying()) { toast("An AI agent is playing for you. Press \"take back\" at the top to play yourself.", true); return false; }
+  try {
+    const got = Actions[name](...args);
+    const onTile = ["chop", "mine", "water", "harvest", "plant", "buyPlot", "fertilize", "placeBlock", "placeSign", "breakBlock"].includes(name);
+    const [ax, ay] = onTile ? args.slice(-2) : [S.player.px, S.player.py];
+    got.filter(([, n]) => n > 0).forEach(([r, n], i) => floatText(ax, ay - i * 0.45, "+" + n, r));
+    if (name === "chop" || name === "mine") burst(args[0], args[1], name === "chop" ? "#8a5a2b" : "#9e9e9e");
+    if (window.HSSfx) {
+      const sfxMap = { chop: "chop", mine: "mine", forage: "chop", water: "water", harvest: "coin", sell: "coin", cook: "craft", buyPlot: "place", plant: "place", propose: "place", contribute: "place", upgradeDepot: "celebrate", craft: "craft", craftTool: "celebrate", deliverPart: "place", upgradeHouse: "celebrate", feed: "coin", swap: "coin", startFestival: "celebrate", fillOrder: "coin", visitMerchant: "coin", expandFarm: "celebrate", upgradeEnergy: "celebrate", fertilize: "water" };
+      if (sfxMap[name]) window.HSSfx.play(sfxMap[name]);
+    }
+    if (LIVE) window.HSChain.send(name, args, got);
+    save();
+    return true;
+  } catch (e) {
+    if (window.HSSfx) window.HSSfx.play("err");
+    toast(e.message, true);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- effects
+const fx = [];
+function floatText(x, y, text, res) { fx.push({ kind: "text", x, y, text, res, t0: performance.now(), life: 1400 }); }
+function burst(x, y, color) { for (let i = 0; i < 10; i++) fx.push({ kind: "chip", x: x + 0.5, y: y + 0.5, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3 - 1, color, t0: performance.now(), life: 700 }); }
+function celebrate(x, y) {
+  if (window.HSSfx) window.HSSfx.play("celebrate");
+  for (let i = 0; i < 40; i++) fx.push({ kind: "chip", x: x + 0.5, y: y + 0.2, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 6 - 2, color: ["#f2c14e", "#e91e63", "#5aa9ef", "#ffffff"][i % 4], t0: performance.now(), life: 1300 });
+}
+function toast(msg, bad) {
+  const el = document.createElement("div");
+  el.textContent = msg;
+  if (bad) el.className = "bad";
+  $("#toasts").prepend(el);
+  setTimeout(() => el.remove(), 4000);
+  while ($("#toasts").children.length > 5) $("#toasts").lastChild.remove();
+}
+
+// ---------------------------------------------------------------- pathfinding
+function findPath(sx, sy, goal, maxNodes = 6000) {
+  // goal(x, y) -> true when (x, y) is an acceptable place to stand.
+  if (goal(sx, sy)) return [];
+  const prev = new Map([[key(sx, sy), -1]]);
+  const q = [[sx, sy]];
+  for (let i = 0; i < q.length && i < maxNodes; i++) {
+    const [x, y] = q[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!inWorld(nx, ny) || prev.has(key(nx, ny)) || !walkable(nx, ny)) continue;
+      if (dx && dy && (!walkable(x + dx, y) || !walkable(x, y + dy))) continue; // no corner cutting
+      prev.set(key(nx, ny), key(x, y));
+      if (goal(nx, ny)) {
+        const path = [];
+        let k = key(nx, ny);
+        while (k !== key(sx, sy)) { path.unshift([k % W, Math.floor(k / W)]); k = prev.get(k); }
+        return path;
+      }
+      q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- input
+const $ = (s) => document.querySelector(s);
+const canvas = $("#game");
+const ctx = canvas.getContext("2d");
+let scale = 3, nightOverride = null, currentWeather = 0;
+const keys = new Set();
+let mouse = { x: 0, y: 0, tx: -1, ty: -1, inside: false };
+let pending = null; // action to run when the player arrives
+let selectedCrop = 1;
+
+addEventListener("keydown", (e) => {
+  if (!$("#modal").classList.contains("hidden")) { if (e.key === "Escape") closeModal(); return; }
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+  if (k === "f") run("forage");
+  if (k === "b") openBuild();
+  if (k === "p" && atHome()) openSeeds();
+  if (k === "h") sail();
+  if (k === "i" && atHome()) openDepot();
+  if (k === "l" && atHome()) startPlot();
+  if (k === "c") openCreator(false);
+  if (k === "t") { e.preventDefault(); openChat(); }
+  if (k === "n") toggleNight();
+  if (k === "e" || k === " ") actOnFacing();
+});
+addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
+canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
+canvas.addEventListener("wheel", (e) => { scale = Math.max(2, Math.min(5, scale + (e.deltaY < 0 ? 1 : -1))); e.preventDefault(); }, { passive: false });
+let cam = { x: 0, y: 0, ts: 48 };
+const tileFromEvent = (e) => [Math.floor((e.clientX + cam.x) / cam.ts), Math.floor((e.clientY + cam.y) / cam.ts)];
+canvas.addEventListener("click", (e) => { if (S.player) clickTile(...tileFromEvent(e)); });
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (S.player) walkTo(...tileFromEvent(e)); });
+document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("click", () => {
+  const a = b.dataset.act;
+  if (a === "deep" && window.HSDeep) window.HSDeep.toggle();
+  if (a === "forage") run("forage");
+  if (a === "build") openBuild();
+  if (a === "plant") openSeeds();
+  if (a === "sail") sail();
+  if (a === "depot") openDepot();
+  if (a === "plot") startPlot();
+  if (a === "wardrobe") openCreator(false);
+  if (a === "chat") openChat();
+  if (a === "night") toggleNight();
+  if (a === "sfx" && window.HSSfx) {
+    const m = window.HSSfx.toggle();
+    b.textContent = m ? "🔇" : "🔊";
+    toast(m ? "Sound muted" : "8-bit sound on");
+  }
+}));
+function toggleNight() {
+  nightOverride = nightOverride === null ? !isNightNow() : nightOverride ? false : null;
+  toast(nightOverride === null ? "Back to real time (UTC)" : nightOverride ? "Night preview" : "Day preview");
+}
+const isNightNow = () => { const h = new Date().getUTCHours(); return h >= 18 || h < 6; };
+
+// What clicking a tile would do, and from how far.
+function intentFor(x, y) {
+  const now = Date.now();
+  if (ISLE) return isleIntent(x, y, now);
+  const t = terrainAt(x, y);
+  const site = siteAt(x, y), plot = plotAt(x, y);
+  if (site) return { label: "Help build " + D.kinds.names[site.kind], reach: 99, go: () => openSite(site) };
+  if (t === T.FOREST) return treeStage(x, y, now) === 2 ? { label: "Chop tree", reach: RULES.gatherReach, go: () => run("chop", x, y) } : { label: "Young tree, regrowing", reach: 0 };
+  if (t === T.MOUNTAIN) return rockMined(x, y, now) ? { label: "Vein regenerating", reach: 0 } : { label: "Mine rock", reach: RULES.gatherReach, go: () => run("mine", x, y) };
+  const b = buildingAt(x, y);
+  if (b) return { label: b.kind === K.HOUSE && b.tier >= 1 ? "Stone Manor" : D.kinds.names[b.kind], reach: 0 };
+  return null;
+}
+function isleIntent(x, y, now) {
+  const reach = RULES.buildReach, mine = atHome(), ch = isleChar(x, y);
+  const plot = plotAt(x, y);
+  if (plot) {
+    if (plot.crop < 0) {
+      const c = D.crops[selectedCrop];
+      return mine ? { label: "Plant " + c.name + " (" + c.seedCost + " " + RES_NAMES[c.seedRes] + ")", reach, go: () => run("plant", selectedCrop, x, y) } : { label: "Empty plot", reach: 0 };
+    }
+    const c = D.crops[plot.crop];
+    if (now >= plot.readyAt) return mine ? { label: "Harvest " + c.name, reach, go: () => run("harvest", x, y) } : { label: c.name + " (ripe)", reach: 0 };
+    if (!plot.watered) return { label: "Water " + c.name + (mine ? "" : " (+2 gold)"), reach, go: () => run("water", x, y) };
+    return { label: c.name + " · " + fmtDur(plot.readyAt - now) + " left 💧", reach: 0 };
+  }
+  if (ch === "D") return mine ? { label: "Depot", reach: 99, go: openDepot } : { label: S.at + "'s depot", reach: 0 };
+  if (ch === "H") return { label: mine ? "Your house" : S.at + "'s house", reach: 0 };
+  if (ch === "C") {
+    if (!mine) return { label: S.at + "'s daily chest", reach: 0 };
+    const c = chestState();
+    return c.ready ? { label: "Open your daily chest (day " + c.streak + " of 7)", reach, go: openChest } : { label: "Chest opened today: " + c.last, reach: 0 };
+  }
+  if (ch === "J") return { label: "Sail to the valley", reach: 1, go: () => run("goValley") };
+  return null;
+}
+function clickTile(x, y) {
+  if (!inWorld(x, y)) return;
+  const it = intentFor(x, y);
+  if (!it || !it.go) { walkTo(x, y); return; }
+  if (it.reach >= 99 || nearPlayer(x, y, it.reach)) { it.go(); return; }
+  const path = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => dist(px, py, x, y) <= Math.max(1, it.reach - (it.reach > 1 ? 1 : 0)));
+  if (!path) { toast("You cannot find a way there.", true); return; }
+  S.player.path = path;
+  pending = { x, y, go: it.go };
+}
+function walkTo(x, y) {
+  if (!inWorld(x, y)) return;
+  const path = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => px === x && py === y) ||
+    findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => dist(px, py, x, y) <= 1);
+  if (path) { S.player.path = path; pending = null; } else toast("You cannot walk there.", true);
+}
+function actOnFacing() {
+  const p = S.player;
+  const fx2 = Math.round(p.px) + p.face[0], fy2 = Math.round(p.py) + p.face[1];
+  const it = intentFor(fx2, fy2) || intentFor(Math.round(p.px), Math.round(p.py));
+  if (it && it.go) it.go();
+}
+
+// ---------------------------------------------------------------- modals
+function openModal(html) { $("#modal-body").innerHTML = html; $("#modal").classList.remove("hidden"); }
+function closeModal() { $("#modal").classList.add("hidden"); }
+$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") { if (S.player) closeModal(); } });
+
+const SLOTS = [["skin", 0], ["hair", 1], ["hairColor", 2], ["shirt", 3], ["pants", 3], ["hat", 4], ["gloves", 5], ["tool", 6]];
+const PREMIUM = { hat: { 4: "50 gold", 5: "Builder rank", 6: "Elder rank" }, gloves: { 2: "30 gold" } };
+function openCreator(first) {
+  const look = S.player ? { ...S.player.look } : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 };
+  const rows = SLOTS.map(([slot, opt]) => `<div class="row"><label>${slot === "hairColor" ? "hair colour" : slot}</label><button data-s="${slot}" data-d="-1">◀</button><span class="val" id="v-${slot}"></span><button data-s="${slot}" data-d="1">▶</button></div>`).join("");
+  openModal(`<h2>${first ? "🏡 Welcome to Hearthstead" : "👕 Your look"}</h2>
+    <p>${first ? "An open world that every player builds together. Make your villager, then walk out into the valley." : "Fancy items cost gold or need a rank on chain; in demo mode you can try them all."}</p>
+    <div class="creator"><canvas id="preview" width="16" height="16"></canvas><div>${first ? '<div class="row"><label>name</label><input id="name" type="text" maxlength="16" placeholder="3-16 letters"></div>' : ""}${rows}</div></div>
+    <div class="err" id="err"></div>
+    <div class="actions">${first ? "" : '<button id="cancel">Cancel</button>'}<button id="ok">${first ? "Arrive ➜" : "Wear it"}</button></div>`);
+  const draw = () => {
+    for (const [slot, opt] of SLOTS) {
+      const extra = PREMIUM[slot] && PREMIUM[slot][look[slot]] ? " ★" : "";
+      $("#v-" + slot).textContent = D.avatar.options[opt][look[slot]] + extra;
+    }
+    const pc = $("#preview").getContext("2d");
+    pc.clearRect(0, 0, 16, 16);
+    pc.drawImage(avatarSprite(look, false, 0), 0, 0);
+  };
+  document.querySelectorAll(".creator button").forEach((b) => b.addEventListener("click", () => {
+    const slot = b.dataset.s, opt = SLOTS.find((s) => s[0] === slot)[1];
+    const n = D.avatar.options[opt].length;
+    look[slot] = (look[slot] + Number(b.dataset.d) + n) % n;
+    draw();
+  }));
+  if ($("#cancel")) $("#cancel").onclick = closeModal;
+  $("#ok").onclick = () => {
+    if (first) {
+      const name = $("#name").value.trim();
+      if (!/^[A-Za-z0-9_-]{3,16}$/.test(name)) { $("#err").textContent = "Names are 3-16 letters, digits, _ or -."; return; }
+      if (!LIVE && NPC_NAMES.some((n) => n.toLowerCase() === name.toLowerCase())) { $("#err").textContent = "That name is taken."; return; }
+      join(name, look);
+    } else {
+      S.player.look = look;
+      if (LIVE) window.HSChain.setLook(look);
+      save();
+    }
+    closeModal();
+  };
+  draw();
+  if (first) setTimeout(() => $("#name").focus(), 50);
+}
+function join(name, look) {
+  if (LIVE) { window.HSChain.join(name, look); return; }
+  const spot = findPath(64, 64, (x, y) => (terrainAt(x, y) === T.GRASS) && !buildingAt(x, y) && dist(x, y, 64, 65) >= 3) || [];
+  const [x, y] = spot.length ? spot[spot.length - 1] : [64, 64];
+  S.player = { name, look, px: x, py: y, vx: x, vy: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 4, parts: [0, 0, 0], tools: [0, 0, 0, 0], rep: 0, energyDay: -1, energyUsed: 0 };
+  S.at = ""; S.home = newIsland(); S.home.owner = name;
+  setScene();
+  save();
+  $("#hud").classList.remove("hidden");
+  toast("Welcome, " + name + "! Press 1-9 to place blocks, R to craft tools, or N for night!");
+}
+function openBuild() {
+  const px = Math.round(S.player.px), py = Math.round(S.player.py);
+  const items = D.kinds.names.map((n, k) => {
+    const c = D.kinds.costs[k].map((v, i) => v ? RES_ICON[i] + v : "").filter(Boolean).join(" ");
+    const locked = S.level < KIND_LEVEL[k];
+    return `<button data-k="${k}" ${locked ? "disabled" : ""}>${n}<small>${locked ? "🔒 needs a " + LEVEL_NAMES[KIND_LEVEL[k]] : c}</small></button>`;
+  }).join("");
+  openModal(`<h2>🏗️ Propose a building</h2><p>Pick one, then click a tile within ${RULES.buildReach} tiles of you. Proposing costs ${PROPOSE_FEE} ${RES_ICON[R.GOLD]} and opens a site anyone can pay into.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  document.querySelectorAll(".grid button").forEach((b) => b.addEventListener("click", () => {
+    placing = Number(b.dataset.k);
+    closeModal();
+    toast("Click where the " + D.kinds.names[placing] + " should stand (Esc to cancel).");
+  }));
+}
+let placing = -1;
+function openSeeds() {
+  const items = D.crops.map((c, i) => `<button data-c="${i}">${c.name}${i === selectedCrop ? " ✓" : ""}<small>seed ${c.seedCost} ${RES_ICON[c.seedRes]} · ${fmtDur(c.growSec * 1000)} · gives ${c.units}+ (cook ${c.food} ${RES_ICON[R.FOOD]} or sell ${c.gold} ${RES_ICON[R.GOLD]} each)</small></button>`).join("");
+  openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click one of your empty plots.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  document.querySelectorAll(".grid button").forEach((b) => b.addEventListener("click", () => { selectedCrop = Number(b.dataset.c); closeModal(); }));
+}
+function openChat() {
+  if (!S.player) return;
+  openModal(`<h2>💬 Town Square</h2><p>Say something to everyone nearby. Your message pops a pixel speech bubble above your villager.</p>
+    <div class="row"><label>message</label><input id="say-msg" type="text" maxlength="120" placeholder="Hello everyone!"></div>
+    <div class="err" id="err"></div>
+    <div class="actions"><button id="cancel">Cancel</button><button id="send-say">Say</button></div>`);
+  $("#cancel").onclick = closeModal;
+  const send = () => {
+    // Same rule as the realm: plain ASCII, without < > " \ ` [ ] |
+    const msg = $("#say-msg").value.replace(/[^ -~]|[<>"\\`\[\]|]/g, "").trim();
+    if (!msg) { $("#err").textContent = "Write a short message in plain letters (no < > \" \\ ` [ ] |)."; return; }
+    S.player.say = { text: msg, until: Date.now() + 8000 };
+    if (!S.chat) S.chat = [];
+    S.chat.push([S.player.name, msg, Date.now()]);
+    if (S.chat.length > 20) S.chat.shift();
+    if (window.HSSfx) window.HSSfx.play("say");
+    if (window.HSPanels) window.HSPanels.renderChat();
+    if (LIVE) window.HSChain.say(msg);
+    closeModal();
+  };
+  $("#send-say").onclick = send;
+  $("#say-msg").onkeydown = (e) => { if (e.key === "Enter") send(); };
+  setTimeout(() => $("#say-msg").focus(), 50);
+}
+function sail() {
+  if (!S.player) return;
+  if (S.at) { run("goValley"); return; }
+  if (!LIVE) { run("goHome"); return; }
+  openModal(`<h2>⛵ Set sail</h2><p>Sail home to your island, or visit a friend's island to water their crops (+2 ${RES_ICON[R.GOLD]} each, 4 a day).</p>
+    <div class="row"><label>visit</label><input id="who" type="text" maxlength="16" placeholder="a villager's name" list="who-list"><button id="visit">Visit</button></div>
+    <datalist id="who-list">${S.npcs.map((n) => `<option value="${n.name}">`).join("")}</datalist>
+    <div class="actions"><button id="cancel">Cancel</button><button id="home">Sail home</button></div>`);
+  $("#cancel").onclick = closeModal;
+  $("#home").onclick = () => { closeModal(); run("goHome"); };
+  const go = () => {
+    const typed = $("#who").value.trim();
+    if (!typed) return;
+    if (typed.toLowerCase() === S.player.name.toLowerCase()) { $("#who").value = ""; $("#who").placeholder = "that's you: use Sail home"; return; }
+    const known = S.npcs.find((n) => n.name.toLowerCase() === typed.toLowerCase());
+    closeModal();
+    window.HSChain.visit(known ? known.name : typed);
+  };
+  $("#visit").onclick = go;
+  $("#who").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  setTimeout(() => $("#who").focus(), 50);
+}
+// ---------------------------------------------------------------- daily chest
+// The same roll as the realm's chestRoll (sha256 of who and the UTC day), so
+// demo mode shows the kind of gifts the chain gives.
+async function chestRoll(who, day, streak) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hearthstead/chest/" + who + "/" + day)));
+  const res = [0, 0, 0, 0];
+  res[R.GOLD] = 2 + streak;
+  let crop = -1, units = 0;
+  switch (h[0] % 4) {
+    case 0: res[R.WOOD] = 10 + 5 * streak; break;
+    case 1: res[R.STONE] = 6 + 3 * streak; break;
+    case 2: res[R.FOOD] = 10 + 5 * streak; break;
+    default: crop = h[1] % D.crops.length; units = 2 + Math.floor(streak / 2);
+  }
+  if (streak === 7) { res[R.GOLD] += 15; res[R.WOOD] += 20; res[R.STONE] += 10; }
+  const lucky = h[2] % 20 === 0;
+  if (lucky) res[R.GOLD] += 20;
+  return { res, crop, units, lucky };
+}
+// chestState: is today's chest ready, which streak day it is, and what the last one gave.
+function chestState() {
+  if (LIVE) return S.chest || { ready: false, streak: 1, last: "" };
+  const p = S.player, today = dayOf(Date.now());
+  const ready = p.chestDay !== today;
+  const streak = ready ? (p.chestDay === today - 1 ? (p.chestStreak % 7) + 1 : 1) : p.chestStreak;
+  return { ready, streak, last: p.lastChest || "" };
+}
+function showChest(streak, text) {
+  const days = Array.from({ length: 7 }, (_, i) => `<span class="day${i < streak ? " got" : ""}">${i === 6 ? "★" : i + 1}</span>`).join("");
+  openModal(`<h2>🎁 Day ${streak} chest</h2><div class="streak">${days}</div><p class="gift">${text}</p><p>Come back tomorrow to keep your streak. Day 7 is the big one.</p><div class="actions"><button id="cancel">Lovely!</button></div>`);
+  $("#cancel").onclick = closeModal;
+  celebrate(4, 2);
+}
+async function openChest() {
+  const c = chestState(), p = S.player;
+  if (!atHome()) { toast("Your chest is on your island.", true); return; }
+  if (!c.ready) { toast("You already opened today's chest. It refills at 00:00 UTC.", true); return; }
+  if (!nearPlayer(4, 2, RULES.buildReach)) { toast("Walk up to your chest by the house.", true); return; }
+  if (LIVE) { window.HSChain.openChest(); return; }
+  const today = dayOf(Date.now());
+  const g = await chestRoll(p.name, today, c.streak);
+  g.res.forEach((v, r) => { p.res[r] += v; });
+  let text = costText(g.res);
+  if (g.crop >= 0) {
+    const is = S.home;
+    if (stored(is) + g.units <= ISL.depotCap[is.depotLevel]) is.produce[g.crop] += g.units;
+    else p.res[R.FOOD] += g.units * D.crops[g.crop].food;
+    text += ", " + g.units + " " + D.crops[g.crop].name;
+  }
+  if (g.lucky) text += " (lucky!)";
+  Object.assign(p, { chestDay: today, chestStreak: c.streak, lastChest: text });
+  save();
+  showChest(c.streak, text);
+}
+let placingPlot = false;
+function startPlot() {
+  if (!atHome()) return;
+  const n = S.home.plots.length;
+  if (n >= maxPlots()) { toast("You have " + maxPlots() + " plots, your limit.", true); return; }
+  placingPlot = true;
+  toast("Click grass near you to lay a plot (" + ISL.plotCosts[n] + " gold). Esc to cancel.");
+}
+function openDepot() {
+  if (!atHome()) return;
+  const is = S.home, cap = ISL.depotCap[is.depotLevel];
+  const rows = D.crops.map((c, i) => `<div class="row"><label>${c.name}</label><span class="val">${is.produce[i]}</span>${is.produce[i] ? `<button data-a="sell" data-c="${i}">sell all +${is.produce[i] * c.gold} ${RES_ICON[R.GOLD]}</button><button data-a="cook" data-c="${i}">cook all +${is.produce[i] * c.food} ${RES_ICON[R.FOOD]}</button>` : ""}</div>`).join("");
+  const next = ISL.depotUpgrade[is.depotLevel + 1];
+  const up = next ? `<p>Level ${is.depotLevel + 1} holds ${ISL.depotCap[is.depotLevel + 1]}: costs ${costText(next)}. <button id="upgrade">Upgrade</button></p>` : "<p>Your depot is as big as it gets.</p>";
+  openModal(`<h2>📦 Depot ${stored(is)}/${cap}</h2><p>Harvests land here. Sell produce for gold or cook it into food.</p>${rows}${up}<div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  document.querySelectorAll(".card button[data-a]").forEach((b) => b.addEventListener("click", () => {
+    if (run(b.dataset.a, Number(b.dataset.c), 9999)) openDepot();
+  }));
+  if ($("#upgrade")) $("#upgrade").onclick = () => { if (run("upgradeDepot")) openDepot(); };
+}
+function openSite(site) {
+  const lines = site.need.map((need, r) => need ? `<div class="row"><label>${RES_ICON[r]} ${RES_NAMES[r]}</label><span class="val">${site.paid[r]}/${need}</span>${site.paid[r] < need ? `<button data-r="${r}" data-n="10">give 10</button><button data-r="${r}" data-n="9999">give all</button>` : "✅"}</div>` : "").join("");
+  openModal(`<h2>🏗️ ${D.kinds.names[site.kind]} at ${site.x},${site.y}</h2><p>Started by ${site.by}. Anyone can chip in from anywhere; the top builders get their names carved on it.</p>${lines}<div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  document.querySelectorAll(".card button[data-r]").forEach((b) => b.addEventListener("click", () => {
+    if (run("contribute", site.id, Number(b.dataset.r), Number(b.dataset.n))) {
+      if (S.sites.includes(site)) openSite(site); else closeModal();
+    }
+  }));
+}
+function fmtDur(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 60 ? m + "m" : Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+}
+
+// ---------------------------------------------------------------- simulation
+let last = performance.now();
+function update(dt) {
+  const p = S.player;
+  if (!p) return;
+  let mx = 0, my = 0;
+  if (keys.has("arrowleft") || keys.has("a")) mx -= 1;
+  if (keys.has("arrowright") || keys.has("d")) mx += 1;
+  if (keys.has("arrowup") || keys.has("w")) my -= 1;
+  if (keys.has("arrowdown") || keys.has("s")) my += 1;
+  p.moving = false;
+  if (mx || my) {
+    p.path = []; pending = null;
+    const len = Math.hypot(mx, my);
+    const step = SPEED * dt / len;
+    const nx = p.px + mx * step, ny = p.py + my * step;
+    if (walkable(Math.round(nx), Math.round(p.py))) p.px = nx;
+    if (walkable(Math.round(p.px), Math.round(ny))) p.py = ny;
+    p.face = [Math.sign(mx), Math.sign(my)];
+    p.moving = true;
+  } else if (p.path && p.path.length) {
+    const [tx, ty] = p.path[0];
+    const dx = tx - p.px, dy = ty - p.py, d = Math.hypot(dx, dy);
+    const step = SPEED * dt;
+    if (d <= step) { p.px = tx; p.py = ty; p.path.shift(); } else { p.px += dx / d * step; p.py += dy / d * step; }
+    p.face = [Math.sign(Math.round(dx * 10)), Math.sign(Math.round(dy * 10))];
+    p.moving = true;
+    if (!p.path.length && pending) { const go = pending.go; pending = null; go(); }
+  } else {
+    // settle onto the tile grid when idle
+    const rx = Math.round(p.px), ry = Math.round(p.py);
+    p.px += (rx - p.px) * Math.min(1, dt * 12);
+    p.py += (ry - p.py) * Math.min(1, dt * 12);
+  }
+  p.px = Math.max(0, Math.min(W - 1, p.px));
+  p.py = Math.max(0, Math.min(H - 1, p.py));
+
+  // villagers wander around the plaza
+  const now = Date.now();
+  for (const n of S.npcs) {
+    if ((n.at || "") !== (S.at || "")) continue;
+    if (n.path.length) {
+      const [tx, ty] = n.path[0];
+      const dx = tx - n.px, dy = ty - n.py, d = Math.hypot(dx, dy), step = 2.2 * dt;
+      if (d <= step) { n.px = tx; n.py = ty; n.path.shift(); } else { n.px += dx / d * step; n.py += dy / d * step; }
+      n.moving = true;
+    } else {
+      n.moving = false;
+      if (n.goal) {
+        // a real player: walk to where the chain last saw them
+        const [gx, gy] = n.goal;
+        if (Math.round(n.px) !== gx || Math.round(n.py) !== gy) {
+          n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 2000) || [];
+          if (!n.path.length) { n.px = gx; n.py = gy; }
+        }
+        continue;
+      }
+      if (now > n.next) {
+        n.next = now + 3000 + Math.random() * 6000;
+        const gx = 63 + Math.floor(Math.random() * 7) - 3, gy = 65 + Math.floor(Math.random() * 7) - 3;
+        if (walkable(gx, gy)) n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 400) || [];
+        if (Math.random() < 0.15) n.say = { text: ["Lovely day!", "Need more stone...", "The well is so close", "Anyone fishing?", "Hello!"][Math.floor(Math.random() * 5)], until: now + 3500 };
+      }
+    }
+  }
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i];
+    if (performance.now() - f.t0 > f.life) { fx.splice(i, 1); continue; }
+    if (f.kind === "chip") { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 9 * dt; }
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+function render(tMs) {
+  const now = Date.now();
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  ctx.imageSmoothingEnabled = false;
+  const season = seasonAt(now);
+  const night = nightOverride === null ? isNightNow() : nightOverride;
+  const pal = paletteFor(S.level, season, night);
+  const palKey = S.level + "-" + season + "-" + night;
+  const ts = TILE * scale;
+  // An island fits on screen, so frame the whole island; the valley follows you.
+  const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
+  const camX = focus[0] * ts + ts / 2 - cw / 2, camY = focus[1] * ts + ts / 2 - ch / 2;
+  cam = { x: camX, y: camY, ts };
+  const x0 = Math.floor(camX / ts) - 1, y0 = Math.floor(camY / ts) - 1;
+  const x1 = Math.ceil((camX + cw) / ts) + 1, y1 = Math.ceil((camY + ch) / ts) + 1;
+  const sx = (x) => Math.round(x * ts - camX), sy = (y) => Math.round(y * ts - camY);
+
+  let grass = GRASS[season], road = ROAD[S.level];
+  if (night) { grass = grass.map(shade); road = road.map(shade); }
+  const water = [pal.W, pal.w], sand = night ? [shade("#e8d59a"), shade("#cdb877")] : ["#e8d59a", "#cdb877"];
+  ctx.fillStyle = water[0];
+  ctx.fillRect(0, 0, cw, ch);
+
+  const structAt = (x, y) => { const b = buildingAt(x, y); return (b && b.kind !== K.BRIDGE) || !!siteAt(x, y); };
+  const px = scale;
+  // ground
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const t = terrainAt(x, y), X = sx(x), Y = sy(y);
+      if (t === T.WATER) {
+        const ph = Math.floor(tMs / 400 + hash(x, y, 9) % 4) % 4;
+        ctx.fillStyle = water[1];
+        ctx.fillRect(X + ((2 + ph) % 14) * px, Y + 4 * px, 4 * px, px);
+        ctx.fillRect(X + ((9 + ph) % 12) * px, Y + 10 * px, 5 * px, px);
+        if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
+        continue;
+      }
+      if (ISLE && isleChar(x, y) === "J") { drawJetty(X, Y, px, night); continue; }
+      let ground = t === T.SAND ? sand : grass;
+      ctx.fillStyle = ground[0];
+      ctx.fillRect(X, Y, ts, ts);
+      ctx.fillStyle = ground[1];
+      const h = hash(x, y, 3);
+      for (let i = 0; i < 4; i++) ctx.fillRect(X + ((h >> (i * 4)) % 15) * px, Y + ((h >> (i * 4 + 2)) % 15) * px, px, (i % 2 + 1) * px);
+      if (buildable(t)) {
+        let isRoad = structAt(x, y);
+        if (!isRoad) isRoad = [structAt(x - 1, y), structAt(x + 1, y), structAt(x, y - 1), structAt(x, y + 1)].filter(Boolean).length >= 2;
+        if (isRoad) {
+          ctx.fillStyle = road[0]; ctx.fillRect(X, Y, ts, ts);
+          ctx.fillStyle = road[1];
+          ctx.fillRect(X, Y, ts, px); ctx.fillRect(X, Y + 8 * px, ts, px);
+          ctx.fillRect(X + 7 * px, Y, px, 8 * px); ctx.fillRect(X + 15 * px, Y, px, 8 * px);
+          ctx.fillRect(X + 3 * px, Y + 8 * px, px, 8 * px); ctx.fillRect(X + 11 * px, Y + 8 * px, px, 8 * px);
+        }
+      }
+      const plot = plotAt(x, y);
+      if (plot) ctx.drawImage(sprite(plot.watered && plot.crop >= 0 ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
+      if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
+    }
+  }
+
+  // hover / reach highlight
+  const p = S.player;
+  if (p && mouse.inside) {
+    mouse.tx = Math.floor((mouse.x + camX) / ts); mouse.ty = Math.floor((mouse.y + camY) / ts);
+  }
+
+  // objects, row by row so things further down overlap things above
+  const people = [];
+  if (p) people.push({ who: p, isPlayer: true });
+  for (const n of S.npcs) if ((n.at || "") === (S.at || "")) people.push({ who: n });
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const t = terrainAt(x, y), X = sx(x), Y = sy(y);
+      if (t === T.FOREST) {
+        const st = treeStage(x, y, now);
+        const sway = st === 2 && (hash(x, y, 5) + Math.floor(tMs / 700)) % 7 === 0 ? px : 0;
+        ctx.drawImage(sprite(st === 2 ? "tree" : st === 1 ? "sapling" : "stump", pal, palKey), X + sway, Y, ts, ts);
+        if (landmarkAt(x, y) === L.OAK && st === 2) sparkle(X, Y, tMs, "#f2c14e");
+      } else if (t === T.MOUNTAIN) {
+        ctx.drawImage(sprite("mountain", pal, palKey), X, Y, ts, ts);
+        if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(X + 5 * px, Y + 9 * px, 6 * px, 5 * px); }
+        if (landmarkAt(x, y) === L.GOLD) sparkle(X, Y + 4 * px, tMs, "#f2c14e");
+      } else if (t === T.FLOWERS) {
+        ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
+      }
+      const plot = plotAt(x, y);
+      if (plot && plot.crop >= 0) {
+        const total = plot.readyAt - plot.planted, el = now - plot.planted;
+        const name = now >= plot.readyAt ? D.crops[plot.crop].sprite : el * 2 >= total ? "growing" : "sprout";
+        ctx.drawImage(sprite(name, pal, palKey), X, Y, ts, ts);
+        if (now >= plot.readyAt) sparkle(X, Y, tMs, "#fff59d");
+      }
+      if (window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
+      const b = buildingAt(x, y);
+      if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
+      else if (b && b.chest) {
+        const ready = atHome() && chestState().ready;
+        ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
+        if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
+      }
+      else if (b) {
+        const sp = b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind];
+        ctx.drawImage(sprite(sp, pal, palKey), X, Y, ts, ts);
+        if (b.kind === K.WINDMILL) {
+          ctx.save();
+          ctx.translate(X + 8 * px, Y + 5 * px);
+          ctx.rotate(tMs / 1300);
+          ctx.drawImage(sprite("sails", pal, palKey), -8 * px, -8 * px, ts, ts);
+          ctx.restore();
+        }
+        if (b.kind === K.HOUSE || b.kind === K.TAVERN || b.kind === K.TOWNHALL) smoke(X + (b.kind === K.HOUSE ? 12 : 4) * px, Y + px, tMs + hash(x, y, 1) % 3000);
+      }
+      const s = siteAt(x, y);
+      if (s) {
+        ctx.drawImage(sprite("scaffold", pal, palKey), X, Y, ts, ts);
+        const need = s.need.reduce((a, b2) => a + b2, 0), paid = s.paid.reduce((a, b2) => a + b2, 0);
+        ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(X + px, Y + 14 * px, 14 * px, 2 * px);
+        ctx.fillStyle = "#f2c14e"; ctx.fillRect(X + px, Y + 14 * px, Math.floor(14 * paid / need) * px, 2 * px);
+      }
+    }
+    for (const pp of people) {
+      const v = pp.who;
+      if (Math.round(v.py) !== y) continue;
+      const frame = v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
+      const bob = v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
+      const X = sx(v.px), Y = sy(v.py) - 3 * px - bob;
+      ctx.fillStyle = "rgba(0,0,0,.22)";
+      ctx.beginPath(); ctx.ellipse(X + 8 * px, sy(v.py) + 13 * px, 4 * px, 1.5 * px, 0, 0, 7); ctx.fill();
+      const img = avatarSprite(v.look, night, frame, toolTierOf(v));
+      if (v.face && v.face[0] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+      nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, X + ts / 2, Y - 2, pp.isPlayer);
+      if (v.say && now < v.say.until) bubble(v.say.text, X + ts / 2, Y - 14);
+    }
+  }
+
+  // effects
+  for (const f of fx) {
+    const a = 1 - (performance.now() - f.t0) / f.life;
+    if (f.kind === "chip") { ctx.globalAlpha = a; ctx.fillStyle = f.color; ctx.fillRect(sx(f.x), sy(f.y), px * 1.5, px * 1.5); }
+    if (f.kind === "text") {
+      ctx.globalAlpha = Math.min(1, a * 2);
+      const rise = (1 - a) * 24 * px / 3;
+      const tx = sx(f.x) + ts / 2, ty = sy(f.y) - rise;
+      outlined(f.text, tx - 6 * px, ty, 14 + scale * 2, "#fff59d");
+      if (f.res !== undefined) ctx.drawImage(RES_IMG[f.res], tx + 2 * px, ty - 10 - 2 * px, 8 * px, 8 * px);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // weather, festival fireworks and dynamic night light pools
+  if (currentWeather === 1) rain(cw, ch, tMs);
+  if (currentWeather === 2) snow(cw, ch, tMs);
+  if (!ISLE && S.town && S.town.festivalEnd > now) drawFireworks(cw, ch, tMs);
+  if (night) {
+    if (window.HSBlocks && window.HSBlocks.drawNightLight) window.HSBlocks.drawNightLight(ctx, cw, ch, sx, sy, ts, px, x0, y0, x1, y1, tMs, night);
+    else { ctx.fillStyle = "rgba(10,16,48,.18)"; ctx.fillRect(0, 0, cw, ch); }
+  }
+
+  // cursor highlight + ghost block preview on top
+  if (p && mouse.inside && $("#modal").classList.contains("hidden")) {
+    const X = sx(mouse.tx), Y = sy(mouse.ty);
+    let label, ok = true;
+    let drewGhost = false;
+    if (placing >= 0) {
+      label = "Build " + D.kinds.names[placing] + " here";
+      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach);
+    } else if (placingPlot) {
+      label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
+      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
+    } else {
+      if (window.HSBlocks && window.HSBlocks.drawGhost) drewGhost = window.HSBlocks.drawGhost(ctx, mouse.tx, mouse.ty, X, Y, ts, px, tMs, night);
+      const it = intentFor(mouse.tx, mouse.ty);
+      label = it ? it.label : inWorld(mouse.tx, mouse.ty) ? (walkable(mouse.tx, mouse.ty) ? "Walk here" : D.world.terrainNames[terrainAt(mouse.tx, mouse.ty)]) : "";
+      ok = !it || !it.go || it.reach >= 99 || nearPlayer(mouse.tx, mouse.ty, it.reach) || !!it.reach;
+      const lm = landmarkAt(mouse.tx, mouse.ty);
+      if (lm) label += " · ✨ " + D.world.landmarkNames[lm];
+    }
+    if (!drewGhost) {
+      ctx.strokeStyle = ok ? "rgba(255,245,157,.95)" : "rgba(255,138,128,.95)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(X + 1, Y + 1, ts - 2, ts - 2);
+    }
+    const tip = $("#tip");
+    if (label) { tip.textContent = label + "  (" + mouse.tx + "," + mouse.ty + ")"; tip.style.left = mouse.x + 16 + "px"; tip.style.top = mouse.y + 12 + "px"; tip.classList.remove("hidden"); } else tip.classList.add("hidden");
+  } else $("#tip").classList.add("hidden");
+}
+// The depot on your island, and the jetty where boats tie up.
+const DEPOT_IMG = bitmap([
+  "................",
+  "......RRRR......",
+  "....RRrrrrRR....",
+  "..RRrrrrrrrrRR..",
+  ".RrrrrrrrrrrrrR.",
+  "RRRRRRRRRRRRRRRR",
+  ".BwwwwwwwwwwwwB.",
+  ".BwBBBBBBBBBBwB.",
+  ".BwBkkkkkkkkBwB.",
+  ".BwBkBkkkkBkBwB.",
+  ".BwBkkBkkBkkBwB.",
+  ".BwBkkkBBkkkBwB.",
+  ".BwBkkBkkBkkBwB.",
+  ".BwBkBkkkkBkBwB.",
+  ".BBBBBBBBBBBBBB.",
+  "................",
+], { R: "#8e2b20", r: "#c0392b", B: "#4e342e", w: "#a0703c", k: "#c08a50" });
+const CHEST_COLORS = { B: "#3e2412", w: "#8a5a2b", k: "#b07a3e", G: "#f2c14e", m: "#ffe082", M: "#c99a2e" };
+const CHEST_IMG = bitmap([
+  "................", "................", "................", "...BBBBBBBBBB...",
+  "..BwwwwwwwwwwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BBBBBBBBBBBB..",
+  "..BwwwwGGwwwwB..", "..BwkkkGGkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "................", "................", "................",
+], CHEST_COLORS);
+const CHEST_OPEN_IMG = bitmap([
+  "................", "...BBBBBBBBBB...", "..BwwwwwwwwwwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "..BMmMMmMMmMMB..", "..BBBBBBBBBBBB..", "..BwwwwwwwwwwB..",
+  "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..", "..BwkkkkkkkkwB..",
+  "..BBBBBBBBBBBB..", "................", "................", "................",
+], CHEST_COLORS);
+function drawJetty(X, Y, px, night) {
+  ctx.fillStyle = night ? shade("#8a5a2b") : "#8a5a2b";
+  ctx.fillRect(X + 3 * px, Y, 10 * px, 16 * px);
+  ctx.fillStyle = night ? shade("#5d3a1a") : "#5d3a1a";
+  for (let i = 0; i < 4; i++) ctx.fillRect(X + 3 * px, Y + (i * 4 + 3) * px, 10 * px, px);
+  ctx.fillRect(X + 2 * px, Y + 12 * px, 2 * px, 4 * px); ctx.fillRect(X + 12 * px, Y + 12 * px, 2 * px, 4 * px);
+}
+function sparkle(X, Y, tMs, color) {
+  const ph = Math.floor(tMs / 300 + X) % 6;
+  if (ph > 2) return;
+  ctx.fillStyle = color;
+  const px = scale;
+  ctx.fillRect(X + (3 + ph * 4) * px, Y + (2 + ph * 2) * px, px, px);
+}
+function smoke(X, Y, t) {
+  for (let i = 0; i < 3; i++) {
+    const f = ((t / 2600) + i / 3) % 1;
+    ctx.globalAlpha = 0.7 * (1 - f);
+    ctx.fillStyle = "#e6e6e6";
+    const r = (1 + f * 2) * scale;
+    ctx.fillRect(X + Math.sin(f * 6 + i) * 2 * scale - r / 2, Y - f * 12 * scale - r / 2, r, r);
+  }
+  ctx.globalAlpha = 1;
+}
+function outlined(text, x, y, size, color) {
+  ctx.font = "bold " + size + "px ui-monospace, Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.75)";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+function nameTag(name, x, y, mine) { outlined(name, x, y, 11 + scale, mine ? "#fff59d" : "#ffffff"); }
+function bubble(text, x, y) {
+  ctx.font = "bold " + (10 + scale) + "px ui-monospace, Consolas, monospace";
+  const w = ctx.measureText(text).width + 12;
+  ctx.fillStyle = "#fffdf5"; ctx.strokeStyle = "#2b2b2b"; ctx.lineWidth = 2;
+  ctx.fillRect(x - w / 2, y - 24, w, 20); ctx.strokeRect(x - w / 2, y - 24, w, 20);
+  ctx.fillStyle = "#2b2b2b"; ctx.textAlign = "center"; ctx.fillText(text, x, y - 9);
+}
+function rain(cw, ch, t) {
+  ctx.fillStyle = "rgba(29,53,80,.15)"; ctx.fillRect(0, 0, cw, ch);
+  ctx.fillStyle = "rgba(207,227,255,.7)";
+  for (let i = 0; i < 160; i++) {
+    const x = (i * 97) % cw, y = ((i * 53) + t * (0.6 + (i % 3) * 0.2)) % ch;
+    ctx.fillRect(x, y, 1.5, 10);
+  }
+}
+function drawFireworks(cw, ch, t) {
+  const colors = ["#ffeb3b", "#ff5252", "#40c4ff", "#69f0ae", "#ea80fc"];
+  for (let i = 0; i < 4; i++) {
+    const cycle = (t / 1800 + i * 0.27) % 1;
+    const bx = ((i * 293 + Math.floor(t / 1800 + i * 0.27) * 137) % Math.max(200, cw - 160)) + 80;
+    const by = 70 + ((i * 97 + Math.floor(t / 1800 + i * 0.27) * 53) % Math.max(100, Math.floor(ch * 0.35)));
+    const col = colors[(i + Math.floor(t / 1800)) % colors.length];
+    ctx.fillStyle = col;
+    ctx.globalAlpha = Math.max(0, 1 - cycle * 1.15);
+    for (let p = 0; p < 12; p++) {
+      const ang = (p / 12) * Math.PI * 2;
+      const rad = cycle * 48;
+      ctx.fillRect(bx + Math.cos(ang) * rad, by + Math.sin(ang) * rad + cycle * cycle * 18, 3, 3);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function snow(cw, ch, t) {
+  ctx.fillStyle = "rgba(29,53,80,.12)"; ctx.fillRect(0, 0, cw, ch);
+  ctx.fillStyle = "#ffffff";
+  for (let i = 0; i < 140; i++) {
+    const x = ((i * 89) + Math.sin(t / 900 + i) * 20) % cw, y = ((i * 61) + t * (0.05 + (i % 4) * 0.02)) % ch;
+    ctx.fillRect(x, y, 3, 3);
+  }
+}
+
+// ---------------------------------------------------------------- HUD
+const mm = $("#minimap"), mmCtx = mm.getContext("2d");
+const mmBase = document.createElement("canvas");
+mmBase.width = W; mmBase.height = H;
+(() => {
+  const g = mmBase.getContext("2d");
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { g.fillStyle = MM_COLORS[terrainAt(x, y)]; g.fillRect(x, y, 1, 1); }
+})();
+mm.addEventListener("click", (e) => {
+  const r = mm.getBoundingClientRect();
+  walkTo(Math.floor((e.clientX - r.left) / r.width * W), Math.floor((e.clientY - r.top) / r.height * H));
+});
+let hudTick = 0;
+function updateHUD(tMs) {
+  if (!S.player || tMs - hudTick < 150) return;
+  hudTick = tMs;
+  const p = S.player, now = Date.now();
+  const e = energyLeft(now);
+  $("#res").innerHTML = RES_ICON.map((ic, i) => `<span class="r" title="${RES_NAMES[i]}">${ic} ${p.res[i]}</span>`).join("") + `<span class="r" title="iron">⚙️ ${p.iron}</span><span class="energy" title="energy for chopping, mining and foraging">${"⚡".repeat(e)}${"·".repeat(RULES.maxEnergy - e)}</span>`;
+  const season = seasonAt(now), left = RULES.seasonSec * 1000 - (now % (RULES.seasonSec * 1000));
+  const d = new Date(now);
+  $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
+  const rx = Math.round(p.px), ry = Math.round(p.py);
+  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · <kbd>1-9</kbd> build · wheel zoom`;
+  if (ISLE) {
+    const is = ISLE, cap = ISL.depotCap[is.depotLevel];
+    $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;
+    return;
+  }
+  mmCtx.imageSmoothingEnabled = false;
+  mmCtx.drawImage(mmBase, 0, 0);
+  if (S.vblocks) { mmCtx.fillStyle = "#e8c97a"; for (const b of S.vblocks) mmCtx.fillRect(b[0], b[1], 1, 1); }
+  for (const b of S.buildings) { mmCtx.fillStyle = "#c0392b"; mmCtx.fillRect(b.x - 1, b.y - 1, 2, 2); }
+  for (const s of S.sites) { mmCtx.fillStyle = "#f2c14e"; mmCtx.fillRect(s.x - 1, s.y - 1, 2, 2); }
+  if (S.town && S.town.merchant) { mmCtx.fillStyle = "#ea80fc"; mmCtx.fillRect(S.town.merchant[0] - 1, S.town.merchant[1] - 1, 2, 2); }
+  mmCtx.fillStyle = "#ffffff"; mmCtx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
+  const vw = canvas.width / (TILE * scale), vh = canvas.height / (TILE * scale);
+  mmCtx.strokeStyle = "#ffeb3b"; mmCtx.lineWidth = 1;
+  mmCtx.strokeRect(p.px - vw / 2, p.py - vh / 2, vw, vh);
+}
+
+// placing a building: click handler wraps clickTile
+const baseClick = clickTile;
+clickTile = function (x, y) {
+  if (placingPlot) {
+    if (run("buyPlot", x, y)) placingPlot = false;
+    return;
+  }
+  if (placing >= 0) {
+    const k = placing;
+    if (run("propose", k, x, y)) { placing = -1; toast(D.kinds.names[k] + " site opened. Click it to chip in."); }
+    return;
+  }
+  baseClick(x, y);
+};
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && placing >= 0) { placing = -1; toast("Building cancelled."); }
+  if (e.key === "Escape" && placingPlot) { placingPlot = false; toast("Plot cancelled."); }
+});
+
+// ---------------------------------------------------------------- loop
+async function refreshWeather() { currentWeather = await weatherFor(Date.now()); }
+refreshWeather();
+setInterval(refreshWeather, 60000);
+setInterval(save, 5000);
+function frame(tMs) {
+  // Fixed small steps keep movement correct even when frames arrive slowly.
+  let dt = Math.min(1, (tMs - last) / 1000);
+  last = tMs;
+  if (window.HSDeep && window.HSDeep.isActive()) {
+    while (dt > 0) { const step = Math.min(0.05, dt); window.HSDeep.update(step); dt -= step; }
+    window.HSDeep.render(tMs);
+  } else {
+    while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
+    render(tMs);
+    if (window.HSGuide) window.HSGuide.draw(tMs);
+    updateHUD(tMs);
+  }
+  requestAnimationFrame(frame);
+}
+setScene();
+if (LIVE) window.HSChain.start();
+else if (S.player) $("#hud").classList.remove("hidden"); else openCreator(true);
+requestAnimationFrame(frame);

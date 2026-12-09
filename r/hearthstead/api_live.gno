@@ -6,8 +6,11 @@ import (
 	"time"
 )
 
-// api/live and api/live/<nameOrAddr> return the full shared 2D world deltas,
-// signs, live players, chat, leaderboard, and personal inventory in one JSON doc.
+// api/live and api/live/<name> give the game client everything it draws in
+// one compact JSON document: what is built, growing, chopped and who is where.
+// Times are Unix milliseconds.
+
+const maxLiveVillagers = 400
 
 func ms(t time.Time) string {
 	if t.IsZero() {
@@ -16,138 +19,237 @@ func ms(t time.Time) string {
 	return strconv.FormatInt(t.UnixNano()/1000000, 10)
 }
 
-func jBool(b bool) string {
-	if b {
-		return "true"
+func jsonInts(vals ...int64) string {
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		parts[i] = strconv.FormatInt(v, 10)
 	}
-	return "false"
+	return "[" + strings.Join(parts, ",") + "]"
 }
 
-func topPlayers(n int) []*Player {
-	all := make([]*Player, 0, len(joinOrder))
-	for _, a := range joinOrder {
-		all = append(all, players[a])
+func nameOf(a address) string {
+	if v, ok := villagers[a]; ok {
+		return v.Name
 	}
-	for i := 1; i < len(all); i++ {
-		for j := i; j > 0 && all[j].Rep > all[j-1].Rep; j-- {
-			all[j], all[j-1] = all[j-1], all[j]
+	return ""
+}
+
+// lookupVillager finds a villager by name or by wallet address.
+func lookupVillager(s string) (address, bool) {
+	if strings.HasPrefix(s, "g1") {
+		a := address(s)
+		if _, ok := villagers[a]; ok && a.IsValid() {
+			return a, true
 		}
+		return "", false
 	}
-	if len(all) > n {
-		all = all[:n]
+	if s == "" || !validName(s) {
+		return "", false
 	}
-	return all
+	a, ok := byName[lowerStr(s)]
+	return a, ok
 }
 
-func renderAPILive(who string, now time.Time) string {
+func renderAPILive(name string, now time.Time) string {
 	var sb strings.Builder
-	sb.WriteString(`{"v":4,"now":` + ms(now) + `,"w":` + strconv.Itoa(WorldW) + `,"h":` + strconv.Itoa(WorldH) + `,"seed":` + strconv.Itoa(WorldSeed))
+	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)) +
+		`,"announce":` + strconv.Quote(announce) + `,"paused":` + jsonBool(paused) + `,"admin":"` + admin.String() + `"`)
 
-	// Foreground edits
-	sb.WriteString(`,"fg":[`)
-	for i, id := range fgOrder {
+	sb.WriteString(`,"buildings":[`)
+	for i, b := range buildings {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString("[" + strconv.Itoa(id%WorldW) + "," + strconv.Itoa(id/WorldW) + "," + strconv.Itoa(fgEdits[id]) + "]")
+		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y), int64(b.Tier)))
 	}
-	// Background wall edits
-	sb.WriteString(`],"bg":[`)
-	for i, id := range bgOrder {
+	sb.WriteString(`],"sites":[`)
+	for i, s := range sites {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString("[" + strconv.Itoa(id%WorldW) + "," + strconv.Itoa(id/WorldW) + "," + strconv.Itoa(bgEdits[id]) + "]")
+		sb.WriteString(`{"id":` + itoa(s.ID) + `,"kind":` + itoa(s.Kind) + `,"x":` + itoa(s.X) + `,"y":` + itoa(s.Y) +
+			`,"need":` + jsonInts(s.Need[0], s.Need[1], s.Need[2], s.Need[3]) + `,"paid":` + jsonInts(s.Paid[0], s.Paid[1], s.Paid[2], s.Paid[3]) +
+			`,"by":` + strconv.Quote(nameOf(s.By)) + `}`)
 	}
-	// Signs
-	sb.WriteString(`],"signs":[`)
+	sb.WriteString(`],"stumps":[`)
 	first := true
-	for id, txt := range signs {
+	for k, until := range stumps {
+		if !now.Before(until) {
+			continue
+		}
 		if !first {
 			sb.WriteString(",")
 		}
 		first = false
-		sb.WriteString("[" + strconv.Itoa(id%WorldW) + "," + strconv.Itoa(id/WorldW) + "," + strconv.Quote(txt) + "]")
+		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
 	}
-
-	// Players & AI agents
-	sb.WriteString(`],"players":[`)
-	for i, a := range joinOrder {
-		p := players[a]
-		if i > 0 {
+	sb.WriteString(`],"mined":[`)
+	first = true
+	for k, until := range minedRocks {
+		if !now.Before(until) {
+			continue
+		}
+		if !first {
 			sb.WriteString(",")
 		}
-		say := ""
-		if !p.SaidAt.IsZero() && now.Sub(p.SaidAt) < 10*time.Minute {
-			say = p.LastSaid
-		}
-		l := p.Look
-		sb.WriteString(`{"name":` + strconv.Quote(p.Name) + `,"x":` + strconv.Itoa(p.X) + `,"y":` + strconv.Itoa(p.Y) +
-			`,"look":[` + strconv.Itoa(l.Skin) + `,` + strconv.Itoa(l.Hair) + `,` + strconv.Itoa(l.HairColor) + `,` +
-			strconv.Itoa(l.Shirt) + `,` + strconv.Itoa(l.Pants) + `,` + strconv.Itoa(l.Hat) + `]` +
-			`,"pick":` + strconv.Itoa(p.bestPickTier()) + `,"armor":` + strconv.Itoa(p.bestArmorTier()) +
-			`,"say":` + strconv.Quote(say) + `,"ai":` + jBool(p.Agent) + `}`)
+		first = false
+		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
 	}
-
-	// Town Square chat
-	sb.WriteString(`],"chat":[`)
-	for i, c := range chatLog {
-		if i > 0 {
+	sb.WriteString(`],"vblocks":[`)
+	first = true
+	for _, wb := range worldBlocks {
+		if !first {
 			sb.WriteString(",")
 		}
-		sb.WriteString("[" + strconv.Quote(nameOf(c.From)) + "," + strconv.Quote(c.Text) + "," + ms(c.At) + "]")
-	}
-
-	// Leaderboard & Humans vs AI
-	sb.WriteString(`],"leaders":[`)
-	for i, p := range topPlayers(12) {
-		if i > 0 {
-			sb.WriteString(",")
-		}
-		sb.WriteString(`{"name":` + strconv.Quote(p.Name) + `,"rep":` + strconv.FormatInt(p.Rep, 10) +
-			`,"blocks":` + strconv.FormatInt(p.Blocks, 10) + `,"slain":` + strconv.FormatInt(p.Slain, 10) +
-			`,"ai":` + jBool(p.Agent) + `}`)
-	}
-	var hN, hRep, aN, aRep int64
-	for _, a := range joinOrder {
-		p := players[a]
-		if p.Agent {
-			aN++
-			aRep += p.Rep
+		first = false
+		if wb.Text != "" {
+			sb.WriteString("[" + itoa(wb.X) + "," + itoa(wb.Y) + "," + itoa(wb.Kind) + "," + strconv.Quote(nameOf(wb.Owner)) + "," + strconv.Quote(wb.Text) + "]")
 		} else {
-			hN++
-			hRep += p.Rep
+			sb.WriteString("[" + itoa(wb.X) + "," + itoa(wb.Y) + "," + itoa(wb.Kind) + "," + strconv.Quote(nameOf(wb.Owner)) + "]")
 		}
 	}
-	sb.WriteString(`],"teams":{"humans":[` + strconv.FormatInt(hN, 10) + `,` + strconv.FormatInt(hRep, 10) +
-		`],"ai":[` + strconv.FormatInt(aN, 10) + `,` + strconv.FormatInt(aRep, 10) + `]}`)
+	sb.WriteString(`],"deep":[`)
+	for i, id := range deepOrder {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString("[" + itoa(id%DeepW) + "," + itoa(id/DeepW) + "," + itoa(deepEdits[id]) + "]")
+	}
+	m := merchantOffer(now)
+	sb.WriteString(`],"town":{"treasury":` + jsonInts(treasury[0], treasury[1], treasury[2], treasury[3]) +
+		`,"granary":` + jsonInts(fedOn(now), foodNeed(), granaryReserve, reserveCap()) +
+		`,"festivalEnd":` + ms(festivalEnd) + `,"marketOpen":` + jsonBool(hasBuilt(Market)) +
+		`,"marketPool":` + jsonInts(marketPool[0], marketPool[1], marketPool[2], marketPool[3]) +
+		`,"merchant":` + jsonInts(int64(m.X), int64(m.Y), int64(m.Res), m.Qty, m.Gold) + `},"chat":[`)
+	chatStart := 0
+	if len(townChat) > 12 {
+		chatStart = len(townChat) - 12
+	}
+	for i := chatStart; i < len(townChat); i++ {
+		if i > chatStart {
+			sb.WriteString(",")
+		}
+		cm := townChat[i]
+		sb.WriteString("[" + strconv.Quote(nameOf(cm.From)) + "," + strconv.Quote(cm.Text) + "," + ms(cm.At) + "]")
+	}
+	sb.WriteString(`],"villagers":[`)
+	n := 0
+	for i := len(joinOrder) - 1; i >= 0 && n < maxLiveVillagers; i-- {
+		v := villagers[joinOrder[i]]
+		if n > 0 {
+			sb.WriteString(",")
+		}
+		n++
+		l := v.Look
+		say := ""
+		if recentSpeaker(v, now) {
+			say = v.LastSaid
+		}
+		x, y, at := v.X, v.Y, ""
+		if v.onIsland() {
+			x, y, at = v.IX, v.IY, nameOf(v.OnIsle)
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(x) + `,"y":` + itoa(y) + `,"at":` + strconv.Quote(at) +
+			`,"look":` + jsonInts(int64(l.Skin), int64(l.Hair), int64(l.HairColor), int64(l.Shirt), int64(l.Pants), int64(l.Hat), int64(l.Gloves), int64(l.Tool)) +
+			`,"say":` + strconv.Quote(say) + `,"ai":` + jsonBool(v.Agent) + `}`)
+	}
+	sb.WriteString(`]`)
 
-	// Personal state
-	if a, ok := lookupPlayer(who); ok {
-		p := players[a]
+	// Humans against AI agents: how many of each, their total reputation,
+	// and the best agents (the overall top ten may hold none).
+	var teamN, teamRep [2]int64
+	var bestAI []*Villager
+	for _, a := range joinOrder {
+		v := villagers[a]
+		t := 0
+		if v.Agent {
+			t = 1
+			bestAI = insertTop(bestAI, v, 5)
+		}
+		teamN[t]++
+		teamRep[t] += v.Rep
+	}
+	sb.WriteString(`,"teams":{"humans":` + jsonInts(teamN[0], teamRep[0]) + `,"ai":` + jsonInts(teamN[1], teamRep[1]) + `},"aiLeaders":[`)
+	for i, v := range bestAI {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"rep":` + i64(v.Rep) + `,"ai":true,"harvests":` + i64(v.Harvests) + `,"built":` + itoa(len(v.Carved)) + `}`)
+	}
+	sb.WriteString(`]`)
+
+	sb.WriteString(`,"leaders":[`)
+	for i, v := range topVillagers(10) {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"rep":` + i64(v.Rep) + `,"ai":` + jsonBool(v.Agent) +
+			`,"harvests":` + i64(v.Harvests) + `,"built":` + itoa(len(v.Carved)) + `}`)
+	}
+	sb.WriteString(`],"tasks":[`)
+	for i, t := range dailyTasks(dayOf(now)) {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"text":` + strconv.Quote(t.Text) + `,"goal":` + i64(t.Goal) + `,"gold":` + i64(t.Gold) + `,"rep":` + i64(t.Rep) + `}`)
+	}
+	sb.WriteString(`]`)
+
+	if a, ok := lookupVillager(name); ok {
+		v := villagers[a]
 		sess, until := SessionOf(a)
-		kills := 0
-		if p.KillDay == dayOf(now) {
-			kills = p.DayKills
-		}
-		sb.WriteString(`,"me":{"name":` + strconv.Quote(p.Name) + `,"addr":"` + a.String() + `","x":` + strconv.Itoa(p.X) + `,"y":` + strconv.Itoa(p.Y) +
-			`,"hearth":` + strconv.FormatInt(p.Hearth, 10) + `,"rep":` + strconv.FormatInt(p.Rep, 10) +
-			`,"blocks":` + strconv.FormatInt(p.Blocks, 10) + `,"slain":` + strconv.FormatInt(p.Slain, 10) +
-			`,"dayKills":` + strconv.Itoa(kills) + `,"ai":` + jBool(p.Agent) + `,"agentLive":` + jBool(AgentPlaying(a)) +
-			`,"session":"` + sess.String() + `","sessionUntil":` + ms(until) + `,"bag":{`)
-		firstItem := true
-		for id := 1; id <= maxItemID; id++ {
-			if q := p.Bag[id]; q > 0 {
-				if !firstItem {
-					sb.WriteString(",")
-				}
-				firstItem = false
-				sb.WriteString(`"` + strconv.Itoa(id) + `":` + strconv.FormatInt(q, 10))
+		ts := dailyTasks(dayOf(now))
+		prog, done := ``, ``
+		for i, t := range ts {
+			if i > 0 {
+				prog += ","
+				done += ","
 			}
+			prog += i64(taskProgress(v, t.Kind, now))
+			done += jsonBool(taskClaimed(v, i, now))
 		}
-		sb.WriteString(`}}`)
+		sb.WriteString(`,"me":{"name":` + strconv.Quote(v.Name) + `,"addr":"` + a.String() + `","x":` + itoa(v.X) + `,"y":` + itoa(v.Y) +
+			`,"res":` + jsonInts(v.Res[0], v.Res[1], v.Res[2], v.Res[3]) + `,"iron":` + i64(v.Iron) + `,"rep":` + i64(v.Rep) +
+			`,"parts":` + jsonInts(v.Parts[0], v.Parts[1], v.Parts[2]) + `,"tools":` + jsonInts(int64(v.Tools[0]), int64(v.Tools[1]), int64(v.Tools[2]), int64(v.Tools[3])) +
+			`,"job":` + itoa(v.Job) + `,"jobEnd":` + ms(v.JobEnd) +
+			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
+			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
+			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
+			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
+			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"deepKills":` + itoa(deepKillsOn(a, now)) + `,"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)
+		// The island you stand on, or your own while you are in the valley.
+		isle := a
+		if v.onIsland() {
+			isle = v.OnIsle
+		}
+		sb.WriteString(`,"isle":` + jsonIsland(peekIsland(isle), now))
 	}
-
 	sb.WriteString(`}`)
+	return sb.String()
+}
+
+func jsonIsland(is *Island, now time.Time) string {
+	var sb strings.Builder
+	sb.WriteString(`{"owner":` + strconv.Quote(nameOf(is.Owner)) + `,"depotLevel":` + itoa(is.DepotLevel) + `,"depotCap":` + i64(depotCap[is.DepotLevel]) +
+		`,"produce":` + jsonInts(is.Produce[0], is.Produce[1], is.Produce[2], is.Produce[3]) + `,"plots":[`)
+	for i, p := range is.Plots {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(`{"x":` + itoa(p.X) + `,"y":` + itoa(p.Y) + `,"crop":` + itoa(p.Crop) + `,"planted":` + ms(p.Planted) +
+			`,"readyAt":` + ms(p.ReadyAt) + `,"watered":` + jsonBool(p.Watered) + `,"fertilized":` + jsonBool(p.Fertilized) + `}`)
+	}
+	sb.WriteString(`],"blocks":[`)
+	for i, b := range is.Blocks {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		if b.Text != "" {
+			sb.WriteString("[" + itoa(b.X) + "," + itoa(b.Y) + "," + itoa(b.Kind) + "," + strconv.Quote(b.Text) + "]")
+		} else {
+			sb.WriteString(jsonInts(int64(b.X), int64(b.Y), int64(b.Kind)))
+		}
+	}
+	sb.WriteString(`]}`)
 	return sb.String()
 }

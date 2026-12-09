@@ -1,0 +1,528 @@
+// Chain mode (?chain=local): the world comes from the realm's api/live, and
+// actions are signed by a session key that lives in this browser. The
+// player's wallet approves that key once (AuthorizeSession), so playing needs
+// no wallet popups. game.js calls HSChain.start / send / join / setLook.
+(() => {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("chain")) return;
+
+  const NETWORKS = {
+    local: {
+      name: "Local gnodev", chainId: "dev", rpc: "http://127.0.0.1:26657",
+      realm: params.get("realm") || "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 100000,
+    },
+    onyx: {
+      // Testnet minimum is 1 ugnot per 1,000 gas, so 50M gas needs 50,000 ugnot; we pay 2x.
+      name: "Onyx testnet", chainId: "onyx-1", rpc: "https://rpc.onyx.testnets.gno.land:443",
+      realm: params.get("realm") || "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead", gasWanted: 50000000, gasFee: 100000,
+    },
+  };
+  const NET = NETWORKS[params.get("chain")] || NETWORKS.local;
+  const SESSION_HOURS = 72;           // one approval lasts 3 days
+  const SESSION_FUND = 10000000;      // ugnot sent to the session key for fees and storage (~100 actions)
+  const SESSION_LOW = 3000000;        // top up below this
+  const POLL_MS = 2500;
+  const IDLE_REPORT_MS = 3000;        // tell the chain where you stopped
+
+  let provider, owner, sess, sessAddr, me = null;
+  let queue = [], busy = false, reported = null, stillSince = 0, lastSessionCheck = 0;
+
+  // ------------------------------------------------------------ messages
+  const call = (func, args, coins) => ({ func, args: args.map(String), coins: coins || "" });
+  const send = (to, ugnot) => ({ send: true, to, amount: ugnot + "ugnot" });
+  function toProto(m, from) {
+    if (m.send) return { type_url: "/bank.MsgSend", value: GnoLib.MsgSend.encode({ from_address: from, to_address: m.to, amount: m.amount }).finish() };
+    return { type_url: "/vm.m_call", value: GnoLib.MsgCall.encode({ caller: from, send: m.coins || "", max_deposit: "", pkg_path: NET.realm, func: m.func, args: m.args }).finish() };
+  }
+  function toAdena(m, from) {
+    if (m.send) return { type: "/bank.MsgSend", value: { from_address: from, to_address: m.to, amount: m.amount } };
+    return { type: "/vm.m_call", value: { caller: from, send: m.coins || "", pkg_path: NET.realm, func: m.func, args: m.args } };
+  }
+  async function signAndSend(wallet, from, msgs) {
+    const tx = { messages: msgs.map((m) => toProto(m, from)), fee: { gas_wanted: BigInt(NET.gasWanted), gas_fee: NET.gasFee + "ugnot" }, memo: "", signatures: [] };
+    const signed = await wallet.signTransaction(tx, GnoLib.decodeTxMessages);
+    return wallet.sendTransaction(signed, GnoLib.TransactionEndpoint.BROADCAST_TX_COMMIT);
+  }
+  // The realm's panic message, without the VM's stack trace.
+  function errText(e) {
+    const log = String((e && (e.log || e.message)) || e);
+    const m = log.match(/panic: ([^\n]+)/) || log.match(/Data: [^\n]*?"([^"\n]{3,})"/) || log.match(/^([^\n]{3,200})/);
+    return m ? m[1].replace(/\\n.*/, "").trim() : "The transaction failed.";
+  }
+
+  // ------------------------------------------------------------ helpers
+  function loadScript(src) {
+    return new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = src; s.onload = ok; s.onerror = () => fail(new Error("could not load " + src));
+      document.head.appendChild(s);
+    });
+  }
+  const lookObj = (l) => ({ skin: l[0], hair: l[1], hairColor: l[2], shirt: l[3], pants: l[4], hat: l[5], gloves: l[6], tool: l[7] });
+  const lookArgs = (l) => [l.skin, l.hair, l.hairColor, l.shirt, l.pants, l.hat, l.gloves, l.tool];
+  function setMode(text) { const el = document.querySelector("#mode"); if (el) el.textContent = text; }
+  function showMode() {
+    if (!me) return;
+    const el = document.querySelector("#mode");
+    if (!el) return;
+    const left = me.sessionUntil - Date.now();
+    const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
+    const text = me.agentLive
+      ? "🤖 an AI agent is playing " + me.name + " · " + NET.name + " · " + (days ? days + "d " : "") + hours + "h left "
+      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
+    // Update in place: rebuilding the button on every poll would swallow clicks.
+    if (!modeText || !el.contains(modeText)) { el.textContent = ""; modeText = document.createTextNode(""); el.appendChild(modeText); }
+    if (modeText.nodeValue !== text) modeText.nodeValue = text;
+    const canRevoke = left > 0 && me.session === sessAddr;
+    if (canRevoke && !el.contains(revokeBtn)) {
+      if (!revokeBtn) {
+        revokeBtn = document.createElement("button");
+        revokeBtn.className = "mini";
+        revokeBtn.textContent = "revoke";
+        revokeBtn.title = "Revoke this browser's game key on chain";
+        revokeBtn.onclick = () => window.HSChain.revoke();
+      }
+      el.appendChild(revokeBtn);
+    } else if (!canRevoke && revokeBtn) revokeBtn.remove();
+    if (!takeBtn) {
+      takeBtn = document.createElement("button");
+      takeBtn.className = "mini";
+      takeBtn.onclick = () => (me.agentLive ? askToStart() : window.HSChain.letAgent());
+    }
+    const label = me.agentLive ? "take back" : "🤖 let an AI play";
+    if (takeBtn.textContent !== label) takeBtn.textContent = label;
+    if (!el.contains(takeBtn)) el.appendChild(takeBtn);
+  }
+  let modeText = null, revokeBtn = null, takeBtn = null;
+
+  // The admin's announcement (or the pause notice), until the player closes it.
+  function showAnnounce(text) {
+    const el = document.querySelector("#announce");
+    if (!el) return;
+    const seen = localStorage.getItem("hs-announce-seen") === text;
+    if (!text || seen) { el.classList.add("hidden"); return; }
+    if (el.dataset.text !== text) {
+      el.dataset.text = text;
+      el.textContent = text + " ";
+      const x = document.createElement("button");
+      x.textContent = "✕";
+      x.title = "Hide";
+      x.onclick = () => { localStorage.setItem("hs-announce-seen", text); el.classList.add("hidden"); };
+      el.appendChild(x);
+    }
+    el.classList.remove("hidden");
+  }
+
+  async function fetchLive() {
+    const out = await provider.getRenderOutput(NET.realm, "api/live/" + owner.address);
+    return JSON.parse(out);
+  }
+
+  // Copy chain state into the game, unless our own actions are still on their
+  // way (the optimistic local result is newer than the chain's).
+  function apply(live, force) {
+    if (!force && (busy || queue.length)) return;
+    S.level = live.level;
+    S.buildings = live.buildings.map(([id, kind, x, y, tier]) => ({ id, kind, x, y, tier: tier || 0 }));
+    S.sites = live.sites;
+    S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
+    S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
+    S.vblocks = live.vblocks || [];
+    if (window.HSBlocks) window.HSBlocks.invalidate();
+    if (live.deep) {
+      S.deep = live.deep;
+      if (window.HSDeep) window.HSDeep.onChainSync();
+    }
+    if (live.town) S.town = live.town;
+    if (live.chat) {
+      S.chat = live.chat;
+      if (window.HSPanels) window.HSPanels.renderChat();
+    }
+    S.tasks = live.tasks || []; S.leaders = live.leaders || [];
+    S.teams = live.teams || null; S.aiLeaders = live.aiLeaders || [];
+    S.paused = !!live.paused;
+    showAnnounce(live.paused ? "⏸ The village is paused by its admin while something is fixed. You can look around; actions wait." : live.announce ? "📣 " + live.announce : "");
+    me = live.me || null;
+    const old = new Map(S.npcs.map((n) => [n.name, n]));
+    S.npcs = live.villagers.filter((v) => !me || v.name !== me.name).map((v) => {
+      const n = old.get(v.name) || { name: v.name, px: v.x, py: v.y, path: [], next: 0 };
+      n.goal = [v.x, v.y];
+      if (n.at !== v.at) { n.px = v.x; n.py = v.y; n.path = []; } // they sailed somewhere
+      n.at = v.at;
+      n.look = lookObj(v.look);
+      n.ai = !!v.ai;
+      if (v.say && (!n.say || n.say.text !== v.say)) n.say = { text: v.say, until: Date.now() + 6000 };
+      return n;
+    });
+    if (!me) return;
+    const mine = live.villagers.find((v) => v.name === me.name);
+    const isle = live.isle;
+    if (isle.owner === me.name) S.home = isle; else S.visit = isle;
+    if (!S.player) {
+      S.player = { name: me.name, look: mine ? lookObj(mine.look) : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 }, path: [], face: [0, 1] };
+      document.querySelector("#hud").classList.remove("hidden");
+      force = true;
+    }
+    if (me.agentLive && S.player && (S.at !== me.at || (me.at ? [me.ix, me.iy] : [me.x, me.y]).join() !== [S.player.px, S.player.py].join())) force = true; // watch the agent play
+    if (!force && (S.at || "").toLowerCase() === me.at.toLowerCase()) S.at = me.at; // the chain spells names right
+    if (force) {
+      S.at = me.at;
+      Object.assign(S.player, me.at ? { px: me.ix, py: me.iy } : { px: me.x, py: me.y }, { vx: me.x, vy: me.y, path: [] });
+      setScene();
+    }
+    Object.assign(S.player, {
+      res: me.res, iron: me.iron, rep: me.rep,
+      parts: me.parts || [0, 0, 0], tools: me.tools || [0, 0, 0, 0],
+      job: me.job || 0, jobEnd: me.jobEnd || 0,
+      energyDay: dayOf(Date.now()), energyUsed: me.maxEnergy - me.energy,
+    });
+    RULES.maxEnergy = me.maxEnergy;
+    S.player.maxPlots = me.maxPlots;
+    S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
+    Object.assign(S.player, { taskGot: me.taskGot || [0, 0, 0], taskDone: me.taskDone || [false, false, false], ai: !!me.ai });
+    if (me.agentLive) S.chest.ready = false; // the agent opens it
+    setScene();
+    if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
+  }
+
+  async function refresh(force) {
+    try { apply(await fetchLive(), force); } catch (e) { setMode("⚠ cannot reach " + NET.name + ": " + errText(e)); return; }
+    showMode();
+  }
+
+  // ------------------------------------------------------------ the game key
+  async function loadSession(ownerAddr) {
+    const k = "hs-session:" + NET.chainId + ":" + NET.realm + ":" + ownerAddr;
+    let hex = localStorage.getItem(k);
+    if (!hex || !/^[0-9a-f]{64}$/.test(hex)) {
+      const b = crypto.getRandomValues(new Uint8Array(32));
+      hex = [...b].map((v) => v.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(k, hex);
+    }
+    const bytes = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16)));
+    sess = await GnoLib.GnoWallet.fromPrivateKey(bytes);
+    sess.connect(provider);
+    sessAddr = await sess.getAddress();
+  }
+  async function sessionBalance() {
+    try { return Number(await sess.getBalance("ugnot")); } catch { return 0; } // no account yet
+  }
+  const sessionOk = (m) => m && m.session === sessAddr && m.sessionUntil - Date.now() > 3600000;
+
+  // Messages that (re)authorize this browser's key and pay for its fees.
+  async function grantMsgs() {
+    const msgs = [call("AuthorizeSession", [sessAddr, SESSION_HOURS])];
+    if (await sessionBalance() < SESSION_LOW) msgs.push(send(sessAddr, SESSION_FUND));
+    return msgs;
+  }
+
+  // ------------------------------------------------------------ the owner's wallet
+  async function connectOwner() {
+    if (params.get("chain") === "local" && params.has("dev")) {
+      // Local testing only: client/dev-key.js (gitignored) holds a gnodev test
+      // mnemonic. ?dev=2, ?dev=3 ... are more players from the same mnemonic,
+      // funded by the first one, so several tabs can play together.
+      await loadScript("dev-key.js");
+      const n = Math.max(1, Number(params.get("dev")) || 1);
+      const w = await GnoLib.GnoWallet.fromMnemonic(window.HS_DEV_MNEMONIC, { accountIndex: n - 1 });
+      w.connect(provider);
+      const address = await w.getAddress();
+      if (n > 1 && Number(await w.getBalance("ugnot").catch(() => 0)) < 10000000) {
+        const bank = await GnoLib.GnoWallet.fromMnemonic(window.HS_DEV_MNEMONIC);
+        bank.connect(provider);
+        await signAndSend(bank, await bank.getAddress(), [send(address, 100000000)]);
+      }
+      return { address, kind: "dev key", sign: (msgs) => signAndSend(w, address, msgs) };
+    }
+    // The wallet extension can inject window.adena after the page has loaded.
+    for (let i = 0; i < 30 && !window.adena; i++) await new Promise((r) => setTimeout(r, 100));
+    if (!window.adena) {
+      openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <b>Adena</b> wallet extension to play on chain, then reload this page. Or try the game in demo mode first.</p><div class="actions"><a href="./"><button>Play the demo</button></a></div>`);
+      throw new Error("no wallet");
+    }
+    await new Promise((ok) => {
+      openModal(`<h2>🏡 Hearthstead on ${NET.name}</h2><p>Connect your Adena wallet. You approve one transaction to start; after that the game plays without popups.</p><div class="actions"><button id="connect">Connect wallet</button></div>`);
+      document.querySelector("#connect").onclick = ok;
+    });
+    await window.adena.AddEstablish("Hearthstead");
+    let acc = await window.adena.GetAccount();
+    if (acc.data && acc.data.chainId !== NET.chainId) {
+      const sw = await window.adena.SwitchNetwork(NET.chainId);
+      if (sw.status !== "success") {
+        await window.adena.AddNetwork({ chainId: NET.chainId, chainName: NET.name, rpcUrl: NET.rpc });
+        await window.adena.SwitchNetwork(NET.chainId);
+      }
+      acc = await window.adena.GetAccount();
+    }
+    if (!acc.data || !acc.data.address) throw new Error("wallet not connected");
+    const address = acc.data.address;
+    closeModal();
+    return {
+      address, kind: "Adena",
+      sign: async (msgs) => {
+        const r = await window.adena.DoContract({ messages: msgs.map((m) => toAdena(m, address)), gasFee: NET.gasFee, gasWanted: NET.gasWanted, memo: "" });
+        if (r.status !== "success") throw new Error((r.data && r.data.message) || r.message || "The wallet did not send it.");
+        return r;
+      },
+    };
+  }
+
+  async function ownerSign(msgs, waitText) {
+    setMode("✍ " + waitText);
+    await owner.sign(msgs);
+    await refresh(true);
+  }
+
+  function askToStart() {
+    if (me && me.agentLive) {
+      openModal(`<h2>🎮 Take back control</h2><p>Approve one transaction to play <b>${me.name}</b> yourself again. Your AI agent's key stops working at once.</p><div class="err" id="err"></div><div class="actions"><button id="cancel">Cancel</button><button id="go">Approve</button></div>`);
+      document.querySelector("#cancel").onclick = closeModal;
+      document.querySelector("#go").onclick = async () => {
+        try { await ownerSign(await grantMsgs(), "approve taking back control"); closeModal(); toast("You are playing again."); }
+        catch (e) { document.querySelector("#err").textContent = errText(e); }
+      };
+      return;
+    }
+    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p><div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
+    document.querySelector("#go").onclick = async () => {
+      try { await ownerSign(await grantMsgs(), "approve the game key in your wallet"); closeModal(); toast("You are playing on chain. No more popups."); }
+      catch (e) { document.querySelector("#err").textContent = errText(e); }
+    };
+  }
+
+  // ------------------------------------------------------------ actions
+  function toCall(name, args, got) {
+    switch (name) {
+      case "chop": return call("Chop", args);
+      case "mine": return call("Mine", args);
+      case "forage": return call("Forage", []);
+      case "plant": return call("Plant", [D.crops[args[0]].name, args[1], args[2]]);
+      case "buyPlot": return call("BuyPlot", args);
+      case "sell": return call("Sell", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].gold]);
+      case "cook": return call("Cook", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].food]);
+      case "upgradeDepot": return call("UpgradeDepot", []);
+      case "goHome": return call("GoHome", []);
+      case "goValley": return call("GoValley", []);
+      case "water": return call("Water", args);
+      case "harvest": return call("Harvest", args);
+      case "contribute": return call("Contribute", [args[0], RES_NAMES[args[1]], -got[0][1]]);
+      case "propose": return call("Propose", [D.kinds.names[args[0]], args[1], args[2]]);
+      case "placeBlock": return call("PlaceBlock", [D.blocks.kinds[args[0]].name, args[1], args[2]]);
+      case "placeSign": return call("PlaceSign", [args[0], args[1], args[2]]);
+      case "breakBlock": return call("BreakBlock", args);
+      case "craft": return call("Craft", [D.craft.parts[args[0]], args[1]]);
+      case "craftTool": return call("CraftTool", [D.craft.tools[args[0]]]);
+      case "deliverPart": return call("DeliverPart", [args[0], D.craft.parts[args[1]], -got[0][1]]);
+      case "upgradeHouse": return call("UpgradeHouse", [args[0]]);
+      case "feed": return call("Feed", [-got[0][1]]);
+      case "swap": return call("Swap", [RES_NAMES[args[0]], RES_NAMES[args[1]], args[2]]);
+      case "startFestival": return call("StartFestival", []);
+      case "fillOrder": return call("FillOrder", []);
+      case "visitMerchant": return call("VisitMerchant", []);
+      case "expandFarm": return call("ExpandFarm", []);
+      case "upgradeEnergy": return call("UpgradeEnergy", []);
+      case "fertilize": return call("Fertilize", [args[0], args[1]]);
+    }
+    return null;
+  }
+  // Calls that don't need you standing anywhere in particular.
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay"]);
+  // Where a call leaves you: on the jetty, or somewhere in the valley (null:
+  // unknown, so the next action reports where you are).
+  const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };
+
+  function enqueue(c, x, y, done) {
+    const p = S.player;
+    if (x === undefined) { x = Math.round(p.px); y = Math.round(p.py); }
+    queue.push({ x, y, c, done });
+    flush();
+  }
+  async function flush() {
+    if (busy || !queue.length || !me) return;
+    busy = true;
+    showMode();
+    const batch = queue.splice(0);
+    const msgs = [];
+    let pos = reported;
+    for (const it of batch) {
+      if (!STAY_PUT.has(it.c.func) && (!pos || pos[0] !== it.x || pos[1] !== it.y)) {
+        msgs.push(call("Walk", [it.x, it.y]));
+        pos = [it.x, it.y];
+      }
+      msgs.push(it.c);
+      if (it.c.func in ARRIVE) pos = ARRIVE[it.c.func]();
+    }
+    let failed = false;
+    try {
+      if (msgs.length) await signAndSend(sess, sessAddr, msgs);
+      reported = pos;
+    } catch (e) {
+      failed = true;
+      toast(errText(e), true);
+    }
+    busy = false;
+    await refresh(failed);
+    if (!failed) batch.forEach((it) => it.done && it.done());
+    flush();
+  }
+
+  // Report where the player stopped, so other players see them there.
+  function idleReport() {
+    const p = S.player;
+    if (!p || !me || busy || queue.length) return;
+    if (p.moving || (p.path && p.path.length)) { stillSince = 0; return; }
+    const x = Math.round(p.px), y = Math.round(p.py);
+    if (reported && reported[0] === x && reported[1] === y) return;
+    if (!stillSince) { stillSince = performance.now(); return; }
+    if (performance.now() - stillSince < IDLE_REPORT_MS) return;
+    stillSince = 0;
+    walkOnly(x, y);
+  }
+  async function walkOnly(x, y) {
+    busy = true;
+    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); reported = [x, y]; } catch { /* too fast or blocked; the next action walks again */ }
+    busy = false;
+    flush();
+  }
+
+  async function poll() {
+    if (!busy && !queue.length) await refresh(false);
+    if (me && Date.now() - lastSessionCheck > 60000) {
+      lastSessionCheck = Date.now();
+      if (!me.agentLive && (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee)) askToStart();
+    }
+    setTimeout(poll, POLL_MS);
+  }
+
+  // ------------------------------------------------------------ public
+  window.HSChain = {
+    async start() {
+      setMode("Connecting to " + NET.name + "…");
+      try {
+        await loadScript("vendor/gno.js");
+        provider = await GnoLib.GnoJSONRPCProvider.create(NET.rpc);
+        owner = await connectOwner();
+        await loadSession(owner.address);
+        apply(await fetchLive(), true);
+      } catch (e) {
+        if (String(e.message) !== "no wallet") setMode("⚠ " + errText(e));
+        return;
+      }
+      if (!me) { setMode("Not in the village yet · " + NET.name); openCreator(true); }
+      else if (me.agentLive) toast("🤖 Your AI agent is playing " + me.name + ". Press \"take back\" to play yourself.");
+      else if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
+      else toast("Welcome back, " + me.name + "!");
+      lastSessionCheck = Date.now();
+      showMode();
+      setInterval(idleReport, 500);
+      poll();
+    },
+    async join(name, look) {
+      // Fancy wardrobe items are bought on chain later; arrive in plain clothes.
+      const plain = { ...look };
+      for (const slot of Object.keys(PREMIUM)) if (PREMIUM[slot][plain[slot]]) plain[slot] = 0;
+      try {
+        await ownerSign([call("Join", [name]), call("SetLook", lookArgs(plain)), ...(await grantMsgs())], "approve joining in your wallet");
+        toast("Welcome, " + name + "! Chop trees in the valley, then press H to sail home to your island.");
+      } catch (e) {
+        toast(errText(e), true);
+        openCreator(true);
+      }
+    },
+    send(name, args, got) {
+      const c = toCall(name, args, got);
+      if (!c) return;
+      if (c.func === "GoHome") enqueue(c, S.player.vx, S.player.vy); // walk there in the valley, then sail
+      else enqueue(c);
+    },
+    async visit(name) {
+      // Ask the realm first, so a wrong name does not cost a transaction.
+      try {
+        const v = JSON.parse(await provider.getRenderOutput(NET.realm, "api/v/" + name));
+        if (v.error) { toast("No villager is called " + name + ".", true); return; }
+        if (v.name) name = v.name;
+      } catch { /* the chain will check it */ }
+      const p = S.player;
+      p.vx = Math.round(p.px); p.vy = Math.round(p.py);
+      enqueue(call("Visit", [name]), p.vx, p.vy);
+      S.at = name; S.visit = { owner: name, plots: [], produce: [0, 0, 0, 0], depotLevel: 1 };
+      p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
+      setScene();
+      toast("Sailing to " + name + "'s island…");
+    },
+    setLook(look) { enqueue(call("SetLook", lookArgs(look))); },
+    say(text) { enqueue(call("Say", [text])); },
+    claimTask(i, text) {
+      S.player.taskDone[i] = true;
+      enqueue(call("ClaimTask", [i]), undefined, undefined, () => { toast("📋 " + text + " done!"); celebrate(S.player.px, S.player.py); });
+    },
+    async revoke() {
+      if (!me || busy) return;
+      busy = true;
+      setMode("⏳ revoking game key…");
+      try {
+        // Send what is left on the game key back to your wallet in the same tx.
+        const left = (await sessionBalance()) - NET.gasFee - 10000;
+        const msgs = [call("RevokeSession", [])];
+        if (left > 0) msgs.push(send(owner.address, left));
+        await signAndSend(sess, sessAddr, msgs);
+        localStorage.removeItem("hs-session:" + NET.chainId + ":" + NET.realm + ":" + owner.address);
+        await loadSession(owner.address);
+        toast("Game key revoked on chain. Its leftover GNOT went back to your wallet.");
+      } catch (e) {
+        toast(errText(e), true);
+      }
+      busy = false;
+      await refresh(true);
+      if (me && !sessionOk(me)) askToStart();
+    },
+    agentPlaying() { return !!(me && me.agentLive); },
+    paused() { return !!S.paused; },
+    letAgent() {
+      if (!me) return;
+      openModal(`<h2>🤖 Let an AI play for you</h2>
+        <p>An AI agent can farm, chop, build and do the daily tasks for <b>${me.name}</b> while you are away. It plays with its own key, which your wallet authorizes on chain. Like the game key, it cannot send your gold or items anywhere.</p>
+        <p>Start an agent with <code>node tools/agent.mjs new</code> (see the README), then paste the address it prints.</p>
+        <p><label>Agent address<br><input id="agent-addr" placeholder="g1…" spellcheck="false" style="width:100%"></label></p>
+        <p><label>Play for <select id="agent-hours"><option value="24">1 day</option><option value="72" selected>3 days</option></select></label>
+           <label> · send it <select id="agent-fund"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select> GNOT for fees</label></p>
+        <p class="hint">Your villager gets a 🤖 mark on the leaderboard from now on. Press "take back" any time to play yourself again.</p>
+        <div class="err" id="err"></div><div class="actions"><button id="cancel">Cancel</button><button id="go">Approve</button></div>`);
+      document.querySelector("#cancel").onclick = closeModal;
+      document.querySelector("#go").onclick = async () => {
+        const addr = document.querySelector("#agent-addr").value.trim();
+        const hours = Number(document.querySelector("#agent-hours").value);
+        const fund = Number(document.querySelector("#agent-fund").value) * 1000000;
+        if (!/^g1[02-9ac-hj-np-z]{38}$/.test(addr)) { document.querySelector("#err").textContent = "That is not a Gno address (g1…, 40 characters)."; return; }
+        if (addr === owner.address || addr === sessAddr) { document.querySelector("#err").textContent = "Use the agent's own address, not yours."; return; }
+        try {
+          await ownerSign([call("AuthorizeAgent", [addr, hours]), send(addr, fund)], "approve the AI agent in your wallet");
+          closeModal();
+          toast("🤖 The agent may play now. Start it and watch it here.");
+        } catch (e) { document.querySelector("#err").textContent = errText(e); }
+      };
+    },
+    openChest() {
+      S.chest.ready = false;
+      toast("Opening your chest…");
+      enqueue(call("OpenChest", []), undefined, undefined, () => showChest(me.chestStreak, me.lastChest));
+    },
+    deepEdit(editsStr) {
+      if (!editsStr) return;
+      enqueue(call("DeepEdit", [editsStr]));
+    },
+    deepSlay(mobKind) {
+      enqueue(call("DeepSlay", [mobKind]));
+    },
+    async buyToken(gnot) {
+      if (!me) return;
+      try {
+        await ownerSign([call("BuyToken", [], Math.floor(gnot * 1000000) + "ugnot")], "approve buying HEARTH with GNOT");
+        toast("🪙 Bought " + (gnot * 50) + " HEARTH!");
+        closeModal();
+      } catch (e) {
+        toast(errText(e), true);
+      }
+    },
+  };
+})();

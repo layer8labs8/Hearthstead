@@ -3,31 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hearthstead</title>
+<title>Hearthstead — On-Chain Sandbox & Village</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="game"></canvas>
 
 <div id="hud" class="hidden">
-  <div id="vitals" class="panel"></div>
-  <div id="top-icons" class="panel">
-    <button id="ic-night" title="Day / Night (N)">☀️</button>
-    <button id="ic-bag" title="Inventory & Craft (E)">🎒</button>
-    <button id="ic-chat" title="Chat (T)">💬</button>
-    <button id="ic-top" title="Leaders (K)">🏆</button>
-    <button id="ic-look" title="Look (C)">👕</button>
-    <button id="ic-sfx" title="Sound">🔊</button>
+  <div id="res" class="panel"></div>
+  <div id="clock" class="panel"></div>
+  <canvas id="minimap" width="128" height="128" class="panel"></canvas>
+  <div id="left-dock">
+    <div id="chatbox" class="panel"></div>
+    <div id="hint" class="panel"></div>
   </div>
-  <div id="dock">
-    <div id="slot-label" class="hidden"></div>
-    <div id="hotbar" class="panel"></div>
+  <div id="tip" class="panel hidden"></div>
+  <div id="announce" class="panel hidden"></div>
+  <div id="guide" class="panel hidden"></div>
+  <div id="blockmode" class="panel hidden"></div>
+  <div id="hotbar" class="panel"></div>
+  <div id="bar" class="panel">
+    <button data-act="deep" class="accent" title="Enter 2D side-view Deephollow survival & mining world (X)">⛏️ Deep <kbd>X</kbd></button>
+    <button data-act="forage" title="Forage where you stand (F)">🧺 Forage <kbd>F</kbd></button>
+    <button data-act="craft" title="Crafting Table & 4-tier Tools (R)">⚒️ Craft <kbd>R</kbd></button>
+    <button data-act="town" title="Town Hall, Market AMM, Bank & Granary (M)">🏛️ Town <kbd>M</kbd></button>
+    <button data-act="build" title="Propose a village building (B)">🏗️ Build <kbd>B</kbd></button>
+    <button data-act="sail" title="Sail home or back to the valley (H)">⛵ Home <kbd>H</kbd></button>
+    <button data-act="plot" title="Buy a plot of soil (L)">🟫 Plot <kbd>L</kbd></button>
+    <button data-act="plant" title="Choose a seed to plant (P)">🌱 Seeds <kbd>P</kbd></button>
+    <button data-act="depot" title="Your depot (I)">📦 Depot <kbd>I</kbd></button>
+    <button data-act="wardrobe" title="Change your look (C)">👕 <kbd>C</kbd></button>
+    <button data-act="chat" title="Say something to the village (T)">💬 <kbd>T</kbd></button>
+    <button data-act="tasks" title="Today's tasks (Q)">📋 <kbd>Q</kbd></button>
+    <button data-act="leaders" title="Village leaders (K)">🏆 <kbd>K</kbd></button>
+    <button data-act="night" title="Preview day or night lighting (N)">🌙 <kbd>N</kbd></button>
+    <button data-act="sfx" title="Toggle 8-bit sound effects">🔊</button>
+  </div>
+  <div id="mode" class="panel">Demo mode · actions are simulated in your browser</div>
+</div>
+
+<div id="deep-hud" class="hidden">
+  <div id="deep-res" class="panel"></div>
+  <div id="deep-actions" class="panel">
+    <button data-dact="craft" title="Crafting Table & Tools (R)">⚒️ Craft <kbd>R</kbd></button>
+    <button data-dact="eat" title="Eat 2 food to restore 3 hearts (F)">🍖 Eat <kbd>F</kbd></button>
+    <button data-dact="night" title="Toggle Day / Night (N)">🌙 <kbd>N</kbd></button>
+    <button data-dact="sfx" title="Toggle 8-bit sound">🔊</button>
+    <button data-dact="exit" class="accent" title="Return to Hearthstead Village (X)">🏡 Village <kbd>X</kbd></button>
+  </div>
+  <div id="deep-bottom">
+    <div id="deep-hearts" class="panel"></div>
+    <div id="deep-hotbar" class="panel"></div>
   </div>
 </div>
 
 <div id="toasts"></div>
 <div id="modal" class="hidden"><div class="panel card" id="modal-body"></div></div>
 
-<script type="module" src="src/main.js"></script>
+<script src="data.js"></script>
+<script src="sfx.js"></script>
+<script src="chain.js"></script>
+<script src="game.js"></script>
+<script src="guide.js"></script>
+<script src="blocks.js"></script>
+<script src="panels.js"></script>
+<script src="deep.js"></script>
 </body>
 </html>
