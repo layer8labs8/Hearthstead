@@ -985,6 +985,63 @@ function diamond(x, y, stroke) {
   ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); ctx.stroke();
 }
 
+// Buildings drawn as real isometric boxes with gable roofs instead of flat sprites.
+// [wall, roof, body height, roof height] in units of the tile half-width.
+const ISO_HOUSES = {
+  [K.HOUSE]: ["#ead8b4", "#b5452f", 1.0, 0.75],
+  [K.SAWMILL]: ["#a8743f", "#5d4a36", 0.9, 0.55],
+  [K.TAVERN]: ["#9c6b3f", "#3f6e8c", 1.35, 0.8],
+  [K.CHAPEL]: ["#f0ece0", "#7a3b3b", 1.5, 1.2],
+  [K.TOWNHALL]: ["#cfc9bb", "#2f5d8a", 1.8, 1.0],
+};
+function mulHex(hex, k) {
+  const n = parseInt(hex.slice(1), 16), c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
+}
+function drawIsoHouse(x, y, b, night, tMs) {
+  const spec = ISO_HOUSES[b.kind], A = ISO.A, lit = night ? 0.55 : 1;
+  const manor = b.kind === K.HOUSE && b.tier >= 1;
+  const wall = spec[0], roof = manor ? "#6a4c8c" : spec[1];
+  const zb = (manor ? spec[2] * 1.4 : spec[2]) * A, zr = spec[3] * A;
+  const i = 0.06, x0 = x + i, x1 = x + 1 - i, y0 = y + i, y1 = y + 1 - i, ym = y + 0.5;
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const W = (k) => mulHex(wall, k * lit), R = (k) => mulHex(roof, k * lit);
+  // body
+  poly([P(x0, y1, 0), P(x1, y1, 0), P(x1, y1, zb), P(x0, y1, zb)], W(0.9));
+  poly([P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, zb), P(x1, y1, zb)], W(0.7));
+  // door on the front face, windows on the side face
+  const door = night ? "#3a2412" : "#5a3a1e", win = night ? "#ffd36b" : "#8fb8d8";
+  poly([P(x0 + 0.3, y1, 0), P(x0 + 0.45, y1, 0), P(x0 + 0.45, y1, zb * 0.6), P(x0 + 0.3, y1, zb * 0.6)], door);
+  for (const wy of [y0 + 0.15, y0 + 0.45]) poly([P(x1, wy + 0.18, zb * 0.35), P(x1, wy, zb * 0.35), P(x1, wy, zb * 0.7), P(x1, wy + 0.18, zb * 0.7)], win);
+  poly([P(x0 + 0.55, y1, zb * 0.35), P(x0 + 0.65, y1, zb * 0.35), P(x0 + 0.65, y1, zb * 0.7), P(x0 + 0.55, y1, zb * 0.7)], win);
+  // gable roof, ridge along x, with a small overhang
+  const o = 0.06;
+  poly([P(x0 - o, y0 - o, zb), P(x1 + o, y0 - o, zb), P(x1 + o, ym, zb + zr), P(x0 - o, ym, zb + zr)], R(0.75));
+  poly([P(x1, y0, zb), P(x1, y1, zb), P(x1, ym, zb + zr)], W(0.62));
+  poly([P(x0 - o, ym, zb + zr), P(x1 + o, ym, zb + zr), P(x1 + o, y1 + o, zb), P(x0 - o, y1 + o, zb)], R(1));
+  ctx.strokeStyle = R(0.5); ctx.lineWidth = 1;
+  const a = P(x0 - o, ym, zb + zr), c = P(x1 + o, ym, zb + zr);
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+  if (b.kind === K.CHAPEL) {
+    // a small bell tower on the ridge
+    const t = P(x0 + 0.2, ym, zb + zr);
+    ctx.fillStyle = W(0.85); ctx.fillRect(t[0] - A * 0.08, t[1] - A * 0.45, A * 0.16, A * 0.45);
+    poly([[t[0] - A * 0.12, t[1] - A * 0.45], [t[0] + A * 0.12, t[1] - A * 0.45], [t[0], t[1] - A * 0.8]], R(0.9));
+  }
+  if (b.kind === K.TOWNHALL) {
+    const t = P(x1 - 0.1, ym, zb + zr);
+    ctx.fillStyle = "#4e342e"; ctx.fillRect(t[0], t[1] - A * 0.7, 2, A * 0.7);
+    ctx.fillStyle = "#f2c14e"; ctx.fillRect(t[0] + 2, t[1] - A * 0.7 + Math.round(Math.sin(tMs / 300) * 2), A * 0.3, A * 0.18);
+  }
+  // chimney
+  if (b.kind === K.HOUSE || b.kind === K.TAVERN) {
+    const c0 = P(x1 - 0.25, y0 + 0.25, zb + zr * 0.5);
+    ctx.fillStyle = mulHex("#8a5a44", lit); ctx.fillRect(c0[0] - A * 0.06, c0[1] - A * 0.35, A * 0.12, A * 0.35);
+    return [c0[0], c0[1] - A * 0.35];
+  }
+  return null;
+}
+
 function render(tMs) {
   const now = Date.now();
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -1141,9 +1198,11 @@ function render(tMs) {
         ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
       } else if (b && b.kind !== K.BRIDGE) {
-        const sp = b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind];
         shadow(cx, cy, A * 0.7);
-        ctx.drawImage(sprite(sp, pal, palKey), X, Y, ts, ts);
+        if (ISO_HOUSES[b.kind]) {
+          const chim = drawIsoHouse(x, y, b, night, tMs);
+          if (chim) smoke(chim[0], chim[1], tMs + hash(x, y, 1) % 3000);
+        } else ctx.drawImage(sprite(b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
           ctx.save();
           ctx.translate(X + 8 * px, Y + 5 * px);
@@ -1151,7 +1210,7 @@ function render(tMs) {
           ctx.drawImage(sprite("sails", pal, palKey), -8 * px, -8 * px, ts, ts);
           ctx.restore();
         }
-        if (b.kind === K.HOUSE || b.kind === K.TAVERN || b.kind === K.TOWNHALL) smoke(X + (b.kind === K.HOUSE ? 12 : 4) * px, Y + px, tMs + hash(x, y, 1) % 3000);
+
       }
       const s = siteAt(x, y);
       if (s) {
