@@ -197,3 +197,14 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 #camctl { position: fixed; top: 142px; right: 10px; width: 128px; padding: 2px; display: flex; gap: 2px; z-index: 3; box-sizing: border-box; }
 #camctl button { flex: 1; background: #4a3520; color: #f4ecd8; border: 1px solid #8a6a3a; border-radius: 3px; font: inherit; font-size: 14px; line-height: 18px; cursor: pointer; padding: 0; }
 #camctl button:hover { background: #5e4428; border-color: #e8c97a; }
+.skills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.skill { background: rgba(0,0,0,.25); border: 1px solid #6b5030; border-radius: 4px; padding: 6px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.skill b { text-transform: capitalize; }
+.skill small { color: #c9b37e; font-size: 10px; }
+.bbar { display: inline-block; width: 100%; max-width: 160px; height: 6px; background: rgba(0,0,0,.45); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.bbar i { display: block; height: 100%; }
+.btab { width: 100%; border-collapse: collapse; font-size: 11px; margin: 4px 0 8px; }
+.btab th { text-align: left; color: #c9b37e; font-weight: normal; border-bottom: 1px solid #6b5030; padding: 2px 4px; }
+.btab td { padding: 2px 4px; border-bottom: 1px solid rgba(107,80,48,.35); }
+.btab button { padding: 1px 8px; font-size: 11px; }
+@media (max-width: 640px) { .skills { grid-template-columns: 1fr; } }

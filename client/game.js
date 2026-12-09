@@ -99,10 +99,21 @@ function avatarRows(look, frame) {
   if (frame === 2) { rows[13] = ".....J..J......."; rows[14] = ".....a..a......."; }
   return rows;
 }
-function avatarSprite(look, night, frame, toolTier) {
-  const k = "av|" + JSON.stringify(look) + night + frame + "|" + (toolTier || 0);
+// worn: clothes and armour on head, body and feet (see body.js)
+function avatarSprite(look, night, frame, toolTier, worn) {
+  const k = "av|" + JSON.stringify(look) + night + frame + "|" + (toolTier || 0) + "|" + (worn ? worn.join(",") : "");
   let c = spriteCache.get(k);
-  if (!c) { c = bitmap(avatarRows(look, frame), avatarColors(look, night, toolTier)); spriteCache.set(k, c); }
+  if (!c) {
+    const g = worn && window.HSBody ? window.HSBody.dress(worn) : null;
+    const lk = g && g.hat != null ? Object.assign({}, look, { hat: g.hat }) : look;
+    const rows = avatarRows(lk, frame), cols = avatarColors(lk, false, toolTier);
+    if (g) {
+      for (const ch of ["i", "h", "X", "C"]) if (g[ch]) cols[ch] = g[ch];
+      if (g.boots) { rows[14] = rows[14].replace(/a/g, "o"); cols.o = g.boots; }
+    }
+    if (night) for (const ch in cols) cols[ch] = shade(cols[ch]);
+    c = bitmap(rows, cols); spriteCache.set(k, c);
+  }
   return c;
 }
 
@@ -282,7 +293,7 @@ function nearWater(x, y) {
 }
 const thirsty = () => !S.player.drankAt || Date.now() - S.player.drankAt >= DRINK_COOLDOWN;
 const STAMINA_COST = { chop: 5, mine: 6, forage: 4 };
-function staminaCap() { return RULES.maxEnergy; }
+function staminaCap() { return RULES.maxEnergy + (!LIVE && window.HSBody && S.player ? window.HSBody.capBonus() : 0); }
 function energyLeft(now) {
   const p = S.player;
   if (LIVE) return Math.min(staminaCap(), (p.stamina || 0) + Math.floor((now - (p.staminaAt || now)) / STAMINA_REGEN));
@@ -311,7 +322,7 @@ const Actions = {
     const axeTier = (S.player.tools && S.player.tools[0]) || 0;
     bp += (D.craft && D.craft.boosts && D.craft.boosts[axeTier]) || 0;
     if (S.town && S.town.festivalEnd > now) bp += 25;
-    const wood = Math.max(1, Math.floor(Math.floor(10 * (100 + bp) / 100) * seasonPct("wood", now) / 100));
+    const wood = Math.max(1, Math.floor(Math.floor(Math.floor(10 * (100 + bp) / 100) * seasonPct("wood", now) / 100) * (window.HSBody ? window.HSBody.strPct() : 100) / 100));
     S.player.res[R.WOOD] += wood;
     S.stumps[key(x, y)] = now + RULES.regrowSec * 1000;
     // one tree in three drops a sapling
@@ -328,7 +339,7 @@ const Actions = {
     const vein = landmarkAt(x, y) === L.GOLD;
     const pickTier = (S.player.tools && S.player.tools[1]) || 0;
     const bp = 25 * Math.min(countNear(K.QUARRY, x, y, BOOST_RADIUS), 2) + (vein ? 30 : 0) + ((D.craft && D.craft.boosts && D.craft.boosts[pickTier]) || 0) + (S.town && S.town.festivalEnd > now ? 25 : 0);
-    const stone = Math.max(1, Math.floor(Math.floor(8 * (100 + bp) / 100) * seasonPct("stone", now) / 100));
+    const stone = Math.max(1, Math.floor((Math.floor(Math.floor(8 * (100 + bp) / 100) * seasonPct("stone", now) / 100)) * (window.HSBody ? window.HSBody.strPct() : 100) / 100));
     S.player.res[R.STONE] += stone;
     S.player.iron += vein ? 5 : 3;
     const got = [[R.STONE, stone]];
@@ -664,6 +675,7 @@ addEventListener("keydown", (e) => {
   if (k === "i" && atHome()) openDepot();
   if (k === "l" && atHome()) startPlot();
   if (k === "c") openCreator(false);
+  if (k === "u" && window.HSBody) window.HSBody.open();
   if (k === "t") { e.preventDefault(); openChat(); }
   if (k === "tab") { e.preventDefault(); openMenu(); }
   if (k === "e" || k === " ") actOnFacing();
@@ -703,6 +715,7 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
   if (a === "depot") openDepot();
   if (a === "plot") startPlot();
   if (a === "wardrobe") openCreator(false);
+  if (a === "body" && window.HSBody) window.HSBody.open();
   if (a === "chat") openChat();
   if (a === "night") toggleNight();
   if (a === "sfx" && window.HSSfx) {
@@ -716,7 +729,7 @@ const MENU = [
   ["craft", "⚒️", "Craft", "R"], ["build", "🏗️", "Build", "B"], ["town", "🏛️", "Village", "M"], ["ledger", "📜", "Ledger", "J"],
   ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"],
   ["deep", "⛏️", "Mine", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
-  ["wardrobe", "👕", "Look", "C"], ["sfx", "🔊", "Sound", ""],
+  ["wardrobe", "👕", "Look", "C"], ["body", "💪", "Body", "U"], ["sfx", "🔊", "Sound", ""],
 ];
 function openMenu() {
   if (!$("#modal").classList.contains("hidden")) { closeModal(); return; }
@@ -736,6 +749,8 @@ function intentFor(x, y) {
   const now = Date.now();
   const fight = window.HSNight && window.HSNight.intent(x, y);
   if (fight) return fight;
+  const yard = window.HSBody && window.HSBody.intent(x, y);
+  if (yard) return yard;
   const farm = farmIntent(x, y, now);
   if (farm) return farm;
   if (window.HSDeep && window.HSDeep.isEntrance(x, y)) return { label: "Climb down into the old mine", reach: 1, go: () => window.HSDeep.enter() };
@@ -1044,7 +1059,7 @@ function update(dt) {
   if (mx || my) {
     p.path = []; pending = null;
     const len = Math.hypot(mx, my);
-    const step = SPEED * dt / len;
+    const step = SPEED * (window.HSBody ? window.HSBody.speed() : 1) * dt / len;
     const nx = p.px + mx * step, ny = p.py + my * step;
     if (walkable(Math.round(nx), Math.round(p.py))) p.px = nx;
     if (walkable(Math.round(p.px), Math.round(ny))) p.py = ny;
@@ -1053,7 +1068,7 @@ function update(dt) {
   } else if (p.path && p.path.length) {
     const [tx, ty] = p.path[0];
     const dx = tx - p.px, dy = ty - p.py, d = Math.hypot(dx, dy);
-    const step = SPEED * dt;
+    const step = SPEED * (window.HSBody ? window.HSBody.speed() : 1) * dt;
     if (d <= step) { p.px = tx; p.py = ty; p.path.shift(); } else { p.px += dx / d * step; p.py += dy / d * step; }
     p.face = [Math.sign(Math.round(dx * 10)), Math.sign(Math.round(dy * 10))];
     p.moving = true;
@@ -1530,6 +1545,7 @@ function renderScene(tMs) {
       const plot = plotAt(x, y);
       if (plot) ctx.drawImage(window.HSArt.soil(plot.watered && plot.crop >= 0, night), X, Y, ts, ts);
       if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
+      if (window.HSBody) window.HSBody.drawFloor(x, y, X, Y, ts, px, night);
     }
   }
   screenXf();
@@ -1618,9 +1634,10 @@ function renderScene(tMs) {
         const top = isoPt(x + 0.5, y + 0.5);
         if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(Math.round(top[0] - 3), Math.round(top[1] - H - 1), 6, 3); }
         if (landmarkAt(x, y) === L.GOLD) sparkle(Math.round(top[0] - 8), Math.round(top[1] - H - 10), tMs, "#f2c14e");
-      } else if (t === T.FLOWERS) {
+      } else if (t === T.FLOWERS && !(window.HSBody && window.HSBody.onYard(x, y))) {
         ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
       }
+      if (window.HSBody) window.HSBody.drawProp(x, y, night);
       const plot = plotAt(x, y);
       if (plot && plot.crop >= 0) {
         const total = plot.readyAt - plot.planted, el = now - plot.planted;
@@ -1674,13 +1691,15 @@ function renderScene(tMs) {
     for (const pp of here) {
       if (pp.draw) { pp.draw(tMs); continue; }
       const v = pp.who;
-      const frame = v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
-      const bob = v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
+      const po = pp.isPlayer && window.HSBody ? window.HSBody.pose(tMs) : null;
+      const frame = po ? po.frame : v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
+      const bob = po ? po.dy * px : v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
       const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
       const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
       shadow(cx, cy + A * 0.12, 4 * px);
-      const img = avatarSprite(v.look, night, frame, toolTierOf(v));
+      const img = avatarSprite(v.look, night, frame, toolTierOf(v), v.worn);
       if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+      if (po && po.extra) po.extra(cx, Y, px);
       nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
@@ -1693,7 +1712,7 @@ function renderScene(tMs) {
     if (pp.draw) { ctx.globalAlpha = 0.6; pp.draw(tMs); ctx.globalAlpha = 1; continue; }
     const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
     const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px;
-    const img = avatarSprite(v.look, night, v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0, toolTierOf(v));
+    const img = avatarSprite(v.look, night, v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0, toolTierOf(v), v.worn);
     ctx.globalAlpha = pp.isPlayer ? 0.7 : 0.5;
     if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
     ctx.globalAlpha = 1;
@@ -1983,6 +2002,7 @@ function frame(tMs) {
     render(tMs);
   } else {
     while (dt > 0) { const step = Math.min(0.05, dt); update(step); if (window.HSNight) window.HSNight.update(step); dt -= step; }
+    if (window.HSBody) window.HSBody.tick();
     render(tMs);
     updateHUD(tMs);
   }

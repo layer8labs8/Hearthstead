@@ -275,6 +275,9 @@ func checkPlacement(k Kind, x, y int) {
 	if !inWorld(x, y) {
 		panic("that is outside the world")
 	}
+	if onYard(x, y) {
+		panic("the training yard is there")
+	}
 	t := terrainAt(x, y)
 	if k.ID == Bridge {
 		if t != TWater {

@@ -9,7 +9,7 @@
   const H = { hp: 20, max: 20, invuln: 0, swing: 0 };
   let mobs = [], spawnT = 4, fx = [];
   const isNight = () => (nightOverride === null ? isNightNow() : nightOverride);
-  const swordDmg = () => [5, 7, 9, 12, 16][toolTierOf(S.player)] || 5;
+  const swordDmg = () => ([5, 7, 9, 12, 16][toolTierOf(S.player)] || 5) + (window.HSBody ? window.HSBody.dmgBonus() : 0);
   const sfx = (n) => window.HSSfx && window.HSSfx.play(n);
 
   // Light: a building, a camp or a light block nearby.
@@ -61,6 +61,7 @@
   }
 
   function update(dt) {
+    H.max = window.HSBody ? window.HSBody.hearts() : 20; // endurance adds hearts
     const p = S.player;
     if (!p) return;
     if (H.invuln > 0) H.invuln -= dt;
@@ -89,8 +90,9 @@
       if (walkable(Math.round(nx), Math.round(m.y))) m.x = nx;
       if (walkable(Math.round(m.x), Math.round(ny))) m.y = ny;
       if (d < 0.75 && H.invuln <= 0) {
-        H.hp = Math.max(0, H.hp - m.atk); H.invuln = 0.9;
-        fx.push({ x: p.px + 0.5, y: p.py, text: "-" + m.atk + " ❤️", color: "#ff5252", t0: performance.now() });
+        const hit = window.HSBody ? window.HSBody.hurt(m.atk) : m.atk;
+        H.hp = Math.max(0, H.hp - hit); H.invuln = 0.9;
+        fx.push({ x: p.px + 0.5, y: p.py, text: hit ? "-" + hit + " ❤️" : "dodged!", color: hit ? "#ff5252" : "#b3e5fc", t0: performance.now() });
         sfx("err");
         if (H.hp <= 0) {
           H.hp = H.max; mobs = [];

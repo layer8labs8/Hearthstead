@@ -153,6 +153,7 @@
       n.at = v.at;
       n.look = lookObj(v.look);
       n.ai = !!v.ai;
+      n.worn = v.worn || [0, 0, 0];
       if (v.say && (!n.say || n.say.text !== v.say)) n.say = { text: v.say, until: Date.now() + 6000 };
       return n;
     });
@@ -174,12 +175,16 @@
       Object.assign(S.player, me.at ? { px: me.ix, py: me.iy } : { px: me.x, py: me.y }, { vx: me.x, vy: me.y, path: [] });
       setScene();
     }
+    const sparsBefore = S.player.spars, winsBefore = S.player.sparWins;
     Object.assign(S.player, {
       res: me.res, iron: me.iron, rep: me.rep,
       parts: me.parts || [0, 0, 0], tools: me.tools || [0, 0, 0, 0],
       job: me.job || 0, jobEnd: me.jobEnd || 0,
       stamina: me.energy, staminaAt: Date.now(), sleptAt: me.sleptAt || 0, drankAt: me.drankAt || 0, saplings: me.saplings || 0,
+      skills: me.skills || [0, 0, 0], kcal: me.kcal || 0, protein: me.protein || 0, fedDay: dayOf(Date.now()),
+      gear: me.gear || 0, worn: me.worn || [0, 0, 0], spars: me.spars || 0, sparDay: dayOf(Date.now()), sparWins: me.sparWins || 0,
     });
+    if (sparsBefore != null && (me.spars || 0) > sparsBefore) toast((me.sparWins || 0) > (winsBefore || 0) ? "🥋 You won the bout!" : "🥋 You lost the bout, but you learned from it.", (me.sparWins || 0) <= (winsBefore || 0));
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
     S.chest = { ready: me.chestReady, streak: me.chestStreak, last: me.lastChest };
@@ -303,6 +308,11 @@
       case "plant": return call("Plant", [D.crops[args[0]].name, args[1], args[2]]);
       case "buyPlot": return call("BuyPlot", args);
       case "plantTree": return call("PlantTree", args);
+      case "train": return call("Train", [D.body.skills[args[0]]]);
+      case "eatProduce": return call("EatProduce", [D.crops[args[0]].name, args[1]]);
+      case "craftGear": return call("CraftGear", [D.body.gear[args[0]].name]);
+      case "wear": return call("Wear", [D.body.gear[args[0]].name]);
+      case "spar": return call("Spar", args);
       case "sell": return call("Sell", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].gold]);
       case "cook": return call("Cook", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].food]);
       case "upgradeDepot": return call("UpgradeDepot", []);
@@ -335,7 +345,7 @@
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay", "ChooseFate", "Eat"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay", "ChooseFate", "Eat", "EatProduce", "CraftGear", "Wear"]);
   // Where a call leaves you: at a camp (null:
   // unknown, so the next action reports where you are).
   const campOf = (name) => { const l = window.HSLand.camps().find((q) => q.owner.toLowerCase() === String(name).toLowerCase()); return l ? [l.x, l.y + 1] : null; };

@@ -204,6 +204,19 @@ func TestExportClient(t *testing.T) {
 	sb.WriteString(`}}`)
 
 	sb.WriteString(`,"rules":{"startBundle":[` + i64(StartBundle[0]) + `,` + i64(StartBundle[1]) + `,` + i64(StartBundle[2]) + `,` + i64(StartBundle[3]) + `],"maxEnergy":` + itoa(MaxEnergy) + `,"gatherReach":` + itoa(GatherReach) + `,"buildReach":` + itoa(BuildReach) + `,"regrowSec":` + i64(int64(RegrowTime.Seconds())) + `,"seasonSec":` + i64(int64(SeasonLength.Seconds())) + `}`)
+	// the body: skills, training yard, food values and gear
+	var gear, food []string
+	for _, g := range gearSpecs {
+		gear = append(gear, `{"name":`+jsonStr(g.Name)+`,"slot":`+itoa(g.Slot)+`,"cost":`+jsonInts(g.Cost[0], g.Cost[1], g.Cost[2], g.Cost[3])+`,"iron":`+i64(g.Iron)+`,"armor":`+itoa(g.Armor)+`,"agi":`+itoa(g.Agi)+`,"stamina":`+itoa(g.Stamina)+`}`)
+	}
+	for _, n := range cropFood {
+		food = append(food, "["+i64(n.Kcal)+","+i64(n.Protein)+"]")
+	}
+	sb.WriteString(`,"body":{"skills":["strength","endurance","agility"],"yard":[` + itoa(YardX) + `,` + itoa(YardY) + `],"yardReach":` + itoa(YardReach) +
+		`,"trainStamina":` + itoa(TrainStamina) + `,"trainXP":` + itoa(TrainXP) + `,"maxSkill":` + itoa(MaxSkill) +
+		`,"dailyKcal":` + itoa(DailyKcal) + `,"dailyProtein":` + itoa(DailyProtein) + `,"fullKcal":` + itoa(FullKcal) +
+		`,"food":[` + itoa(FoodKcal) + `,` + itoa(FoodProtein) + `],"crops":[` + strings.Join(food, ",") + `],"gear":[` + strings.Join(gear, ",") + `]` +
+		`,"maxSpars":` + itoa(MaxSpars) + `,"sparStamina":` + itoa(SparStamina) + `}`)
 	var pool []string
 	for _, t := range taskPool() {
 		pool = append(pool, `{"kind":`+itoa(t.Kind)+`,"goal":`+i64(t.Goal)+`,"gold":`+i64(t.Gold)+`,"rep":`+i64(t.Rep)+`,"text":`+jsonStr(t.Text)+`}`)

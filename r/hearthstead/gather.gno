@@ -101,6 +101,7 @@ func Chop(cur realm, x, y int) int64 {
 	}
 	wood := int64(10) * (100 + bp) / 100
 	wood = wood * seasonPct(Woodcutting, now) / 100
+	wood = wood * v.strPct() / 100
 	if festivalActive(now) {
 		wood = wood * 125 / 100
 	}
@@ -159,6 +160,7 @@ func Mine(cur realm, x, y int) (int64, int64) {
 	}
 	stone := int64(8) * (100 + bp) / 100
 	stone = stone * seasonPct(Quarrying, now) / 100
+	stone = stone * v.strPct() / 100
 	if festivalActive(now) {
 		stone = stone * 125 / 100
 	}

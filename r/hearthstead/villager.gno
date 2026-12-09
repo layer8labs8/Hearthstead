@@ -34,6 +34,15 @@ type Villager struct {
 	ExtraEnergy   int               // 0..2 (+1 daily energy each)
 	TreesChopped  int64
 	Saplings      int64 // saplings in your bag, ready to plant
+	Skill         [numSkills]int64 // experience in strength, endurance, agility
+	FedDay        int64            // UTC day Kcal and Protein count
+	Kcal          int64
+	Protein       int64
+	Gear          int64          // clothes and armour you own, one bit per gearSpecs entry
+	Worn          [numSlots]int  // gear worn on head, body, feet (index+1, 0 = nothing)
+	SparDay       int64
+	Spars         int
+	SparWins      int64
 	RocksMined    int64
 	Rep           int64 // reputation from helping the town
 	Given         Bundle

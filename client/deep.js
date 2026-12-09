@@ -132,7 +132,7 @@
   let mouse = { x: 0, y: 0, inside: false }, job = null, mobs = [], spawnT = 3, fx = [], syncT = 0, fade = 0, campShown = -1;
   const toolTier = () => { const t = (S.player && S.player.tools) || [0, 0, 0, 0]; return Math.max(t[0] || 0, t[1] || 0); };
   const digSpeed = () => [1, 1.35, 1.75, 2.3, 3][toolTier()] || 1;
-  const swordDmg = () => [5, 7, 9, 12, 16][toolTier()] || 5;
+  const swordDmg = () => ([5, 7, 9, 12, 16][toolTier()] || 5) + (window.HSBody ? window.HSBody.dmgBonus() : 0);
   const float = (x, y, text, color) => fx.push({ kind: "text", x, y, text, color: color || "#fff59d", t0: performance.now(), life: 1200 });
   const chips = (x, y, color, n) => { for (let i = 0; i < n; i++) fx.push({ kind: "chip", x, y, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, z: 4, vz: 6 + Math.random() * 6, color, t0: performance.now(), life: 600 }); };
   const sfx = (n) => window.HSSfx && window.HSSfx.play(n);
@@ -256,6 +256,7 @@
   }
 
   function update(dt) {
+    pl.maxHp = window.HSBody ? window.HSBody.hearts() : 20; // endurance adds hearts
     if (!ready) buildWorld();
     if (lightDirty) relight();
     if (fade > 0) fade = Math.max(0, fade - dt * 2.5);
@@ -327,8 +328,9 @@
       if (walkable(Math.round(nx), Math.round(m.y)) && tileAt(Math.round(nx), Math.round(m.y)) !== B.DOOR) m.x = nx;
       if (walkable(Math.round(m.x), Math.round(ny)) && tileAt(Math.round(m.x), Math.round(ny)) !== B.DOOR) m.y = ny;
       if (d < 0.75 && pl.invuln <= 0) {
-        pl.hp = Math.max(0, pl.hp - m.atk); pl.invuln = 0.9;
-        float(pl.x + 0.5, pl.y, "-" + m.atk + " ❤️", "#ff5252"); sfx("err");
+        const hit = window.HSBody ? window.HSBody.hurt(m.atk) : m.atk;
+        pl.hp = Math.max(0, pl.hp - hit); pl.invuln = 0.9;
+        if (hit) { float(pl.x + 0.5, pl.y, "-" + hit + " ❤️", "#ff5252"); sfx("err"); } else float(pl.x + 0.5, pl.y, "dodged!", "#b3e5fc");
         const kx2 = -dx / (d || 1), ky2 = -dy / (d || 1);
         if (walkable(Math.round(pl.x - kx2 * 0.6), Math.round(pl.y - ky2 * 0.6))) { pl.x -= kx2 * 0.6; pl.y -= ky2 * 0.6; }
         if (pl.hp <= 0) {
@@ -499,7 +501,7 @@
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(c[0], c[1] + 1, 4, 2, 0, 0, 7); ctx.fill();
     if (pl.invuln > 0 && Math.floor(tMs / 80) % 2) return;
     const frame = pl.moving ? 1 + Math.floor(tMs / 140) % 2 : pl.swing > 0 ? 1 : 0;
-    const img = avatarSprite(p.look, false, frame, toolTierOf(p));
+    const img = avatarSprite(p.look, false, frame, toolTierOf(p), p.worn);
     if (pl.face[0] - pl.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
     if (pl.swing > 0 && SLOTS[slot].type === "sword") { // a quick arc
       ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1;

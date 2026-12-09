@@ -153,7 +153,7 @@ func renderAPILive(name string, now time.Time) string {
 		}
 		sb.WriteString(`{"name":` + strconv.Quote(v.Name) + `,"x":` + itoa(x) + `,"y":` + itoa(y) + `,"at":` + strconv.Quote(at) +
 			`,"look":` + jsonInts(int64(l.Skin), int64(l.Hair), int64(l.HairColor), int64(l.Shirt), int64(l.Pants), int64(l.Hat), int64(l.Gloves), int64(l.Tool)) +
-			`,"say":` + strconv.Quote(say) + `,"ai":` + jsonBool(v.Agent) + `}`)
+			`,"worn":` + jsonInts(int64(v.Worn[0]), int64(v.Worn[1]), int64(v.Worn[2])) + `,"say":` + strconv.Quote(say) + `,"ai":` + jsonBool(v.Agent) + `}`)
 	}
 	sb.WriteString(`]`)
 
@@ -215,7 +215,7 @@ func renderAPILive(name string, now time.Time) string {
 			`,"parts":` + jsonInts(v.Parts[0], v.Parts[1], v.Parts[2]) + `,"tools":` + jsonInts(int64(v.Tools[0]), int64(v.Tools[1]), int64(v.Tools[2]), int64(v.Tools[3])) +
 			`,"job":` + itoa(v.Job) + `,"jobEnd":` + ms(v.JobEnd) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
-			`,"saplings":` + i64(v.Saplings) + `,"sleptAt":` + ms(v.SleptAt) + `,"drankAt":` + ms(v.DrankAt) + `,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
+			bodyJSON(v, now) + `,"saplings":` + i64(v.Saplings) + `,"sleptAt":` + ms(v.SleptAt) + `,"drankAt":` + ms(v.DrankAt) + `,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
 			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
 			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"deepKills":` + itoa(deepKillsOn(a, now)) + `,"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)

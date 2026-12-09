@@ -268,7 +268,9 @@ const (
 	drinkCooldown = 20 * time.Minute
 )
 
-func (v *Villager) staminaCap() int { return staminaMax + 25*v.ExtraEnergy }
+func (v *Villager) staminaCap() int {
+	return staminaMax + 25*v.ExtraEnergy + 5*(v.level(SkillEnd)-1) + v.wornStat(func(g GearSpec) int { return g.Stamina })
+}
 
 func (v *Villager) staminaNow(now time.Time) int {
 	if v.StaminaAt.IsZero() {
@@ -327,6 +329,7 @@ func Eat(cur realm, food int64) {
 		food = (room + foodStamina - 1) / foodStamina
 	}
 	v.Res[Food] -= food
+	v.addMeal(food*FoodKcal, food*FoodProtein, now)
 	v.setStamina(v.staminaNow(now)+int(food)*foodStamina, now)
 	chain.Emit("Eat", "villager", v.Addr.String(), "food", i64(food))
 }

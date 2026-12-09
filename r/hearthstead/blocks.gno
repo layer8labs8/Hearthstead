@@ -179,6 +179,9 @@ func placeBlockWithText(v *Villager, k int, text string, x, y int) {
 
 	// Blocks go anywhere in the shared world except on other people's land.
 	mustNotTrespass(v, x, y)
+	if onYard(x, y) {
+		panic("the training yard is there")
+	}
 	if p := parcelOf(v.Addr); p != nil && islandOf(v.Addr).plotAt(x, y) != nil {
 		panic("there is a plot there")
 	}
