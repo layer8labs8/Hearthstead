@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4ecd8; font: 14px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4ecd8; font: 15px/1.35 "Pixelify Sans", ui-monospace, Consolas, monospace; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: pointer; }
 .hidden { display: none !important; }
 .panel { background: rgba(28, 22, 16, .88); border: 2px solid #6b4f2a; box-shadow: 0 0 0 2px #1a120a, 0 6px 18px rgba(0,0,0,.45); border-radius: 4px; }
@@ -177,3 +177,12 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .letter p, .letter .letter-head { color: #3b2a18; opacity: 1; }
 .card { overflow-x: hidden; }
 .lpage > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* one menu instead of a button row */
+#bar, #hint { display: none !important; }
+#hotbar { bottom: 8px !important; }
+#menuBtn { position: fixed; right: 10px; bottom: 10px; z-index: 3; background: #4a3520; color: #f4ecd8; border: 2px solid #8a6a3a; border-radius: 4px; padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; }
+#menuBtn:hover { border-color: #e8c97a; }
+.menu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+.menu-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px !important; font-size: 14px !important; }
+.menu-grid button span { font-size: 24px; }

@@ -1074,7 +1074,6 @@
     if (k === "x") { e.stopImmediatePropagation(); exit(); return; }
     if (k === "f") { e.stopImmediatePropagation(); eatFood(); return; }
     if (k === "r") { e.stopImmediatePropagation(); if (window.HSPanels) window.HSPanels.openCraft(); return; }
-    if (k === "n") { e.stopImmediatePropagation(); toggleNight(); return; }
     if (k >= "1" && k <= "9") { e.stopImmediatePropagation(); selectDeepSlot(Number(k) - 1); return; }
     if (k === "0") { e.stopImmediatePropagation(); selectDeepSlot(9); return; }
     if (["w", " ", "arrowup", "a", "d", "arrowleft", "arrowright", "s", "arrowdown"].includes(k)) {

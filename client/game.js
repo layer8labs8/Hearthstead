@@ -135,7 +135,7 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v5";
+const SAVE_KEY = "hearthstead-demo-v6";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.HOUSE, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
@@ -157,7 +157,7 @@ function newWorld() {
   const now = Date.now();
   const s = {
     buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [],
-    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! Press X for side-view Deephollow caves & survival!", now - 90000], ["Tobin", "Press 1-9 to build cabins & torches, or N for night!", now - 30000]],
+    town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! The old village is in ruins. Help us bring it back.", now - 90000], ["Tobin", "Grab an axe and chop some wood. Tab opens the menu.", now - 30000]],
     nextSite: 2, level: 2, treasury: [25, 15, 20, 12], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null,
   };
   const taken = new Set();
@@ -175,11 +175,8 @@ function newWorld() {
   // Starter showcase cabin on verified open grass (65..69, 60..62)
   // + glowing campfire + torches + readable welcome sign in the plaza
   const demoCabin = [
-    [65, 60, 6], [66, 60, 6], [67, 60, 6], [68, 60, 6], [69, 60, 6],
-    [65, 61, 6], [66, 61, 7], [67, 61, 7], [68, 61, 7], [69, 61, 6],
-    [65, 62, 6], [66, 62, 6], [67, 62, 9], [68, 62, 6], [69, 62, 6],
-    [65, 63, 10], [67, 63, 10], [65, 65, 11], [65, 64, 13, "Welcome to Hearthstead! Press 1-9 to build!"],
-    [63, 65, 10], [64, 64, 1], [64, 66, 1],
+    [65, 63, 10], [67, 63, 10], [65, 65, 11], [65, 64, 13, "Welcome to Hearthstead!"],
+    [63, 65, 10],
   ];
   for (const entry of demoCabin) {
     const [bx, by, bk, txt] = entry;
@@ -557,7 +554,18 @@ function findPath(sx, sy, goal, maxNodes = 6000) {
 // ---------------------------------------------------------------- input
 const $ = (s) => document.querySelector(s);
 const canvas = $("#game");
-const ctx = canvas.getContext("2d");
+// The world is drawn small on a hidden canvas and blown up with hard edges, so houses, ground,
+// trees and people all share one pixel grid. Text is held back and drawn sharp on top.
+const screenCtx = canvas.getContext("2d");
+const view = document.createElement("canvas"), viewCtx = view.getContext("2d");
+let ctx = screenCtx, ZOOM = 3, VIEW = { w: 0, h: 0 };
+let deferredText = [];
+for (const m of ["fillText", "strokeText"]) {
+  viewCtx[m] = function (text, x, y) {
+    deferredText.push({ m, text, x, y, t: this.getTransform(), font: this.font, fill: this.fillStyle, stroke: this.strokeStyle, lw: this.lineWidth, align: this.textAlign, base: this.textBaseline, alpha: this.globalAlpha });
+  };
+}
+const tpx = (n) => n / ZOOM;
 let scale = 3, nightOverride = null, currentWeather = 0;
 const keys = new Set();
 let mouse = { x: 0, y: 0, tx: -1, ty: -1, inside: false };
@@ -577,7 +585,7 @@ addEventListener("keydown", (e) => {
   if (k === "l" && atHome()) startPlot();
   if (k === "c") openCreator(false);
   if (k === "t") { e.preventDefault(); openChat(); }
-  if (k === "n") toggleNight();
+  if (k === "tab") { e.preventDefault(); openMenu(); }
   if (k === "e" || k === " ") actOnFacing();
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -606,6 +614,20 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
     toast(m ? "Sound muted" : "8-bit sound on");
   }
 }));
+// One menu instead of a row of buttons: everything lives here, the screen stays clear.
+const MENU = [
+  ["craft", "⚒️", "Craft", "R"], ["build", "🏗️", "Build", "B"], ["town", "🏛️", "Village", "M"], ["ledger", "📜", "Ledger", "J"],
+  ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"],
+  ["deep", "⛏️", "Deep", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
+  ["wardrobe", "👕", "Look", "C"], ["sfx", "🔊", "Sound", ""],
+];
+function openMenu() {
+  if (!$("#modal").classList.contains("hidden")) { closeModal(); return; }
+  openModal(`<h2>☰ Menu</h2><div class="menu-grid">${MENU.map(([a, i, l, k]) => `<button data-go="${a}"><span>${i}</span>${l}${k ? ` <kbd>${k}</kbd>` : ""}</button>`).join("")}</div><div class="actions"><button id="menu-close">Close</button></div>`);
+  $("#menu-close").onclick = closeModal;
+  document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { closeModal(); const t = document.querySelector(`#bar [data-act="${b.dataset.go}"]`); if (t) t.click(); });
+}
+$("#menuBtn").onclick = openMenu;
 function toggleNight() {
   nightOverride = nightOverride === null ? !isNightNow() : nightOverride ? false : null;
   toast(nightOverride === null ? "Back to real time (UTC)" : nightOverride ? "Night preview" : "Day preview");
@@ -729,7 +751,7 @@ function join(name, look) {
   setScene();
   save();
   $("#hud").classList.remove("hidden");
-  toast("Welcome, " + name + "! Press 1-9 to place blocks, R to craft tools, or N for night!");
+  toast("Welcome, " + name + "! Tab opens the menu.");
 }
 function openBuild() {
   const px = Math.round(S.player.px), py = Math.round(S.player.py);
@@ -989,6 +1011,30 @@ function isoFaces(x, y, top, h, left, right, doLeft, doRight) {
   if (doLeft) poly([[L[0], L[1] - top], [B[0], B[1] - top], [B[0], B[1] - top + h], [L[0], L[1] - top + h]], left);
   if (doRight) poly([[B[0], B[1] - top], [R[0], R[1] - top], [R[0], R[1] - top + h], [B[0], B[1] - top + h]], right);
 }
+// Mountains rise in rocky terraces: the further a tile is from the foot, the higher it stands.
+const rockDepthCache = new Map();
+function rockDepth(x, y) {
+  const k = x * 4096 + y;
+  if (rockDepthCache.has(k)) return rockDepthCache.get(k);
+  let d = 6;
+  for (let r = 1; r <= 5 && d === 6; r++)
+    for (let dy = -r; dy <= r && d === 6; dy++) for (let dx = -r; dx <= r; dx++)
+      if (terrainAt(x + dx, y + dy) !== T.MOUNTAIN) { d = r; break; }
+  rockDepthCache.set(k, d);
+  return d;
+}
+function rockHeight(x, y) { return Math.round(ISO.A * (0.6 + 0.42 * (rockDepth(x, y) - 1))); }
+function rockFace(x, y, top, h, left, ROCK, night) {
+  const P = left ? [isoPt(x, y + 1), isoPt(x + 1, y + 1)] : [isoPt(x + 1, y + 1), isoPt(x + 1, y)];
+  const [a, b] = P;
+  poly([[a[0], a[1] - top], [b[0], b[1] - top], [b[0], b[1] - top + h], [a[0], a[1] - top + h]], left ? ROCK[1] : ROCK[2]);
+  ctx.fillStyle = left ? ROCK[2] : (night ? "#33373c" : "#4f545b");
+  for (let z = 3; z < h - 1; z += 4) {
+    const f = ((hash(x, y, z) % 5) + 2) / 10, w = 3 + hash(x, y, z + 7) % 4;
+    const px0 = a[0] + (b[0] - a[0]) * f, py0 = a[1] + (b[1] - a[1]) * f - top + z;
+    for (let i = 0; i < w; i++) ctx.fillRect(Math.round(px0 + i), Math.round(py0 + i * (b[1] - a[1]) / (b[0] - a[0])), 1, 1);
+  }
+}
 function diamond(x, y, stroke) {
   const a = isoPt(x, y), b = isoPt(x + 1, y), c = isoPt(x + 1, y + 1), d = isoPt(x, y + 1);
   ctx.strokeStyle = stroke; ctx.lineWidth = 2;
@@ -1178,13 +1224,14 @@ function standHeight(x, y) {
   }
   if (site) return ((ISO_HOUSES[site.kind] || [0, 0, 1])[2] * 1.1 + 0.3) * A;
   if (window.HSStory && !ISLE && x === window.HSStory.LEDGER_TILE[0] && y === window.HSStory.LEDGER_TILE[1]) return A * 1.4;
-  if (t === T.MOUNTAIN) return ts * 0.8 + A * 0.6;
+  if (t === T.MOUNTAIN) return rockHeight(x, y) + A * 0.3;
   if (t === T.FOREST) return treeStage(x, y, Date.now()) === 2 ? ts * 0.9 : ts * 0.5;
   if (window.HSBlocks && window.HSBlocks.solid && window.HSBlocks.solid(x, y)) return A;
   return 0;
 }
 // The tile under the mouse, letting tall things in front (trees, houses) catch the click.
 function pickTile(mx, my) {
+  mx /= ZOOM; my /= ZOOM;
   const base = isoTile(mx, my);
   let best = base, bestD = -1e9;
   for (let k = 0; k <= 3; k++) for (const [dx, dy] of [[k, k], [k + 1, k], [k, k + 1]]) {
@@ -1197,9 +1244,31 @@ function pickTile(mx, my) {
 }
 
 function render(tMs) {
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ZOOM = scale;
+  VIEW = { w: Math.ceil(W / ZOOM), h: Math.ceil(H / ZOOM) };
+  if (view.width !== VIEW.w || view.height !== VIEW.h) { view.width = VIEW.w; view.height = VIEW.h; }
+  deferredText = [];
+  ctx = viewCtx; scale = 1;
+  try { renderScene(tMs); if (window.HSGuide) window.HSGuide.draw(tMs); }
+  finally { scale = ZOOM; ctx = screenCtx; }
+  const g = screenCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(view, 0, 0, VIEW.w * ZOOM, VIEW.h * ZOOM);
+  for (const d of deferredText) {
+    const t = d.t;
+    g.setTransform(t.a * ZOOM, t.b * ZOOM, t.c * ZOOM, t.d * ZOOM, t.e * ZOOM, t.f * ZOOM);
+    g.font = d.font; g.textAlign = d.align; g.textBaseline = d.base; g.globalAlpha = d.alpha;
+    if (d.m === "fillText") { g.fillStyle = d.fill; g.fillText(d.text, d.x, d.y); }
+    else { g.strokeStyle = d.stroke; g.lineWidth = d.lw; g.lineJoin = "round"; g.strokeText(d.text, d.x, d.y); }
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+}
+function renderScene(tMs) {
   const now = Date.now();
-  const cw = canvas.clientWidth, ch = canvas.clientHeight;
-  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  const cw = VIEW.w, ch = VIEW.h;
   screenXf();
   ctx.imageSmoothingEnabled = false;
   const season = seasonAt(now);
@@ -1325,17 +1394,32 @@ function render(tMs) {
       if (t === T.FOREST) {
         const st = treeStage(x, y, now);
         const sway = st === 2 && (hash(x, y, 5) + Math.floor(tMs / 700)) % 7 === 0 ? px : 0;
-        if (st === 2) shadow(cx, cy, A * 0.5);
-        ctx.drawImage(sprite(st === 2 ? "tree" : st === 1 ? "sapling" : "stump", pal, palKey), X + sway, Y, ts, ts);
+        if (st === 2) shadow(cx, cy, A * 0.55);
+        const tc = window.HSArt.tree(x, y, st, season, night), jx = (hash(x, y, 11) % 3) - 1, jy = (hash(x, y, 13) % 3) - 1;
+        // trees standing in front of a villager turn see-through so nobody gets lost in the forest
+        const hide = people.some((pp) => { const q = pp.who; return x + y > q.px + q.py && x + y - (q.px + q.py) < 4 && Math.abs((x - y) - (q.px - q.py)) < 2.2; });
+        if (hide) ctx.globalAlpha = 0.4;
+        ctx.drawImage(tc, Math.round(cx - tc.width / 2 + sway + jx), Math.round(cy - tc.height + 2 + jy));
+        ctx.globalAlpha = 1;
         if (landmarkAt(x, y) === L.OAK && st === 2) sparkle(X, Y, tMs, "#f2c14e");
       } else if (t === T.MOUNTAIN) {
-        groundXf(-Hm);
-        ctx.fillStyle = ROCK[0]; ctx.fillRect(x * ts - 1, y * ts - 1, ts + 2, ts + 2);
+        const H = rockHeight(x, y), d = rockDepth(x, y);
+        const snowy = d >= 6 || (season === 3 && d >= 3);
+        const mossy = !snowy && d <= 2 && season !== 3 && hash(x, y, 23) % 3 === 0;
+        groundXf(-H);
+        ctx.fillStyle = snowy ? (night ? "#8f9aa3" : "#e9eef2") : mossy ? (night ? "#3d5233" : "#6f8f4e") : ROCK[1]; ctx.fillRect(x * ts - 1, y * ts - 1, ts + 2, ts + 2);
+        const hh = hash(x, y, 21);
+        ctx.fillStyle = snowy ? (night ? "#6f7a83" : "#c4d0d8") : ROCK[0];
+        for (let i = 0; i < 4; i++) ctx.fillRect(x * ts + ((hh >> (i * 5)) % 12) + 1, y * ts + ((hh >> (i * 5 + 2)) % 12) + 1, 3, 2);
+        ctx.fillStyle = night ? "#2a2e33" : "#53585f";
+        if (hh % 3 === 0) ctx.fillRect(x * ts + 4 + hh % 6, y * ts + 6 + (hh >> 3) % 5, 4, 1);
         screenXf();
-        isoFaces(x, y, Hm, Hm, ROCK[1], ROCK[2], terrainAt(x, y + 1) !== T.MOUNTAIN, terrainAt(x + 1, y) !== T.MOUNTAIN);
-        ctx.drawImage(sprite("mountain", pal, palKey), X, Y - Hm, ts, ts);
-        if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(X + 5 * px, Y - Hm + 9 * px, 6 * px, 5 * px); }
-        if (landmarkAt(x, y) === L.GOLD) sparkle(X, Y - Hm + 4 * px, tMs, "#f2c14e");
+        const hl = terrainAt(x, y + 1) === T.MOUNTAIN ? rockHeight(x, y + 1) : 0, hr = terrainAt(x + 1, y) === T.MOUNTAIN ? rockHeight(x + 1, y) : 0;
+        if (hl < H) rockFace(x, y, H, H - hl, true, ROCK, night);
+        if (hr < H) rockFace(x, y, H, H - hr, false, ROCK, night);
+        const top = isoPt(x + 0.5, y + 0.5);
+        if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(Math.round(top[0] - 3), Math.round(top[1] - H - 1), 6, 3); }
+        if (landmarkAt(x, y) === L.GOLD) sparkle(Math.round(top[0] - 8), Math.round(top[1] - H - 10), tMs, "#f2c14e");
       } else if (t === T.FLOWERS) {
         ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
       }
@@ -1511,23 +1595,24 @@ function smoke(X, Y, t) {
   ctx.globalAlpha = 1;
 }
 function outlined(text, x, y, size, color) {
-  ctx.font = "bold " + size + "px ui-monospace, Consolas, monospace";
+  ctx.font = tpx(size) + "px " + PIXEL_FONT;
   ctx.textAlign = "center";
-  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.75)";
+  ctx.lineWidth = tpx(4); ctx.strokeStyle = "rgba(0,0,0,.75)";
   ctx.strokeText(text, x, y);
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
-function nameTag(name, x, y, mine) { outlined(name, x, y, 11 + scale, mine ? "#fff59d" : "#ffffff"); }
+function nameTag(name, x, y, mine) { outlined(name, x, y, 15, mine ? "#fff59d" : "#ffffff"); }
+const PIXEL_FONT = "\"Pixelify Sans\", ui-monospace, monospace";
 function bubble(text, x, y) {
   // wrap long lines (a Keeper remembering something) into a few short rows
-  ctx.font = "bold " + (10 + scale) + "px ui-monospace, Consolas, monospace";
+  ctx.font = tpx(15) + "px " + PIXEL_FONT;
   const lines = [];
   for (const word of text.split(" ")) {
     const last = lines[lines.length - 1];
-    if (last && ctx.measureText(last + " " + word).width < 260) lines[lines.length - 1] = last + " " + word; else lines.push(word);
+    if (last && ctx.measureText(last + " " + word).width < tpx(260)) lines[lines.length - 1] = last + " " + word; else lines.push(word);
   }
-  const lh = 12 + scale, w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12, h = lines.length * lh + 6;
-  ctx.fillStyle = "#fffdf5"; ctx.strokeStyle = "#2b2b2b"; ctx.lineWidth = 2;
+  const lh = tpx(17), w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + tpx(14), h = lines.length * lh + tpx(7);
+  ctx.fillStyle = "#fffdf5"; ctx.strokeStyle = "#2b2b2b"; ctx.lineWidth = 1;
   ctx.fillRect(x - w / 2, y - 4 - h, w, h); ctx.strokeRect(x - w / 2, y - 4 - h, w, h);
   ctx.fillStyle = "#2b2b2b"; ctx.textAlign = "center";
   lines.forEach((l, i) => ctx.fillText(l, x, y - 4 - h + lh * (i + 1)));
@@ -1536,9 +1621,11 @@ function bubble(text, x, y) {
 function rain(cw, ch, t) {
   ctx.fillStyle = "rgba(29,53,80,.15)"; ctx.fillRect(0, 0, cw, ch);
   ctx.fillStyle = "rgba(207,227,255,.7)";
-  for (let i = 0; i < 160; i++) {
-    const x = (i * 97) % cw, y = ((i * 53) + t * (0.6 + (i % 3) * 0.2)) % ch;
-    ctx.fillRect(x, y, 1.5, 10);
+  ctx.fillStyle = "rgba(207,227,255,.45)";
+  const n = Math.round(cw * ch / 900);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 97 + Math.floor(t / 40)) % cw, y = ((i * 53) + t * (0.12 + (i % 3) * 0.04)) % ch;
+    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 3);
   }
 }
 function drawFireworks(cw, ch, t) {
@@ -1650,7 +1737,6 @@ function frame(tMs) {
   } else {
     while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
     render(tMs);
-    if (window.HSGuide) window.HSGuide.draw(tMs);
     updateHUD(tMs);
   }
   requestAnimationFrame(frame);
