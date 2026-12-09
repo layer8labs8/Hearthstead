@@ -698,6 +698,8 @@ const isNightNow = () => { const h = new Date().getUTCHours(); return h >= 18 ||
 // What clicking a tile would do, and from how far.
 function intentFor(x, y) {
   const now = Date.now();
+  const fight = window.HSNight && window.HSNight.intent(x, y);
+  if (fight) return fight;
   const farm = farmIntent(x, y, now);
   if (farm) return farm;
   if (window.HSDeep && window.HSDeep.isEntrance(x, y)) return { label: "Climb down into the old mine", reach: 1, go: () => window.HSDeep.enter() };
@@ -749,6 +751,7 @@ function walkTo(x, y) {
   if (path) { S.player.path = path; pending = null; } else toast("You cannot walk there.", true);
 }
 function actOnFacing() {
+  if (window.HSNight && window.HSNight.attack()) return;
   const p = S.player;
   const fx2 = Math.round(p.px) + p.face[0], fy2 = Math.round(p.py) + p.face[1];
   const it = intentFor(fx2, fy2) || intentFor(Math.round(p.px), Math.round(p.py));
@@ -1490,6 +1493,7 @@ function renderScene(tMs) {
   const people = [];
   if (p) people.push({ who: p, isPlayer: true });
   for (const n of S.npcs) if ((n.at || "") === (S.at || "")) people.push({ who: n });
+  if (window.HSNight) people.push(...window.HSNight.people());
   const byDepth = new Map();
   for (const pp of people) {
     const d = Math.round(pp.who.px + pp.who.py);
@@ -1589,6 +1593,7 @@ function renderScene(tMs) {
     const here = byDepth.get(d);
     if (!here) continue;
     for (const pp of here) {
+      if (pp.draw) { pp.draw(tMs); continue; }
       const v = pp.who;
       const frame = v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
       const bob = v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
@@ -1603,6 +1608,7 @@ function renderScene(tMs) {
   }
 
   // effects
+  if (window.HSNight) window.HSNight.drawFx();
   for (const f of fx) {
     const a = 1 - (performance.now() - f.t0) / f.life;
     if (f.kind === "chip") {
@@ -1806,7 +1812,7 @@ function updateHUD(tMs) {
   hudTick = tMs;
   const p = S.player, now = Date.now();
   const e = energyLeft(now);
-  $("#res").innerHTML = RES_ICON.map((ic, i) => `<span class="r" title="${RES_NAMES[i]}">${ic} ${p.res[i]}</span>`).join("") + `<span class="r" title="iron">⚙️ ${p.iron}</span><span class="stamina" title="Stamina for chopping, mining and foraging. Eat or sleep at your camp to restore it."><i style="width:${Math.round(100 * e / staminaCap())}%"></i><b>⚡ ${e}/${staminaCap()}</b></span>`;
+  $("#res").innerHTML = RES_ICON.map((ic, i) => `<span class="r" title="${RES_NAMES[i]}">${ic} ${p.res[i]}</span>`).join("") + `<span class="r" title="iron">⚙️ ${p.iron}</span><span class="stamina" title="Stamina for chopping, mining and foraging. Eat or sleep at your camp to restore it."><i style="width:${Math.round(100 * e / staminaCap())}%"></i><b>⚡ ${e}/${staminaCap()}</b></span>` + (window.HSNight ? window.HSNight.hearts() : "");
   const season = seasonAt(now), left = RULES.seasonSec * 1000 - (now % (RULES.seasonSec * 1000));
   const d = new Date(now);
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
@@ -1874,7 +1880,7 @@ function frame(tMs) {
     while (dt > 0) { const step = Math.min(0.05, dt); window.HSDeep.update(step); dt -= step; }
     render(tMs);
   } else {
-    while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
+    while (dt > 0) { const step = Math.min(0.05, dt); update(step); if (window.HSNight) window.HSNight.update(step); dt -= step; }
     render(tMs);
     updateHUD(tMs);
   }
