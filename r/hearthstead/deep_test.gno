@@ -81,19 +81,19 @@ func TestDeepSlayBountyAndDailyCap(cur realm, t *testing.T) {
 
 	g0 := villagers[alice].Res[Gold]
 	i0 := villagers[alice].Iron
-	DeepSlay(cross(cur), MobSlime)
-	DeepSlay(cross(cur), MobShadow)
-	DeepSlay(cross(cur), MobGolem)
+	DeepSlay(cross(cur), MobWisp)
+	DeepSlay(cross(cur), MobRootling)
+	DeepSlay(cross(cur), MobWarden)
 	if villagers[alice].Res[Gold] != g0+10 {
 		t.Fatalf("expected +10 gold from 3 monsters, got +%d", villagers[alice].Res[Gold]-g0)
 	}
 	if villagers[alice].Iron != i0+5 {
-		t.Fatalf("expected +5 iron from shadow+golem, got +%d", villagers[alice].Iron-i0)
+		t.Fatalf("expected +5 iron from rootling+warden, got +%d", villagers[alice].Iron-i0)
 	}
 	for k := 3; k < MaxDeepKills; k++ {
-		DeepSlay(cross(cur), MobSlime)
+		DeepSlay(cross(cur), MobWisp)
 	}
 	mustAbort(t, "creature bounty", func() {
-		DeepSlay(cross(cur), MobSlime)
+		DeepSlay(cross(cur), MobWisp)
 	})
 }

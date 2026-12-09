@@ -1,10 +1,10 @@
-// Night in the valley: when the sun goes down, slimes and shadows creep out of
+// Night in the valley: when the sun goes down, lantern wisps and rootlings creep out of
 // the forests and the old mine. Lamplight, camps and houses keep them back.
 // Fight them for the same bounty as the creatures in Deephollow (DeepSlay).
 (() => {
   const MOBS = [
-    { kind: 0, name: "Moss Slime", hp: 12, atk: 2, spd: 1.5, col: "#7bc96f" },
-    { kind: 1, name: "Cave Shadow", hp: 18, atk: 3, spd: 2.2, col: "#8e6bd1" },
+    { kind: 0, name: "Lantern Wisp", hp: 12, atk: 2, spd: 1.5 },
+    { kind: 1, name: "Rootling", hp: 18, atk: 3, spd: 2.2 },
   ];
   const H = { hp: 20, max: 20, invuln: 0, swing: 0 };
   let mobs = [], spawnT = 4, fx = [];
@@ -107,24 +107,11 @@
   function drawMob(m, tMs) {
     const c = isoPt(m.x + 0.5, m.y + 0.5), X = Math.round(c[0]), Y = Math.round(c[1]);
     ctx.globalAlpha = Math.max(0, 1 - m.fade / 1.5);
-    ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(X, Y, 5, 2.5, 0, 0, 7); ctx.fill();
-    const col = m.flash > 0 ? "#ffffff" : m.col;
-    if (m.kind === 0) {
-      const sq = Math.max(0, Math.sin(m.hop * 5)) * 3;
-      ctx.fillStyle = mulHex(col, 0.7); ctx.fillRect(X - 5, Y - 6 - sq, 10, 6);
-      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 8 - sq, 8, 7);
-      ctx.fillStyle = "#1b2a1b"; ctx.fillRect(X - 2, Y - 6 - sq, 1, 2); ctx.fillRect(X + 1, Y - 6 - sq, 1, 2);
-    } else {
-      const fl = Math.sin(tMs / 200 + m.x) * 1.5;
-      ctx.globalAlpha *= 0.85;
-      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 15 + fl, 8, 11);
-      ctx.fillRect(X - 5, Y - 6 + fl, 2, 3); ctx.fillRect(X - 1, Y - 5 + fl, 2, 3); ctx.fillRect(X + 3, Y - 6 + fl, 2, 3);
-      ctx.fillStyle = "#ffeb3b"; ctx.fillRect(X - 2, Y - 12 + fl, 1, 1); ctx.fillRect(X + 1, Y - 12 + fl, 1, 1);
-    }
+    const top = window.HSCreatures.draw(m, X, Y, tMs);
     ctx.globalAlpha = 1;
     if (m.hp < m.maxHp) {
-      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - 7, Y - 22, 14, 3);
-      ctx.fillStyle = "#ef5350"; ctx.fillRect(X - 6, Y - 21, Math.round(12 * m.hp / m.maxHp), 1);
+      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - 7, top - 5, 14, 3);
+      ctx.fillStyle = "#ef5350"; ctx.fillRect(X - 6, top - 4, Math.round(12 * m.hp / m.maxHp), 1);
     }
   }
   // Called by the valley renderer: creatures sorted with the people, then floating numbers.

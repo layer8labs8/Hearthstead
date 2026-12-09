@@ -82,13 +82,13 @@ var deepBlockSpecs = [numDeepBlocks]DeepBlockSpec{
 
 // Survival monster kinds in Deephollow.
 const (
-	MobSlime = iota
-	MobShadow
-	MobGolem
+	MobWisp = iota
+	MobRootling
+	MobWarden
 	numMobKinds
 )
 
-var mobNames = [numMobKinds]string{"Moss Slime", "Cave Shadow", "Stone Golem"}
+var mobNames = [numMobKinds]string{"Lantern Wisp", "Rootling", "Rime Warden"}
 
 var (
 	deepEdits = map[int]int{} // y*DeepW + x -> block kind
@@ -323,8 +323,8 @@ func deepKillsOn(a address, now time.Time) int {
 	return deepKills[a]
 }
 
-// DeepSlay records defeating a survival monster in Deephollow (0=Moss Slime,
-// 1=Cave Shadow, 2=Stone Golem), awarding real loot up to MaxDeepKills/day.
+// DeepSlay records defeating a survival monster in Deephollow (0=Lantern Wisp,
+// 1=Rootling, 2=Rime Warden), awarding real loot up to MaxDeepKills/day.
 func DeepSlay(cur realm, mobKind int) {
 	v := mustVillager(caller())
 	now := time.Now()
@@ -338,15 +338,15 @@ func DeepSlay(cur realm, mobKind int) {
 	}
 	deepKills[v.Addr]++
 	switch mobKind {
-	case MobSlime:
+	case MobWisp:
 		v.Res[Food] += 2
 		v.Res[Gold] += 2
 		addRep(v, 3)
-	case MobShadow:
+	case MobRootling:
 		v.Iron += 2
 		v.Res[Gold] += 3
 		addRep(v, 5)
-	case MobGolem:
+	case MobWarden:
 		v.Res[Stone] += 4
 		v.Iron += 3
 		v.Res[Gold] += 5

@@ -30,9 +30,9 @@
     { type: "block", k: B.BENCH, label: "Bench", icon: "🪑", cost: "3W" },
   ];
   const MOBS = [
-    { kind: 0, name: "Moss Slime", hp: 12, atk: 2, spd: 1.6, col: "#7bc96f" },
-    { kind: 1, name: "Cave Shadow", hp: 18, atk: 3, spd: 2.4, col: "#8e6bd1" },
-    { kind: 2, name: "Stone Golem", hp: 30, atk: 5, spd: 1.2, col: "#9aa7b0" },
+    { kind: 0, name: "Lantern Wisp", hp: 12, atk: 2, spd: 1.6 },
+    { kind: 1, name: "Rootling", hp: 18, atk: 3, spd: 2.4 },
+    { kind: 2, name: "Rime Warden", hp: 30, atk: 5, spd: 1.2 },
   ];
 
   // ------------------------------------------------------------ the rock, as the realm makes it
@@ -171,7 +171,7 @@
       m.hp -= dmg; m.flash = 0.18; hit = true;
       m.kx = (m.x - pl.x) / (d || 1) * 5; m.ky = (m.y - pl.y) / (d || 1) * 5;
       float(m.x + 0.5, m.y + 0.5, "-" + dmg, "#ff8a80");
-      chips(m.x + 0.5, m.y + 0.5, m.col, 8);
+      chips(m.x + 0.5, m.y + 0.5, ["#ffb74d", "#8d6e63", "#b3e5fc"][m.kind], 8);
       sfx("chop");
       if (m.hp <= 0) { defeated(m); mobs.splice(i, 1); }
     }
@@ -322,7 +322,7 @@
       const lit = light[Math.round(m.y) * DW + Math.round(m.x)] > 0.55;
       if (d < 9 && d > 0.6 && !lit) { vx += dx / d * m.spd; vy += dy / d * m.spd; }
       else if (lit) { vx -= dx / (d || 1) * m.spd * 0.6; vy -= dy / (d || 1) * m.spd * 0.6; } // torchlight drives them back
-      if (m.kind === 0 && Math.sin(m.hop * 5) < 0) { vx *= 0.3; vy *= 0.3; } // slimes move in hops
+      if (m.kind === 0 && Math.sin(m.hop * 5) < 0) { vx *= 0.3; vy *= 0.3; } // wisps drift in pulses
       const nx = m.x + vx * dt, ny = m.y + vy * dt;
       if (walkable(Math.round(nx), Math.round(m.y)) && tileAt(Math.round(nx), Math.round(m.y)) !== B.DOOR) m.x = nx;
       if (walkable(Math.round(m.x), Math.round(ny)) && tileAt(Math.round(m.x), Math.round(ny)) !== B.DOOR) m.y = ny;
@@ -486,29 +486,10 @@
   }
   function drawMob(m, tMs) {
     const c = isoPt(m.x + 0.5, m.y + 0.5), X = Math.round(c[0]), Y = Math.round(c[1]);
-    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(X, Y, 5, 2.5, 0, 0, 7); ctx.fill();
-    const col = m.flash > 0 ? "#ffffff" : m.col;
-    if (m.kind === 0) {
-      const sq = Math.max(0, Math.sin(m.hop * 5)) * 3;
-      ctx.fillStyle = mulHex(col, 0.7); ctx.fillRect(X - 5, Y - 6 - sq, 10, 6);
-      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 8 - sq, 8, 7);
-      ctx.fillStyle = "#1b2a1b"; ctx.fillRect(X - 2, Y - 6 - sq, 1, 2); ctx.fillRect(X + 1, Y - 6 - sq, 1, 2);
-    } else if (m.kind === 1) {
-      const fl = Math.sin(tMs / 200 + m.x) * 1.5;
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 15 + fl, 8, 11);
-      ctx.fillRect(X - 5, Y - 6 + fl, 2, 3); ctx.fillRect(X - 1, Y - 5 + fl, 2, 3); ctx.fillRect(X + 3, Y - 6 + fl, 2, 3);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#ffeb3b"; ctx.fillRect(X - 2, Y - 12 + fl, 1, 1); ctx.fillRect(X + 1, Y - 12 + fl, 1, 1);
-    } else {
-      ctx.fillStyle = mulHex(col, 0.7); ctx.fillRect(X - 6, Y - 16, 12, 14);
-      ctx.fillStyle = col; ctx.fillRect(X - 5, Y - 17, 10, 8);
-      ctx.fillRect(X - 8, Y - 13, 3, 7); ctx.fillRect(X + 5, Y - 13, 3, 7);
-      ctx.fillStyle = "#ff7043"; ctx.fillRect(X - 3, Y - 14, 2, 1); ctx.fillRect(X + 1, Y - 14, 2, 1);
-    }
+    const top = window.HSCreatures.draw(m, X, Y, tMs);
     if (m.hp < m.maxHp) {
-      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - 7, Y - 22, 14, 3);
-      ctx.fillStyle = "#ef5350"; ctx.fillRect(X - 6, Y - 21, Math.round(12 * m.hp / m.maxHp), 1);
+      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - 7, top - 5, 14, 3);
+      ctx.fillStyle = "#ef5350"; ctx.fillRect(X - 6, top - 4, Math.round(12 * m.hp / m.maxHp), 1);
     }
   }
   function drawPlayer(tMs) {
