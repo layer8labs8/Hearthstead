@@ -193,6 +193,9 @@ func BuyPlot(cur realm, x, y int) {
 	if is.plotAt(x, y) != nil {
 		panic("there is already a plot there")
 	}
+	if planted[key(x, y)] {
+		panic("a tree grows there")
+	}
 	if len(is.Plots) >= v.maxPlots() {
 		panic("you have " + strconv.Itoa(v.maxPlots()) + " plots, your limit; ExpandFarm for more")
 	}

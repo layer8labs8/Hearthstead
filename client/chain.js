@@ -127,6 +127,7 @@
     S.sites = live.sites;
     if (live.story && window.HSStory) window.HSStory.sync(live.story);
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
+    S.planted = {}; for (const [x, y] of live.planted || []) S.planted[key(x, y)] = true;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     S.vblocks = live.vblocks || [];
     if (window.HSBlocks) window.HSBlocks.invalidate();
@@ -177,7 +178,7 @@
       res: me.res, iron: me.iron, rep: me.rep,
       parts: me.parts || [0, 0, 0], tools: me.tools || [0, 0, 0, 0],
       job: me.job || 0, jobEnd: me.jobEnd || 0,
-      stamina: me.energy, staminaAt: Date.now(), sleptAt: me.sleptAt || 0, drankAt: me.drankAt || 0,
+      stamina: me.energy, staminaAt: Date.now(), sleptAt: me.sleptAt || 0, drankAt: me.drankAt || 0, saplings: me.saplings || 0,
     });
     RULES.maxEnergy = me.maxEnergy;
     S.player.maxPlots = me.maxPlots;
@@ -301,6 +302,7 @@
       case "forage": return call("Forage", []);
       case "plant": return call("Plant", [D.crops[args[0]].name, args[1], args[2]]);
       case "buyPlot": return call("BuyPlot", args);
+      case "plantTree": return call("PlantTree", args);
       case "sell": return call("Sell", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].gold]);
       case "cook": return call("Cook", [D.crops[args[0]].name, got[0][1] / D.crops[args[0]].food]);
       case "upgradeDepot": return call("UpgradeDepot", []);

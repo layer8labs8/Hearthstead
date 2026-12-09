@@ -33,6 +33,7 @@ type Villager struct {
 	ExtraPlots    int               // 0..2 (+2 max crop plots each)
 	ExtraEnergy   int               // 0..2 (+1 daily energy each)
 	TreesChopped  int64
+	Saplings      int64 // saplings in your bag, ready to plant
 	RocksMined    int64
 	Rep           int64 // reputation from helping the town
 	Given         Bundle

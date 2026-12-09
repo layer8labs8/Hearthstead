@@ -64,6 +64,7 @@ func reset() {
 	mailboxes = map[address][]ChatMessage{}
 	townMotto = ""
 	stumps = map[int]time.Time{}
+	planted = map[int]bool{}
 	minedRocks = map[int]time.Time{}
 	events = nil
 	sessions = map[address]*Session{}

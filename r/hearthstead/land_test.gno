@@ -178,3 +178,30 @@ func TestDrinkAtWater(cur realm, t *testing.T) {
 	eq(t, "drinking restores stamina", int64(v.staminaNow(time.Now())), int64(before+drinkGain))
 	mustAbort(t, "not thirsty", func() { Drink(cross(cur)) })
 }
+
+func TestPlantATree(cur realm, t *testing.T) {
+	reset()
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Join(cross(cur), "Alice")
+	settle(alice)
+	x, y := farmTile(alice, 0)
+	mustAbort(t, "no sapling", func() { PlantTree(cross(cur), x, y) })
+	villagers[alice].Saplings = 1
+	PlantTree(cross(cur), x, y)
+	eq(t, "sapling used", villagers[alice].Saplings, 0)
+	if !isTree(x, y) || treeStage(x, y, time.Now()) != 0 {
+		t.Fatal("a planted tree starts as a young sapling")
+	}
+	mustAbort(t, "no sapling", func() { PlantTree(cross(cur), x, y) })
+	villagers[alice].Saplings = 1
+	mustAbort(t, "a tree already grows there", func() { PlantTree(cross(cur), x, y) })
+	mustAbort(t, "a tree grows there", func() { BuyPlot(cross(cur), x, y) })
+	mustAbort(t, "regrowing", func() { Chop(cross(cur), x, y) })
+	stumps[key(x, y)] = time.Now().Add(-time.Second)
+	if Chop(cross(cur), x, y) <= 0 {
+		t.Fatal("a grown planted tree gives wood")
+	}
+	if !strings.Contains(renderAPILive("Alice", time.Now()), `"planted":[[`) || !strings.Contains(renderAPILive("Alice", time.Now()), `"saplings":`) {
+		t.Fatal("planted trees reach the client")
+	}
+}

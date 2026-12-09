@@ -362,7 +362,8 @@
       I.screen();
       const open = (dx, dy) => { const o = blockAt(x + dx, y + dy); return !(o && WALL_KINDS.has(o.k) && o.k !== 9); };
       const c = BREAK_COLORS[b.k], f = night ? 0.55 : 1;
-      I.faces(x, y, h, h, tint(c, 0.78 * f), tint(c, 0.58 * f), open(0, 1), open(1, 0));
+      const F = I.front();
+      I.faces(x, y, h, h, tint(c, 0.78 * f), tint(c, 0.58 * f), open(F.L[0], F.L[1]), open(F.R[0], F.R[1]));
       return;
     }
     paint(ctx, b.k, X, Y, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
@@ -598,6 +599,12 @@
         if (isleChar(x, y) === "H") lights.push({ cx: window.HSIso.top(x, y)[0] + 8 * px, cy: window.HSIso.top(x, y)[1] + 10 * px, rad: 2.8 * ts, warm: 0.12 });
       }
     }
+    // Camp fires
+    if (window.HSLand) for (const c of window.HSLand.camps()) {
+      const t = window.HSIso.top(c.x, c.y);
+      if (t[0] < -200 || t[1] < -200 || t[0] > cw + 200 || t[1] > ch + 200) continue;
+      lights.push({ cx: t[0] + 8 * px, cy: t[1] + 8 * px, rad: 3.4 * ts * (0.95 + 0.06 * Math.sin(tMs / 110 + c.x)), warm: 0.2 });
+    }
     // 3. Soft lantern aura around the player (brighter when holding a light block!)
     if (S.player) {
       const m = activeMode();
@@ -614,7 +621,7 @@
     // Punch light holes out of the midnight darkness overlay
     lightCtx.globalCompositeOperation = "source-over";
     lightCtx.clearRect(0, 0, cw, ch);
-    lightCtx.fillStyle = "rgba(8, 13, 36, 0.56)";
+    lightCtx.fillStyle = "rgba(10, 11, 22, 0.5)";
     lightCtx.fillRect(0, 0, cw, ch);
 
     lightCtx.globalCompositeOperation = "destination-out";

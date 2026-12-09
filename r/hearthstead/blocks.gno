@@ -182,6 +182,9 @@ func placeBlockWithText(v *Villager, k int, text string, x, y int) {
 	if p := parcelOf(v.Addr); p != nil && islandOf(v.Addr).plotAt(x, y) != nil {
 		panic("there is a plot there")
 	}
+	if planted[key(x, y)] {
+		panic("a tree grows there")
+	}
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}

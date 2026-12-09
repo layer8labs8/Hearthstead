@@ -126,7 +126,7 @@
   const lightAt = (x, y) => Math.min(1, light[y * DW + x] + lanternAt(x, y));
 
   // ------------------------------------------------------------ you, the creatures, and what you are doing
-  let active = false, slot = 1, cave = { ts: 16, A: 10 };
+  let savedRot = 0, active = false, slot = 1, cave = { ts: 16, A: 10 };
   const pl = { x: SX, y: SY, path: [], face: [0, 1], hp: 20, maxHp: 20, invuln: 0, swing: 0, moving: false };
   const keys = new Set();
   let mouse = { x: 0, y: 0, inside: false }, job = null, mobs = [], spawnT = 3, fx = [], syncT = 0, fade = 0, campShown = -1;
@@ -435,7 +435,7 @@
   }
   function drawBench(x, y, f) {
     const A = cave.A, H = Math.round(A * 0.45);
-    const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+    const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
     poly([P(x + 0.15, y + 0.2, H), P(x + 0.85, y + 0.2, H), P(x + 0.85, y + 0.8, H), P(x + 0.15, y + 0.8, H)], dim("#b9834c", f));
     poly([P(x + 0.15, y + 0.8, H), P(x + 0.85, y + 0.8, H), P(x + 0.85, y + 0.8, 0), P(x + 0.15, y + 0.8, 0)], dim("#8a5a32", f));
     poly([P(x + 0.85, y + 0.2, H), P(x + 0.85, y + 0.8, H), P(x + 0.85, y + 0.8, 0), P(x + 0.85, y + 0.2, 0)], dim("#6e4726", f));
@@ -629,6 +629,7 @@
   function enter() {
     if (!S.player || active) return;
     if (!ready) buildWorld();
+    savedRot = ROT; ROT = 0; // the cave is always seen from the same side
     active = true; keys.clear(); fade = 1;
     Object.assign(pl, { x: SX, y: SY, path: [], then: null, face: [0, 1] });
     job = null; mobs = []; spawnT = 4;
@@ -641,6 +642,7 @@
   function exit() {
     if (!active) return;
     flush(true);
+    ROT = savedRot;
     active = false; keys.clear();
     $("#deep-hud").classList.add("hidden");
     $("#hud").classList.remove("hidden");
@@ -668,7 +670,7 @@
   // drawn in the valley: a timber headframe over a dark shaft, with the ladder's top
   function drawEntrance(x, y, night, tMs) {
     const A = ISO.A, lit = night ? 0.6 : 1;
-    const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+    const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
     poly([P(x + 0.15, y + 0.15, 0), P(x + 0.85, y + 0.15, 0), P(x + 0.85, y + 0.85, 0), P(x + 0.15, y + 0.85, 0)], "#100c0a");
     poly([P(x + 0.15, y + 0.85, 0), P(x + 0.85, y + 0.85, 0), P(x + 0.85, y + 0.85, -3), P(x + 0.15, y + 0.85, -3)], "#2a1d14");
     const wood = mulHex("#7a5230", lit), dark = mulHex("#5a3a20", lit);

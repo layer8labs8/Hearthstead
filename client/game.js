@@ -31,7 +31,8 @@ const ISL = D.island, IW = 0, IH = 0;
 let ISLE = null; // there are no islands any more: everyone lives in the one world
 const isleChar = () => "~";
 const inWorld = (x, y) => window.HSLand.inWorld(x, y);
-const terrainAt = (x, y) => window.HSLand.terrain(x, y);
+// a tree somebody planted turns its grass tile into forest
+const terrainAt = (x, y) => (typeof S !== "undefined" && S && S.planted && S.planted[y * 256 + x]) ? T.FOREST : window.HSLand.terrain(x, y);
 const landmarkAt = (x, y) => window.HSLand.landmark(x, y);
 const key = (x, y) => y * W + x;
 const dist = (x1, y1, x2, y2) => Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
@@ -43,9 +44,9 @@ const hash = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 6682
 // ---------------------------------------------------------------- colours
 function shade(hex) {
   if (!hex || hex.length !== 7) return hex;
-  const r = Math.floor(parseInt(hex.slice(1, 3), 16) * 45 / 100);
-  const g = Math.floor(parseInt(hex.slice(3, 5), 16) * 50 / 100);
-  const b = Math.min(255, Math.floor(parseInt(hex.slice(5, 7), 16) * 60 / 100) + 30);
+  const r = Math.floor(parseInt(hex.slice(1, 3), 16) * 52 / 100);
+  const g = Math.floor(parseInt(hex.slice(3, 5), 16) * 56 / 100);
+  const b = Math.min(255, Math.floor(parseInt(hex.slice(5, 7), 16) * 64 / 100) + 8);
   return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 function paletteFor(level, season, night) {
@@ -155,7 +156,7 @@ function demoTown() {
 function newWorld() {
   const now = Date.now();
   const s = {
-    buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [],
+    buildings: [], sites: [], stumps: {}, planted: {}, mined: {}, vblocks: [], deep: [],
     town: demoTown(), chat: [["Mira", "Welcome to Hearthstead! The old village is in ruins. Help us bring it back.", now - 90000], ["Tobin", "Grab an axe and chop some wood. Tab opens the menu.", now - 30000]],
     nextSite: 2, level: 2, treasury: [25, 15, 20, 12], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null,
   };
@@ -193,7 +194,7 @@ function newWorld() {
 }
 function newIsland() { return { owner: "", plots: [], blocks: [], produce: [0, 0, 0, 0], depotLevel: 1 }; }
 function emptyWorld() {
-  return { buildings: [], sites: [], stumps: {}, mined: {}, vblocks: [], deep: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
+  return { buildings: [], sites: [], stumps: {}, planted: {}, mined: {}, vblocks: [], deep: [], town: null, chat: [], nextSite: 1, level: 1, treasury: [0, 0, 0, 0], player: null, npcs: [], log: [], at: "", home: newIsland(), visit: null };
 }
 let S = LIVE ? emptyWorld() : load() || newWorld();
 function load() {
@@ -202,6 +203,7 @@ function load() {
     if (!s || !s.buildings) return null;
     if (!s.vblocks) s.vblocks = [];
     if (!s.deep) s.deep = [];
+    if (!s.planted) s.planted = {};
     if (!s.town) s.town = demoTown();
     if (!s.chat) s.chat = [];
     if (s.player && !s.player.parts) s.player.parts = [0, 0, 0];
@@ -312,6 +314,8 @@ const Actions = {
     const wood = Math.max(1, Math.floor(Math.floor(10 * (100 + bp) / 100) * seasonPct("wood", now) / 100));
     S.player.res[R.WOOD] += wood;
     S.stumps[key(x, y)] = now + RULES.regrowSec * 1000;
+    // one tree in three drops a sapling
+    if (hash(x, y, Math.floor(now / 60000)) % 3 === 0) { S.player.saplings = (S.player.saplings || 0) + 1; toast("🌱 The tree dropped a sapling. Plant it on your land (Seeds menu)."); }
     return [[R.WOOD, wood]];
   },
   mine(x, y) {
@@ -403,6 +407,21 @@ const Actions = {
     p.res[R.FOOD] -= food;
     setStamina(energyLeft(now) + food * FOOD_STAMINA, now);
     return [[R.FOOD, -food]];
+  },
+  plantTree(x, y) {
+    if (!(S.player.saplings > 0)) throw new Error("You have no sapling. Chopping trees sometimes drops one.");
+    if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to plant.");
+    const land = window.HSLand.parcelAt(x, y);
+    if (!land || land.owner !== S.player.name) throw new Error("You can only plant trees on your own land.");
+    if (terrainAt(x, y) !== T.GRASS && terrainAt(x, y) !== T.FLOWERS) throw new Error("Trees go on grass.");
+    if (land.x === x && land.y === y) throw new Error("Your camp stands there.");
+    if ((window.HSBlocks && window.HSBlocks.solid(x, y)) || plotAt(x, y)) throw new Error("That tile is taken.");
+    S.player.saplings--;
+    S.planted[key(x, y)] = true;
+    S.stumps[key(x, y)] = Date.now() + RULES.regrowSec * 1000;
+    S.player.rep = (S.player.rep || 0) + 2;
+    mmVer = -1;
+    return [];
   },
   buyPlot(x, y) {
     const is = mustHome();
@@ -652,7 +671,24 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
 canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
-canvas.addEventListener("wheel", (e) => { scale = Math.max(2, Math.min(5, scale + (e.deltaY < 0 ? 1 : -1))); e.preventDefault(); }, { passive: false });
+canvas.addEventListener("wheel", (e) => { zoomBy(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
+// Camera: turn the world a quarter at a time, and zoom in or out.
+function zoomBy(d) { scale = Math.max(2, Math.min(6, scale + d)); }
+function turnCam(d) {
+  if (window.HSDeep && window.HSDeep.isActive()) return;
+  ROT = (ROT + d + 4) % 4;
+  toast(["Looking north-west", "Looking north-east", "Looking south-east", "Looking south-west"][ROT]);
+}
+addEventListener("keydown", (e) => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.key === "[") turnCam(-1);
+  else if (e.key === "]") turnCam(1);
+  else if (e.key === "=" || e.key === "+") zoomBy(1);
+  else if (e.key === "-" || e.key === "_") zoomBy(-1);
+});
+document.querySelectorAll("#camctl button").forEach((b) => {
+  b.onclick = () => { const a = b.dataset.cam; if (a === "l") turnCam(-1); if (a === "r") turnCam(1); if (a === "in") zoomBy(1); if (a === "out") zoomBy(-1); };
+});
 let cam = { x: 0, y: 0, ts: 48 };
 const tileFromEvent = (e) => pickTile(e.clientX, e.clientY);
 canvas.addEventListener("click", (e) => { if (S.player) clickTile(...tileFromEvent(e)); });
@@ -834,8 +870,9 @@ function openBuild() {
 let placing = -1;
 function openSeeds() {
   const items = D.crops.map((c, i) => `<button data-c="${i}">${c.name}${i === selectedCrop ? " ✓" : ""}<small>seed ${c.seedCost} ${RES_ICON[c.seedRes]} · ${fmtDur(c.growSec * 1000)} · gives ${c.units}+ (cook ${c.food} ${RES_ICON[R.FOOD]} or sell ${c.gold} ${RES_ICON[R.GOLD]} each)</small></button>`).join("");
-  openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click one of your empty plots.</p><div class="grid">${items}</div><div class="actions"><button id="cancel">Close</button></div>`);
+  openModal(`<h2>🌱 Seeds</h2><p>Choose what to plant, then click one of your empty plots.</p><div class="grid">${items}</div><p>🌳 Saplings: <b>${S.player.saplings || 0}</b>. Chopping a tree sometimes drops one; a planted tree is fully grown in ${fmtDur(RULES.regrowSec * 1000)}.</p><div class="actions"><button id="cancel">Close</button><button id="tree"${S.player.saplings > 0 ? "" : " disabled"}>🌳 Plant a tree</button></div>`);
   $("#cancel").onclick = closeModal;
+  $("#tree").onclick = () => { closeModal(); startTree(); };
   document.querySelectorAll(".grid button").forEach((b) => b.addEventListener("click", () => { selectedCrop = Number(b.dataset.c); closeModal(); }));
 }
 function openChat() {
@@ -947,7 +984,13 @@ async function openChest() {
   save();
   showChest(c.streak, text);
 }
-let placingPlot = false;
+let placingPlot = false, placingTree = false;
+function startTree() {
+  if (!myLand()) { openClaim(); return; }
+  if (!(S.player.saplings > 0)) { toast("You have no sapling. Chop trees: one in three drops one.", true); return; }
+  placingTree = true; placingPlot = false;
+  toast("Click grass on your land to plant a tree (" + S.player.saplings + " saplings). Esc to cancel.");
+}
 function startPlot() {
   if (!myLand()) { openClaim(); return; }
   if (!atHome()) { toast("Go to your own land to lay plots.", true); return; }
@@ -996,7 +1039,7 @@ function update(dt) {
   if (keys.has("arrowup") || keys.has("w")) ky -= 1;
   if (keys.has("arrowdown") || keys.has("s")) ky += 1;
   // keys follow the screen: on the diamond grid "up" is one step back in both x and y
-  const mx = kx + ky, my = ky - kx;
+  const [mx, my] = unrotDir(kx + ky, ky - kx);
   p.moving = false;
   if (mx || my) {
     p.path = []; pending = null;
@@ -1063,15 +1106,39 @@ function update(dt) {
 // The valley is drawn as a 2.5D isometric diamond grid. The world itself stays
 // a flat tile map; only the projection changes.
 const ISO = { A: 30, ox: 0, oy: 0, ts: 48 };
-function isoPt(x, y) { return [ISO.ox + (x - y) * ISO.A, ISO.oy + (x + y) * ISO.A / 2]; }
-function isoTile(mx, my) {
+// The camera can look at the world from four sides (Q / E turn it). World
+// coordinates turn into "view" coordinates first; the view is then projected.
+let ROT = 0;
+const ROT_SPAN = 256;
+function rotP(x, y) { return ROT === 1 ? [ROT_SPAN - y, x] : ROT === 2 ? [ROT_SPAN - x, ROT_SPAN - y] : ROT === 3 ? [y, ROT_SPAN - x] : [x, y]; }
+function unrotP(vx, vy) { return ROT === 1 ? [vy, ROT_SPAN - vx] : ROT === 2 ? [ROT_SPAN - vx, ROT_SPAN - vy] : ROT === 3 ? [ROT_SPAN - vy, vx] : [vx, vy]; }
+function rotDir(dx, dy) { return ROT === 1 ? [-dy, dx] : ROT === 2 ? [-dx, -dy] : ROT === 3 ? [dy, -dx] : [dx, dy]; }
+function unrotDir(vx, vy) { return ROT === 1 ? [vy, -vx] : ROT === 2 ? [-vx, -vy] : ROT === 3 ? [-vy, vx] : [vx, vy]; }
+// the world directions of a tile's two visible sides (left face, right face)
+const frontL = () => unrotDir(0, 1), frontR = () => unrotDir(1, 0);
+function isoV(vx, vy) { return [ISO.ox + (vx - vy) * ISO.A, ISO.oy + (vx + vy) * ISO.A / 2]; }
+function isoPt(x, y) { const v = rotP(x, y); return isoV(v[0], v[1]); }
+function isoTileV(mx, my) {
   const vx = (mx - ISO.ox) / ISO.A, vy = (my - ISO.oy) / (ISO.A / 2);
   return [Math.floor((vx + vy) / 2), Math.floor((vy - vx) / 2)];
 }
+function tileOfView(vx, vy) { const w = unrotP(vx + 0.5, vy + 0.5); return [Math.floor(w[0]), Math.floor(w[1])]; }
+function isoTile(mx, my) { const v = isoTileV(mx, my); return tileOfView(v[0], v[1]); }
+// the view-space corner (smallest x and y) of world tile (x, y)
+function viewCorner(x, y) { const a = rotP(x, y), b = rotP(x + 1, y + 1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1])]; }
+// Things standing on a tile (houses, tents, benches) are drawn in the tile's own
+// frame, so they always show their front to the camera.
+let FRAME = null;
+function setFrame(x, y) { const v = viewCorner(x, y); FRAME = [x, y, v[0], v[1]]; }
+function objPt(wx, wy) { return FRAME ? isoV(FRAME[2] + wx - FRAME[0], FRAME[3] + wy - FRAME[1]) : isoPt(wx, wy); }
+const faceFlip = (f) => { if (!f) return false; const v = rotDir(f[0], f[1]); return v[0] - v[1] < 0; };
 // Top-left corner of a 16x16 sprite standing on a tile.
 function isoTop(x, y) { const c = isoPt(x + 0.5, y + 0.5); return [Math.round(c[0] - ISO.ts / 2), Math.round(c[1] + ISO.A * 0.3 - ISO.ts)]; }
-window.HSIso = { pt: isoPt, tile: isoTile, top: isoTop, A: () => ISO.A, ground: (dy) => groundXf(dy), screen: () => screenXf(), faces: (...a) => isoFaces(...a) };
-function groundXf(dy) { const s = 1 / ISO.ts; ctx.setTransform(ISO.A * s, ISO.A / 2 * s, -ISO.A * s, ISO.A / 2 * s, ISO.ox, ISO.oy + (dy || 0)); }
+window.HSIso = { pt: isoPt, obj: (x, y) => objPt(x, y), tile: isoTile, top: isoTop, A: () => ISO.A, ground: (dy) => groundXf(dy), screen: () => screenXf(), faces: (...a) => isoFaces(...a), front: () => ({ L: frontL(), R: frontR() }) };
+function groundXf(dy) {
+  const s = 1 / ISO.ts, o = isoPt(0, 0), u = isoPt(1, 0), v = isoPt(0, 1);
+  ctx.setTransform((u[0] - o[0]) * s, (u[1] - o[1]) * s, (v[0] - o[0]) * s, (v[1] - o[1]) * s, o[0], o[1] + (dy || 0));
+}
 function screenXf() { ctx.setTransform(1, 0, 0, 1, 0, 0); }
 function poly(pts, color) {
   ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
@@ -1080,7 +1147,7 @@ function poly(pts, color) {
 }
 // The two front faces of a tile whose top sits `top` px above the ground, `h` px tall.
 function isoFaces(x, y, top, h, left, right, doLeft, doRight) {
-  const L = isoPt(x, y + 1), B = isoPt(x + 1, y + 1), R = isoPt(x + 1, y);
+  const [vx, vy] = viewCorner(x, y), L = isoV(vx, vy + 1), B = isoV(vx + 1, vy + 1), R = isoV(vx + 1, vy);
   if (doLeft) poly([[L[0], L[1] - top], [B[0], B[1] - top], [B[0], B[1] - top + h], [L[0], L[1] - top + h]], left);
   if (doRight) poly([[B[0], B[1] - top], [R[0], R[1] - top], [R[0], R[1] - top + h], [B[0], B[1] - top + h]], right);
 }
@@ -1098,7 +1165,8 @@ function rockDepth(x, y) {
 }
 function rockHeight(x, y) { return Math.round(ISO.A * (0.6 + 0.42 * (rockDepth(x, y) - 1))); }
 function rockFace(x, y, top, h, left, ROCK, night) {
-  const P = left ? [isoPt(x, y + 1), isoPt(x + 1, y + 1)] : [isoPt(x + 1, y + 1), isoPt(x + 1, y)];
+  const [vx, vy] = viewCorner(x, y);
+  const P = left ? [isoV(vx, vy + 1), isoV(vx + 1, vy + 1)] : [isoV(vx + 1, vy + 1), isoV(vx + 1, vy)];
   const [a, b] = P;
   poly([[a[0], a[1] - top], [b[0], b[1] - top], [b[0], b[1] - top + h], [a[0], a[1] - top + h]], left ? ROCK[1] : ROCK[2]);
   ctx.fillStyle = left ? ROCK[2] : (night ? "#33373c" : "#4f545b");
@@ -1133,7 +1201,7 @@ function drawIsoHouse(x, y, b, night, tMs) {
   const wall = spec[0], roof = manor ? "#6a4c8c" : spec[1];
   const zb = (manor ? spec[2] * 1.4 : spec[2]) * A, zr = spec[3] * A;
   const i = 0.06, x0 = x + i, x1 = x + 1 - i, y0 = y + i, y1 = y + 1 - i, ym = y + 0.5;
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   const W = (k) => mulHex(wall, k * lit), R = (k) => mulHex(roof, k * lit);
   // body
   poly([P(x0, y1, 0), P(x1, y1, 0), P(x1, y1, zb), P(x0, y1, zb)], W(0.9));
@@ -1173,7 +1241,7 @@ function drawIsoHouse(x, y, b, night, tMs) {
 
 // A box from (x0,y0) to (x1,y1) on the ground, z0..z1 px high: front, side and top faces.
 function isoBox(x0, y0, x1, y1, z0, z1, color, lit, top) {
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], mulHex(color, 0.9 * lit));
   poly([P(x1, y1, z0), P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1)], mulHex(color, 0.7 * lit));
   poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top || mulHex(color, 1.08 * lit));
@@ -1181,7 +1249,7 @@ function isoBox(x0, y0, x1, y1, z0, z1, color, lit, top) {
 // Windmill, well and statue as small 3D models. Returns true when it drew the building.
 function drawIsoProp(x, y, b, night, tMs, pal, palKey) {
   const A = ISO.A, lit = night ? 0.55 : 1, ts = ISO.ts;
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   if (b.kind === K.WINDMILL) {
     const zb = 1.7 * A;
     isoBox(x + 0.2, y + 0.2, x + 0.8, y + 0.8, 0, zb, "#e3d5b3", lit);
@@ -1238,7 +1306,7 @@ function drawIsoRuin(x, y, s, night, tMs) {
     const b0 = isoPt(x0 + 0.1, y0 + 0.5), b1 = isoPt(x1 - 0.05, y0 + 0.3);
     ctx.beginPath(); ctx.moveTo(b0[0], b0[1] - base * 0.6); ctx.lineTo(b1[0], b1[1] - h * 1.05); ctx.stroke();
   }
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   for (const [vx, vz] of [[0.2, 0.5], [0.55, 0.2], [0.75, 0.6]]) poly([P(x0 + vx, y1, base * vz), P(x0 + vx + 0.09, y1, base * vz), P(x0 + vx + 0.09, y1, base * vz + A * 0.3), P(x0 + vx, y1, base * vz + A * 0.3)], mulHex("#4f7a3a", lit));
   if (prog > 0) {
     ctx.strokeStyle = mulHex("#8a5a32", lit); ctx.lineWidth = Math.max(2, A * 0.05);
@@ -1257,7 +1325,7 @@ function drawIsoRuin(x, y, s, night, tMs) {
 // A camp: a canvas tent with its flap open, a small fire and the chest.
 function drawCamp(x, y, camp, night, tMs) {
   const A = ISO.A, lit = night ? 0.6 : 1;
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   const mine = S.player && camp.owner === S.player.name;
   const cloth = mine ? "#d9c7a0" : "#b9a98a", side = mulHex(cloth, 0.78 * lit), front = mulHex(cloth, lit);
   const x0 = x - 0.15, x1 = x + 0.75, y0 = y - 0.1, y1 = y + 0.8, h = A * 1.5, my = (y0 + y1) / 2;
@@ -1294,7 +1362,7 @@ function drawLedgerStone(x, y, night, tMs) {
   isoBox(x + 0.18, y + 0.28, x + 0.82, y + 0.72, 0, A * 0.2, "#7d8288", lit);
   isoBox(x + 0.3, y + 0.42, x + 0.7, y + 0.58, A * 0.2, h, "#9aa0a8", lit);
   const k = 0.55 + 0.35 * Math.sin(tMs / 500);
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   for (let r = 0; r < 4; r++) {
     const z = A * 0.45 + r * A * 0.22;
     poly([P(x + 0.36, y + 0.58, z), P(x + 0.64, y + 0.58, z), P(x + 0.64, y + 0.58, z + A * 0.06), P(x + 0.36, y + 0.58, z + A * 0.06)], "rgba(255,214,107," + k + ")");
@@ -1307,7 +1375,7 @@ function drawIsoSite(x, y, s, night) {
   const prog = need ? Math.min(1, paid / need) : 0;
   const spec = ISO_HOUSES[s.kind] || ["#d8c8a8", "#8a5a32", 1.0, 0.6];
   const zb = spec[2] * A, i = 0.06, x0 = x + i, x1 = x + 1 - i, y0 = y + i, y1 = y + 1 - i;
-  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const P = (wx, wy, z) => { const q = objPt(wx, wy); return [q[0], q[1] - z]; };
   ctx.strokeStyle = mulHex("#8a5a32", lit); ctx.lineWidth = Math.max(2, A * 0.05);
   const post = (wx, wy) => { const a = P(wx, wy, 0), c = P(wx, wy, zb * 1.1); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); };
   post(x0, y0); post(x1, y0);
@@ -1339,13 +1407,13 @@ function standHeight(x, y) {
 // The tile under the mouse, letting tall things in front (trees, houses) catch the click.
 function pickTile(mx, my) {
   mx /= ZOOM; my /= ZOOM;
-  const base = isoTile(mx, my);
-  let best = base, bestD = -1e9;
+  const bv = isoTileV(mx, my);
+  let best = tileOfView(bv[0], bv[1]), bestD = -1e9;
   for (let k = 0; k <= 3; k++) for (const [dx, dy] of [[k, k], [k + 1, k], [k, k + 1]]) {
-    const x = base[0] + dx, y = base[1] + dy, h = standHeight(x, y);
+    const vx = bv[0] + dx, vy = bv[1] + dy, [x, y] = tileOfView(vx, vy), h = standHeight(x, y);
     if (!h) continue;
     const [cx, cy] = isoPt(x + 0.5, y + 0.5);
-    if (Math.abs(mx - cx) <= ISO.A * 0.6 && my <= cy + ISO.A * 0.3 && my >= cy - h && x + y > bestD) { best = [x, y]; bestD = x + y; }
+    if (Math.abs(mx - cx) <= ISO.A * 0.6 && my <= cy + ISO.A * 0.3 && my >= cy - h && vx + vy > bestD) { best = [x, y]; bestD = vx + vy; }
   }
   return best;
 }
@@ -1389,7 +1457,7 @@ function renderScene(tMs) {
   ISO.A = A; ISO.ts = ts;
   // An island fits on screen, so frame the whole island; the valley follows you.
   const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
-  const fx0 = focus[0] + 0.5, fy0 = focus[1] + 0.5;
+  const [fx0, fy0] = rotP(focus[0] + 0.5, focus[1] + 0.5);
   ISO.ox = Math.round(cw / 2 - (fx0 - fy0) * A);
   ISO.oy = Math.round(ch / 2 + ts * 0.3 - (fx0 + fy0) * A / 2);
   cam = { x: 0, y: 0, ts };
@@ -1475,11 +1543,12 @@ function renderScene(tMs) {
   }
 
   // earth cliffs where land meets water
+  const FL = frontL(), FR = frontR();
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const t = terrainAt(x, y);
       if (t === T.WATER || !onScreen(x, y)) continue;
-      const dl = wet(x, y + 1), dr = wet(x + 1, y);
+      const dl = wet(x + FL[0], y + FL[1]), dr = wet(x + FR[0], y + FR[1]);
       if (!dl && !dr) continue;
       const c = t === T.SAND ? SANDSIDE : DIRT;
       isoFaces(x, y, 0, Hw, c[0], c[1], dl, dr);
@@ -1496,7 +1565,9 @@ function renderScene(tMs) {
   if (window.HSNight) people.push(...window.HSNight.people());
   const byDepth = new Map();
   for (const pp of people) {
-    const d = Math.round(pp.who.px + pp.who.py);
+    const v = rotP(pp.who.px + 0.5, pp.who.py + 0.5);
+    pp.vd = v[0] + v[1] - 1; pp.vs = v[0] - v[1];
+    const d = Math.round(pp.vd);
     if (!byDepth.has(d)) byDepth.set(d, []);
     byDepth.get(d).push(pp);
   }
@@ -1504,20 +1575,27 @@ function renderScene(tMs) {
     ctx.fillStyle = "rgba(0,0,0,.2)";
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx / 2, 0, 0, 7); ctx.fill();
   };
-  for (let d = x0 + y0; d <= x1 + y1; d++) {
-    for (let x = Math.max(x0, d - y1); x <= Math.min(x1, d - y0); x++) {
-      const y = d - x;
+  const hidden = new Set();
+  const vcs = [isoTileV(0, 0), isoTileV(cw, 0), isoTileV(0, ch), isoTileV(cw, ch)];
+  const vx0 = Math.min(...vcs.map((c) => c[0])) - 2, vx1 = Math.max(...vcs.map((c) => c[0])) + 3;
+  const vy0 = Math.min(...vcs.map((c) => c[1])) - 2, vy1 = Math.max(...vcs.map((c) => c[1])) + 3;
+  for (let d = vx0 + vy0; d <= vx1 + vy1; d++) {
+    for (let vx = Math.max(vx0, d - vy1); vx <= Math.min(vx1, d - vy0); vx++) {
+      const vy = d - vx, [x, y] = tileOfView(vx, vy);
       if (!onScreen(x, y)) continue;
+      setFrame(x, y);
       const t = terrainAt(x, y);
       const [X, Y] = isoTop(x, y), [cx, cy] = isoPt(x + 0.5, y + 0.5);
       if (t === T.FOREST) {
-        const st = treeStage(x, y, now);
+        let st = treeStage(x, y, now);
+        if (st === 0 && S.planted[key(x, y)]) st = 1; // a planted tree starts as a sapling, not a stump
         const sway = st === 2 && (hash(x, y, 5) + Math.floor(tMs / 700)) % 7 === 0 ? px : 0;
         if (st === 2) shadow(cx, cy, A * 0.55);
         const tc = window.HSArt.tree(x, y, st, season, night), jx = (hash(x, y, 11) % 3) - 1, jy = (hash(x, y, 13) % 3) - 1;
         // trees standing in front of a villager turn see-through so nobody gets lost in the forest
-        const hide = people.some((pp) => { const q = pp.who; return x + y > q.px + q.py && x + y - (q.px + q.py) < 4 && Math.abs((x - y) - (q.px - q.py)) < 2.2; });
-        if (hide) ctx.globalAlpha = 0.4;
+        const behind = people.filter((pp) => d > pp.vd && d - pp.vd < 5 && Math.abs((vx - vy) - pp.vs) < 2.6);
+        behind.forEach((pp) => hidden.add(pp));
+        if (behind.length) ctx.globalAlpha = behind.some((pp) => pp.isPlayer) ? 0.28 : 0.45;
         ctx.drawImage(tc, Math.round(cx - tc.width / 2 + sway + jx), Math.round(cy - tc.height + 2 + jy));
         ctx.globalAlpha = 1;
         if (landmarkAt(x, y) === L.OAK && st === 2) sparkle(X, Y, tMs, "#f2c14e");
@@ -1533,7 +1611,8 @@ function renderScene(tMs) {
         ctx.fillStyle = night ? "#2a2e33" : "#53585f";
         if (hh % 3 === 0) ctx.fillRect(x * ts + 4 + hh % 6, y * ts + 6 + (hh >> 3) % 5, 4, 1);
         screenXf();
-        const hl = terrainAt(x, y + 1) === T.MOUNTAIN ? rockHeight(x, y + 1) : 0, hr = terrainAt(x + 1, y) === T.MOUNTAIN ? rockHeight(x + 1, y) : 0;
+        const lx = x + FL[0], ly = y + FL[1], rx = x + FR[0], ry = y + FR[1];
+        const hl = terrainAt(lx, ly) === T.MOUNTAIN ? rockHeight(lx, ly) : 0, hr = terrainAt(rx, ry) === T.MOUNTAIN ? rockHeight(rx, ry) : 0;
         if (hl < H) rockFace(x, y, H, H - hl, true, ROCK, night);
         if (hr < H) rockFace(x, y, H, H - hr, false, ROCK, night);
         const top = isoPt(x + 0.5, y + 0.5);
@@ -1601,10 +1680,24 @@ function renderScene(tMs) {
       const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
       shadow(cx, cy + A * 0.12, 4 * px);
       const img = avatarSprite(v.look, night, frame, toolTierOf(v));
-      if (v.face && v.face[0] - v.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+      if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
       nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
+  }
+
+  FRAME = null;
+  // anyone behind trees shows through them
+  for (const pp of hidden) {
+    const v = pp.who;
+    if (pp.draw) { ctx.globalAlpha = 0.6; pp.draw(tMs); ctx.globalAlpha = 1; continue; }
+    const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
+    const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px;
+    const img = avatarSprite(v.look, night, v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0, toolTierOf(v));
+    ctx.globalAlpha = pp.isPlayer ? 0.7 : 0.5;
+    if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    ctx.globalAlpha = 1;
+    nameTag(v.name, cx, Y - 2, pp.isPlayer);
   }
 
   // effects
@@ -1649,6 +1742,10 @@ function renderScene(tMs) {
       if (ISO_HOUSES[placing]) drawIsoHouse(mouse.tx, mouse.ty, ghost, night, tMs);
       else if (!drawIsoProp(mouse.tx, mouse.ty, ghost, night, tMs, pal, palKey)) { const [gx, gy] = isoTop(mouse.tx, mouse.ty); ctx.drawImage(sprite(D.kinds.sprites[placing], pal, palKey), gx, gy, ts, ts); }
       ctx.globalAlpha = 1;
+    } else if (placingTree) {
+      label = "Plant a tree here (" + (S.player.saplings || 0) + " saplings)";
+      const lp = window.HSLand.parcelAt(mouse.tx, mouse.ty), tt = terrainAt(mouse.tx, mouse.ty);
+      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && !!lp && lp.owner === S.player.name && (tt === T.GRASS || tt === T.FLOWERS) && !plotAt(mouse.tx, mouse.ty) && !campAt(mouse.tx, mouse.ty);
     } else if (placingPlot) {
       label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
       const lp = window.HSLand.parcelAt(mouse.tx, mouse.ty), tt = terrainAt(mouse.tx, mouse.ty);
@@ -1851,6 +1948,10 @@ function reachThen(x, y, reach, go) {
   pending = { x, y, go };
 }
 clickTile = function (x, y) {
+  if (placingTree) {
+    reachThen(x, y, RULES.buildReach, () => { if (run("plantTree", x, y) && !(S.player.saplings > 0)) placingTree = false; });
+    return;
+  }
   if (placingPlot) {
     reachThen(x, y, RULES.buildReach, () => { if (run("buyPlot", x, y)) placingPlot = false; });
     return;
@@ -1865,6 +1966,7 @@ clickTile = function (x, y) {
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && placing >= 0) { placing = -1; toast("Building cancelled."); }
   if (e.key === "Escape" && placingPlot) { placingPlot = false; toast("Plot cancelled."); }
+  if (e.key === "Escape" && placingTree) { placingTree = false; toast("Planting cancelled."); }
 });
 
 // ---------------------------------------------------------------- loop

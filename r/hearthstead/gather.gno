@@ -20,6 +20,7 @@ const (
 
 var (
 	stumps     = map[int]time.Time{} // forest tile key -> full regrow timestamp
+	planted    = map[int]bool{}      // tiles where villagers planted a tree
 	minedRocks = map[int]time.Time{} // mountain tile key -> full regen timestamp
 )
 
@@ -85,8 +86,8 @@ func Chop(cur realm, x, y int) int64 {
 	if dist(v.X, v.Y, x, y) > GatherReach {
 		panic("stand within " + strconv.Itoa(GatherReach) + " tiles of the tree to chop")
 	}
-	if terrainAt(x, y) != TForest {
-		panic("there is no forest tree at " + coordName(x, y))
+	if !isTree(x, y) {
+		panic("there is no tree at " + coordName(x, y))
 	}
 	if treeStage(x, y, now) < 2 {
 		until := stumps[key(x, y)]
@@ -113,7 +114,12 @@ func Chop(cur realm, x, y int) int64 {
 	v.TreesChopped++
 	taskTick(v, TaskChop, 1, now)
 	stumps[key(x, y)] = now.Add(RegrowTime)
-	chain.Emit("Chop", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "wood", i64(wood))
+	// one tree in three drops a sapling you can plant on your own land
+	sapling := hash32(x, y, int(now.Unix()/60))%3 == 0
+	if sapling {
+		v.Saplings++
+	}
+	chain.Emit("Chop", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "wood", i64(wood), "sapling", jsonBool(sapling))
 	return wood
 }
 
@@ -174,4 +180,56 @@ func Mine(cur realm, x, y int) (int64, int64) {
 	minedRocks[key(x, y)] = now.Add(RegrowTime)
 	chain.Emit("Mine", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y), "stone", i64(stone), "iron", i64(iron))
 	return stone, iron
+}
+
+// isTree reports whether a tree grows on (x, y): forest, or one somebody planted.
+func isTree(x, y int) bool { return terrainAt(x, y) == TForest || planted[key(x, y)] }
+
+const maxPlanted = 3000
+
+// PlantTree plants one of your saplings on grass on your own land. It grows
+// into a full tree in RegrowTime, and then it can be chopped like any other.
+func PlantTree(cur realm, x, y int) {
+	v := mustVillager(caller())
+	now := time.Now()
+	if v.Saplings <= 0 {
+		panic("you have no sapling: chopping trees sometimes drops one")
+	}
+	mustOwnTile(v, x, y, "plant a tree")
+	if dist(v.X, v.Y, x, y) > BuildReach {
+		panic("stand within " + strconv.Itoa(BuildReach) + " tiles to plant a tree")
+	}
+	if t := terrainAt(x, y); t != TGrass && t != TFlowers {
+		panic("trees go on grass")
+	}
+	if planted[key(x, y)] {
+		panic("a tree already grows there")
+	}
+	if p := parcelOf(v.Addr); p != nil && p.CampX == x && p.CampY == y {
+		panic("your camp stands there")
+	}
+	if worldSolidAt(x, y) || islandOf(v.Addr).plotAt(x, y) != nil {
+		panic("that tile is taken")
+	}
+	if len(planted) >= maxPlanted {
+		panic("the island has all the trees it can hold")
+	}
+	v.Saplings--
+	planted[key(x, y)] = true
+	stumps[key(x, y)] = now.Add(RegrowTime)
+	addRep(v, 2)
+	chain.Emit("PlantTree", "villager", v.Addr.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y))
+}
+
+func plantedJSON() string {
+	s := "["
+	first := true
+	for k := range planted {
+		if !first {
+			s += ","
+		}
+		first = false
+		s += "[" + itoa(k%Span) + "," + itoa(k/Span) + "]"
+	}
+	return s + "]"
 }
