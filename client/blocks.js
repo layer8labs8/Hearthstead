@@ -339,6 +339,12 @@
     };
   }
 
+  function tint(hex, k) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+    return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
+  }
+
   function drawFloor(x, y, X, Y, ts, px, tMs, night) {
     const b = blockAt(x, y);
     if (!b || !FLOOR_KINDS.has(b.k)) return;
@@ -348,6 +354,17 @@
   function drawTile(x, y, X, Y, ts, px, tMs, night) {
     const b = blockAt(x, y);
     if (!b || FLOOR_KINDS.has(b.k)) return;
+    if (WALL_KINDS.has(b.k) && b.k !== 9 && window.HSIso) {
+      // Walls stand up as cubes on the isometric grid.
+      const I = window.HSIso, h = Math.round(I.A() * 0.95);
+      I.ground(-h);
+      paint(ctx, b.k, x * ts, y * ts, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
+      I.screen();
+      const open = (dx, dy) => { const o = blockAt(x + dx, y + dy); return !(o && WALL_KINDS.has(o.k) && o.k !== 9); };
+      const c = BREAK_COLORS[b.k], f = night ? 0.55 : 1;
+      I.faces(x, y, h, h, tint(c, 0.78 * f), tint(c, 0.58 * f), open(0, 1), open(1, 0));
+      return;
+    }
     paint(ctx, b.k, X, Y, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
   }
 
@@ -564,7 +581,7 @@
         if (!b || !KINDS[b.k] || !KINDS[b.k].light) continue;
         const flick = b.k === 3 ? 1 : 0.93 + 0.08 * Math.sin(tMs / 95 + x * 7 + y * 13);
         const rad = (b.k === 11 ? 4.4 : b.k === 3 ? 3.8 : 3.2) * ts * flick;
-        lights.push({ cx: sx(x) + 8 * px, cy: sy(y) + (b.k === 3 ? 4 : 7) * px, rad, warm: b.k === 11 ? 0.22 : 0.16 });
+        lights.push({ cx: window.HSIso.top(x, y)[0] + 8 * px, cy: window.HSIso.top(x, y)[1] + (b.k === 3 ? 4 : 7) * px, rad, warm: b.k === 11 ? 0.22 : 0.16 });
       }
     }
     // 2. Lit building windows (Houses, Taverns, Town Halls, Chapels, Island house)
@@ -572,13 +589,13 @@
       for (const b of S.buildings) {
         if (b.x < x0 - 2 || b.x > x1 + 2 || b.y < y0 - 2 || b.y > y1 + 2) continue;
         if (b.kind === K.HOUSE || b.kind === K.TAVERN || b.kind === K.TOWNHALL || b.kind === K.CHAPEL) {
-          lights.push({ cx: sx(b.x) + 8 * px, cy: sy(b.y) + 10 * px, rad: 2.5 * ts, warm: 0.11 });
+          lights.push({ cx: window.HSIso.top(b.x, b.y)[0] + 8 * px, cy: window.HSIso.top(b.x, b.y)[1] + 10 * px, rad: 2.5 * ts, warm: 0.11 });
         }
       }
     } else {
       // Island cottage glow
       for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
-        if (isleChar(x, y) === "H") lights.push({ cx: sx(x) + 8 * px, cy: sy(y) + 10 * px, rad: 2.8 * ts, warm: 0.12 });
+        if (isleChar(x, y) === "H") lights.push({ cx: window.HSIso.top(x, y)[0] + 8 * px, cy: window.HSIso.top(x, y)[1] + 10 * px, rad: 2.8 * ts, warm: 0.12 });
       }
     }
     // 3. Soft lantern aura around the player (brighter when holding a light block!)
@@ -587,8 +604,8 @@
       const holdingLight = typeof m === "number" && KINDS[m] && KINDS[m].light;
       const flick = holdingLight ? 0.95 + 0.06 * Math.sin(tMs / 100) : 1;
       lights.push({
-        cx: sx(S.player.px) + 8 * px,
-        cy: sy(S.player.py) + 8 * px,
+        cx: window.HSIso.top(S.player.px, S.player.py)[0] + 8 * px,
+        cy: window.HSIso.top(S.player.px, S.player.py)[1] + 8 * px,
         rad: (holdingLight ? 3.6 : 2.3) * ts * flick,
         warm: holdingLight ? 0.14 : 0.04,
       });

@@ -578,7 +578,7 @@ canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.c
 canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
 canvas.addEventListener("wheel", (e) => { scale = Math.max(2, Math.min(5, scale + (e.deltaY < 0 ? 1 : -1))); e.preventDefault(); }, { passive: false });
 let cam = { x: 0, y: 0, ts: 48 };
-const tileFromEvent = (e) => [Math.floor((e.clientX + cam.x) / cam.ts), Math.floor((e.clientY + cam.y) / cam.ts)];
+const tileFromEvent = (e) => isoTile(e.clientX, e.clientY);
 canvas.addEventListener("click", (e) => { if (S.player) clickTile(...tileFromEvent(e)); });
 canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (S.player) walkTo(...tileFromEvent(e)); });
 document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("click", () => {
@@ -885,11 +885,13 @@ let last = performance.now();
 function update(dt) {
   const p = S.player;
   if (!p) return;
-  let mx = 0, my = 0;
-  if (keys.has("arrowleft") || keys.has("a")) mx -= 1;
-  if (keys.has("arrowright") || keys.has("d")) mx += 1;
-  if (keys.has("arrowup") || keys.has("w")) my -= 1;
-  if (keys.has("arrowdown") || keys.has("s")) my += 1;
+  let kx = 0, ky = 0;
+  if (keys.has("arrowleft") || keys.has("a")) kx -= 1;
+  if (keys.has("arrowright") || keys.has("d")) kx += 1;
+  if (keys.has("arrowup") || keys.has("w")) ky -= 1;
+  if (keys.has("arrowdown") || keys.has("s")) ky += 1;
+  // keys follow the screen: on the diamond grid "up" is one step back in both x and y
+  const mx = kx + ky, my = ky - kx;
   p.moving = false;
   if (mx || my) {
     p.path = []; pending = null;
@@ -953,48 +955,104 @@ function update(dt) {
 }
 
 // ---------------------------------------------------------------- drawing
+// The valley is drawn as a 2.5D isometric diamond grid. The world itself stays
+// a flat tile map; only the projection changes.
+const ISO = { A: 30, ox: 0, oy: 0, ts: 48 };
+function isoPt(x, y) { return [ISO.ox + (x - y) * ISO.A, ISO.oy + (x + y) * ISO.A / 2]; }
+function isoTile(mx, my) {
+  const vx = (mx - ISO.ox) / ISO.A, vy = (my - ISO.oy) / (ISO.A / 2);
+  return [Math.floor((vx + vy) / 2), Math.floor((vy - vx) / 2)];
+}
+// Top-left corner of a 16x16 sprite standing on a tile.
+function isoTop(x, y) { const c = isoPt(x + 0.5, y + 0.5); return [Math.round(c[0] - ISO.ts / 2), Math.round(c[1] + ISO.A * 0.3 - ISO.ts)]; }
+window.HSIso = { pt: isoPt, tile: isoTile, top: isoTop, A: () => ISO.A, ground: (dy) => groundXf(dy), screen: () => screenXf(), faces: (...a) => isoFaces(...a) };
+function groundXf(dy) { const s = 1 / ISO.ts; ctx.setTransform(ISO.A * s, ISO.A / 2 * s, -ISO.A * s, ISO.A / 2 * s, ISO.ox, ISO.oy + (dy || 0)); }
+function screenXf() { ctx.setTransform(1, 0, 0, 1, 0, 0); }
+function poly(pts, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath(); ctx.fill();
+}
+// The two front faces of a tile whose top sits `top` px above the ground, `h` px tall.
+function isoFaces(x, y, top, h, left, right, doLeft, doRight) {
+  const L = isoPt(x, y + 1), B = isoPt(x + 1, y + 1), R = isoPt(x + 1, y);
+  if (doLeft) poly([[L[0], L[1] - top], [B[0], B[1] - top], [B[0], B[1] - top + h], [L[0], L[1] - top + h]], left);
+  if (doRight) poly([[B[0], B[1] - top], [R[0], R[1] - top], [R[0], R[1] - top + h], [B[0], B[1] - top + h]], right);
+}
+function diamond(x, y, stroke) {
+  const a = isoPt(x, y), b = isoPt(x + 1, y), c = isoPt(x + 1, y + 1), d = isoPt(x, y + 1);
+  ctx.strokeStyle = stroke; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); ctx.stroke();
+}
+
 function render(tMs) {
   const now = Date.now();
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  screenXf();
   ctx.imageSmoothingEnabled = false;
   const season = seasonAt(now);
   const night = nightOverride === null ? isNightNow() : nightOverride;
   const pal = paletteFor(S.level, season, night);
   const palKey = S.level + "-" + season + "-" + night;
-  const ts = TILE * scale;
+  const ts = TILE * scale, px = scale, A = Math.round(ts * 0.625);
+  ISO.A = A; ISO.ts = ts;
   // An island fits on screen, so frame the whole island; the valley follows you.
   const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
-  const camX = focus[0] * ts + ts / 2 - cw / 2, camY = focus[1] * ts + ts / 2 - ch / 2;
-  cam = { x: camX, y: camY, ts };
-  const x0 = Math.floor(camX / ts) - 1, y0 = Math.floor(camY / ts) - 1;
-  const x1 = Math.ceil((camX + cw) / ts) + 1, y1 = Math.ceil((camY + ch) / ts) + 1;
-  const sx = (x) => Math.round(x * ts - camX), sy = (y) => Math.round(y * ts - camY);
+  const fx0 = focus[0] + 0.5, fy0 = focus[1] + 0.5;
+  ISO.ox = Math.round(cw / 2 - (fx0 - fy0) * A);
+  ISO.oy = Math.round(ch / 2 + ts * 0.3 - (fx0 + fy0) * A / 2);
+  cam = { x: 0, y: 0, ts };
+  const cs = [isoTile(0, 0), isoTile(cw, 0), isoTile(0, ch), isoTile(cw, ch)];
+  const x0 = Math.min(...cs.map((c) => c[0])) - 2, x1 = Math.max(...cs.map((c) => c[0])) + 3;
+  const y0 = Math.min(...cs.map((c) => c[1])) - 2, y1 = Math.max(...cs.map((c) => c[1])) + 3;
+  const onScreen = (x, y) => {
+    const c = isoPt(x + 0.5, y + 0.5);
+    return c[0] > -ts * 1.5 && c[0] < cw + ts * 1.5 && c[1] > -ts * 0.6 && c[1] < ch + ts * 1.6;
+  };
 
   let grass = GRASS[season], road = ROAD[S.level];
   if (night) { grass = grass.map(shade); road = road.map(shade); }
   const water = [pal.W, pal.w], sand = night ? [shade("#e8d59a"), shade("#cdb877")] : ["#e8d59a", "#cdb877"];
+  const tone = (c) => night ? c.map(shade) : c;
+  const DIRT = tone(["#8a5a32", "#6b4426"]), SANDSIDE = tone(["#c9a86a", "#a98a50"]);
+  const ROCK = tone(["#a3a9b0", "#80868e", "#646a72"]);
   ctx.fillStyle = water[0];
   ctx.fillRect(0, 0, cw, ch);
 
   const structAt = (x, y) => { const b = buildingAt(x, y); return (b && b.kind !== K.BRIDGE) || !!siteAt(x, y); };
-  const px = scale;
-  // ground
+  const wet = (x, y) => terrainAt(x, y) === T.WATER && !(window.HSBlocks && window.HSBlocks.bridge(x, y)) && !buildingAt(x, y);
+  const Hw = Math.round(A * 0.32), Hm = Math.round(A * 0.6);
+
+  // water sits a step below the land
+  groundXf(Hw);
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      const t = terrainAt(x, y), X = sx(x), Y = sy(y);
+      if (terrainAt(x, y) !== T.WATER || !onScreen(x, y)) continue;
+      const X = x * ts, Y = y * ts;
+      const ph = Math.floor(tMs / 400 + hash(x, y, 9) % 4) % 4;
+      ctx.fillStyle = water[1];
+      ctx.fillRect(X + ((2 + ph) % 14) * px, Y + 4 * px, 4 * px, px);
+      ctx.fillRect(X + ((9 + ph) % 12) * px, Y + 10 * px, 5 * px, px);
+    }
+  }
+
+  // land tops, drawn flat through the projection so roads, plots and floors keep their art
+  groundXf(0);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (!onScreen(x, y)) continue;
+      const t = terrainAt(x, y), X = x * ts, Y = y * ts;
       if (t === T.WATER) {
-        const ph = Math.floor(tMs / 400 + hash(x, y, 9) % 4) % 4;
-        ctx.fillStyle = water[1];
-        ctx.fillRect(X + ((2 + ph) % 14) * px, Y + 4 * px, 4 * px, px);
-        ctx.fillRect(X + ((9 + ph) % 12) * px, Y + 10 * px, 5 * px, px);
         if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
+        const b = buildingAt(x, y);
+        if (b && b.kind === K.BRIDGE) ctx.drawImage(sprite(D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         continue;
       }
       if (ISLE && isleChar(x, y) === "J") { drawJetty(X, Y, px, night); continue; }
-      let ground = t === T.SAND ? sand : grass;
+      const ground = t === T.SAND ? sand : grass;
       ctx.fillStyle = ground[0];
-      ctx.fillRect(X, Y, ts, ts);
+      ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
       ctx.fillStyle = ground[1];
       const h = hash(x, y, 3);
       for (let i = 0; i < 4; i++) ctx.fillRect(X + ((h >> (i * 4)) % 15) * px, Y + ((h >> (i * 4 + 2)) % 15) * px, px, (i % 2 + 1) * px);
@@ -1014,29 +1072,57 @@ function render(tMs) {
       if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
     }
   }
+  screenXf();
 
-  // hover / reach highlight
-  const p = S.player;
-  if (p && mouse.inside) {
-    mouse.tx = Math.floor((mouse.x + camX) / ts); mouse.ty = Math.floor((mouse.y + camY) / ts);
+  // earth cliffs where land meets water
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const t = terrainAt(x, y);
+      if (t === T.WATER || !onScreen(x, y)) continue;
+      const dl = wet(x, y + 1), dr = wet(x + 1, y);
+      if (!dl && !dr) continue;
+      const c = t === T.SAND ? SANDSIDE : DIRT;
+      isoFaces(x, y, 0, Hw, c[0], c[1], dl, dr);
+    }
   }
 
-  // objects, row by row so things further down overlap things above
+  const p = S.player;
+  if (p && mouse.inside) [mouse.tx, mouse.ty] = isoTile(mouse.x, mouse.y);
+
+  // objects, back to front along the diagonals so nearer things overlap farther ones
   const people = [];
   if (p) people.push({ who: p, isPlayer: true });
   for (const n of S.npcs) if ((n.at || "") === (S.at || "")) people.push({ who: n });
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const t = terrainAt(x, y), X = sx(x), Y = sy(y);
+  const byDepth = new Map();
+  for (const pp of people) {
+    const d = Math.round(pp.who.px + pp.who.py);
+    if (!byDepth.has(d)) byDepth.set(d, []);
+    byDepth.get(d).push(pp);
+  }
+  const shadow = (cx, cy, rx) => {
+    ctx.fillStyle = "rgba(0,0,0,.2)";
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx / 2, 0, 0, 7); ctx.fill();
+  };
+  for (let d = x0 + y0; d <= x1 + y1; d++) {
+    for (let x = Math.max(x0, d - y1); x <= Math.min(x1, d - y0); x++) {
+      const y = d - x;
+      if (!onScreen(x, y)) continue;
+      const t = terrainAt(x, y);
+      const [X, Y] = isoTop(x, y), [cx, cy] = isoPt(x + 0.5, y + 0.5);
       if (t === T.FOREST) {
         const st = treeStage(x, y, now);
         const sway = st === 2 && (hash(x, y, 5) + Math.floor(tMs / 700)) % 7 === 0 ? px : 0;
+        if (st === 2) shadow(cx, cy, A * 0.5);
         ctx.drawImage(sprite(st === 2 ? "tree" : st === 1 ? "sapling" : "stump", pal, palKey), X + sway, Y, ts, ts);
         if (landmarkAt(x, y) === L.OAK && st === 2) sparkle(X, Y, tMs, "#f2c14e");
       } else if (t === T.MOUNTAIN) {
-        ctx.drawImage(sprite("mountain", pal, palKey), X, Y, ts, ts);
-        if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(X + 5 * px, Y + 9 * px, 6 * px, 5 * px); }
-        if (landmarkAt(x, y) === L.GOLD) sparkle(X, Y + 4 * px, tMs, "#f2c14e");
+        groundXf(-Hm);
+        ctx.fillStyle = ROCK[0]; ctx.fillRect(x * ts - 1, y * ts - 1, ts + 2, ts + 2);
+        screenXf();
+        isoFaces(x, y, Hm, Hm, ROCK[1], ROCK[2], terrainAt(x, y + 1) !== T.MOUNTAIN, terrainAt(x + 1, y) !== T.MOUNTAIN);
+        ctx.drawImage(sprite("mountain", pal, palKey), X, Y - Hm, ts, ts);
+        if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(X + 5 * px, Y - Hm + 9 * px, 6 * px, 5 * px); }
+        if (landmarkAt(x, y) === L.GOLD) sparkle(X, Y - Hm + 4 * px, tMs, "#f2c14e");
       } else if (t === T.FLOWERS) {
         ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
       }
@@ -1049,14 +1135,14 @@ function render(tMs) {
       }
       if (window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
       const b = buildingAt(x, y);
-      if (b && b.depot) ctx.drawImage(DEPOT_IMG, X, Y, ts, ts);
+      if (b && b.depot) { shadow(cx, cy, A * 0.55); ctx.drawImage(DEPOT_IMG, X, Y, ts, ts); }
       else if (b && b.chest) {
         const ready = atHome() && chestState().ready;
         ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
-      }
-      else if (b) {
+      } else if (b && b.kind !== K.BRIDGE) {
         const sp = b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind];
+        shadow(cx, cy, A * 0.7);
         ctx.drawImage(sprite(sp, pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
           ctx.save();
@@ -1075,29 +1161,35 @@ function render(tMs) {
         ctx.fillStyle = "#f2c14e"; ctx.fillRect(X + px, Y + 14 * px, Math.floor(14 * paid / need) * px, 2 * px);
       }
     }
-    for (const pp of people) {
+    const here = byDepth.get(d);
+    if (!here) continue;
+    for (const pp of here) {
       const v = pp.who;
-      if (Math.round(v.py) !== y) continue;
       const frame = v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
       const bob = v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
-      const X = sx(v.px), Y = sy(v.py) - 3 * px - bob;
-      ctx.fillStyle = "rgba(0,0,0,.22)";
-      ctx.beginPath(); ctx.ellipse(X + 8 * px, sy(v.py) + 13 * px, 4 * px, 1.5 * px, 0, 0, 7); ctx.fill();
+      const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
+      const X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
+      shadow(cx, cy + A * 0.12, 4 * px);
       const img = avatarSprite(v.look, night, frame, toolTierOf(v));
-      if (v.face && v.face[0] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
-      nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, X + ts / 2, Y - 2, pp.isPlayer);
-      if (v.say && now < v.say.until) bubble(v.say.text, X + ts / 2, Y - 14);
+      if (v.face && v.face[0] - v.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+      nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
+      if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
   }
 
   // effects
   for (const f of fx) {
     const a = 1 - (performance.now() - f.t0) / f.life;
-    if (f.kind === "chip") { ctx.globalAlpha = a; ctx.fillStyle = f.color; ctx.fillRect(sx(f.x), sy(f.y), px * 1.5, px * 1.5); }
+    if (f.kind === "chip") {
+      if (f.bx === undefined) { f.bx = f.x; f.by = f.y; }
+      const [bx, by] = isoPt(f.bx, f.by);
+      ctx.globalAlpha = a; ctx.fillStyle = f.color;
+      ctx.fillRect(bx + (f.x - f.bx) * A, by - A * 0.6 + (f.y - f.by) * A, px * 1.5, px * 1.5);
+    }
     if (f.kind === "text") {
       ctx.globalAlpha = Math.min(1, a * 2);
       const rise = (1 - a) * 24 * px / 3;
-      const tx = sx(f.x) + ts / 2, ty = sy(f.y) - rise;
+      const [tx, ty0] = isoPt(f.x + 0.5, f.y + 0.5), ty = ty0 - ts * 0.8 - rise;
       outlined(f.text, tx - 6 * px, ty, 14 + scale * 2, "#fff59d");
       if (f.res !== undefined) ctx.drawImage(RES_IMG[f.res], tx + 2 * px, ty - 10 - 2 * px, 8 * px, 8 * px);
     }
@@ -1109,13 +1201,12 @@ function render(tMs) {
   if (currentWeather === 2) snow(cw, ch, tMs);
   if (!ISLE && S.town && S.town.festivalEnd > now) drawFireworks(cw, ch, tMs);
   if (night) {
-    if (window.HSBlocks && window.HSBlocks.drawNightLight) window.HSBlocks.drawNightLight(ctx, cw, ch, sx, sy, ts, px, x0, y0, x1, y1, tMs, night);
+    if (window.HSBlocks && window.HSBlocks.drawNightLight) window.HSBlocks.drawNightLight(ctx, cw, ch, null, null, ts, px, x0, y0, x1, y1, tMs, night);
     else { ctx.fillStyle = "rgba(10,16,48,.18)"; ctx.fillRect(0, 0, cw, ch); }
   }
 
   // cursor highlight + ghost block preview on top
   if (p && mouse.inside && $("#modal").classList.contains("hidden")) {
-    const X = sx(mouse.tx), Y = sy(mouse.ty);
     let label, ok = true;
     let drewGhost = false;
     if (placing >= 0) {
@@ -1125,18 +1216,18 @@ function render(tMs) {
       label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
       ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
     } else {
-      if (window.HSBlocks && window.HSBlocks.drawGhost) drewGhost = window.HSBlocks.drawGhost(ctx, mouse.tx, mouse.ty, X, Y, ts, px, tMs, night);
+      if (window.HSBlocks && window.HSBlocks.drawGhost) {
+        groundXf(0);
+        drewGhost = window.HSBlocks.drawGhost(ctx, mouse.tx, mouse.ty, mouse.tx * ts, mouse.ty * ts, ts, px, tMs, night);
+        screenXf();
+      }
       const it = intentFor(mouse.tx, mouse.ty);
       label = it ? it.label : inWorld(mouse.tx, mouse.ty) ? (walkable(mouse.tx, mouse.ty) ? "Walk here" : D.world.terrainNames[terrainAt(mouse.tx, mouse.ty)]) : "";
       ok = !it || !it.go || it.reach >= 99 || nearPlayer(mouse.tx, mouse.ty, it.reach) || !!it.reach;
       const lm = landmarkAt(mouse.tx, mouse.ty);
       if (lm) label += " · ✨ " + D.world.landmarkNames[lm];
     }
-    if (!drewGhost) {
-      ctx.strokeStyle = ok ? "rgba(255,245,157,.95)" : "rgba(255,138,128,.95)";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(X + 1, Y + 1, ts - 2, ts - 2);
-    }
+    if (!drewGhost) diamond(mouse.tx, mouse.ty, ok ? "rgba(255,245,157,.95)" : "rgba(255,138,128,.95)");
     const tip = $("#tip");
     if (label) { tip.textContent = label + "  (" + mouse.tx + "," + mouse.ty + ")"; tip.style.left = mouse.x + 16 + "px"; tip.style.top = mouse.y + 12 + "px"; tip.classList.remove("hidden"); } else tip.classList.add("hidden");
   } else $("#tip").classList.add("hidden");

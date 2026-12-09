@@ -158,7 +158,7 @@
     if ((s.at === "home" && !atHome()) || (s.at === "valley" && ISLE)) return;
     const t = s.target();
     if (!t) return;
-    const x = t[0] * cam.ts - cam.x + cam.ts / 2, y = t[1] * cam.ts - cam.y - 6 - Math.abs(Math.sin(tMs / 250)) * 8;
+    const c = window.HSIso.pt(t[0] + 0.5, t[1] + 0.5), x = c[0], y = c[1] - cam.ts * 0.9 - Math.abs(Math.sin(tMs / 250)) * 8;
     ctx.save();
     ctx.fillStyle = "#ffe082"; ctx.strokeStyle = "#3e2412"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 11, y - 14); ctx.lineTo(x - 4, y - 14); ctx.lineTo(x - 4, y - 26); ctx.lineTo(x + 4, y - 26); ctx.lineTo(x + 4, y - 14); ctx.lineTo(x + 11, y - 14); ctx.closePath();
