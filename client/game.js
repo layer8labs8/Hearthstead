@@ -94,7 +94,9 @@ function sprite(name, pal, palKey) {
   return c;
 }
 function avatarRows(look, frame) {
-  const rows = D.avatar.rows[look.hair + "-" + look.hat + "-" + look.tool].slice();
+  const R = D.avatar.rows;
+  // 3D-only hats and tools have no pixel version; fall back to the plainest one that exists
+  const rows = (R[look.hair + "-" + look.hat + "-" + look.tool] || R[look.hair + "-0-" + look.tool] || R[look.hair + "-0-0"] || R["0-0-0"]).slice();
   if (frame === 1) { rows[13] = "......J...J....."; rows[14] = "......a...a....."; }
   if (frame === 2) { rows[13] = ".....J..J......."; rows[14] = ".....a..a......."; }
   return rows;
@@ -1355,6 +1357,39 @@ function drawIsoRuin(x, y, s, night, tMs) {
   ctx.fillText("📜", top[0], top[1] + bob);
   ctx.textAlign = "start";
 }
+// The progress bar (and a scroll over a ruin) above a 3D ruin or building site.
+function siteMarks(top, prog, ruin, x, tMs) {
+  const A = ISO.A, ty = top[1] - A * 0.35;
+  if (prog > 0 || !ruin) {
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(top[0] - A * 0.45, ty, A * 0.9, Math.max(4, A * 0.1));
+    ctx.fillStyle = "#f2c14e"; ctx.fillRect(top[0] - A * 0.45, ty, Math.floor(A * 0.9 * prog), Math.max(4, A * 0.1));
+  }
+  if (ruin) {
+    ctx.font = Math.round(A * 0.5) + "px serif"; ctx.textAlign = "center";
+    ctx.fillText("📜", top[0], ty - A * 0.15 + Math.sin(tMs / 500 + x) * 3);
+    ctx.textAlign = "start";
+  }
+}
+// A 4x4-tile overlay of light and dark grass blades (or sand grains), tinted by the palette below it.
+const GROUND_PAT = {};
+function groundPattern(sandy) {
+  const k = sandy ? "s" : "g";
+  if (GROUND_PAT[k]) return GROUND_PAT[k];
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  let s = sandy ? 99 : 7;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < (sandy ? 2600 : 3400); i++) {
+    const x = rnd() * 256, y = rnd() * 256, light = rnd() < 0.5;
+    g.fillStyle = light ? "rgba(255,255,220," + (0.05 + rnd() * 0.1) + ")" : "rgba(0,20,0," + (0.05 + rnd() * 0.11) + ")";
+    if (sandy) { g.fillRect(x, y, 1.3, 1.3); continue; }
+    const len = 2 + rnd() * 4, lean = (rnd() - 0.5) * 2;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + lean, y - len); g.lineTo(x + 0.9, y); g.fill();
+    // wrap the edges so the pattern tiles without seams
+    if (x > 250 || y < 6) { g.beginPath(); g.moveTo(x - (x > 250 ? 256 : 0), y + (y < 6 ? 256 : 0)); g.lineTo(x - (x > 250 ? 256 : 0) + lean, y + (y < 6 ? 256 : 0) - len); g.lineTo(x - (x > 250 ? 256 : 0) + 0.9, y + (y < 6 ? 256 : 0)); g.fill(); }
+  }
+  return (GROUND_PAT[k] = ctx.createPattern(c, "repeat"));
+}
 // A camp: a canvas tent with its flap open, a small fire and the chest.
 function drawCamp(x, y, camp, night, tMs) {
   const A = ISO.A, lit = night ? 0.6 : 1;
@@ -1491,6 +1526,7 @@ function renderScene(tMs) {
   const palKey = S.level + "-" + season + "-" + night;
   const ts = TILE * scale, px = scale, A = Math.round(ts * 0.625);
   ISO.A = A; ISO.ts = ts;
+  if (window.HSWorld3D) window.HSWorld3D.frame();
   // An island fits on screen, so frame the whole island; the valley follows you.
   const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
   const [fx0, fy0] = rotP(focus[0] + 0.5, focus[1] + 0.5);
@@ -1547,9 +1583,15 @@ function renderScene(tMs) {
       const ground = t === T.SAND ? sand : grass;
       ctx.fillStyle = ground[0];
       ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
-      ctx.fillStyle = ground[1];
-      const h = hash(x, y, 3);
-      for (let i = 0; i < 4; i++) ctx.fillRect(X + ((h >> (i * 4)) % 15) * px, Y + ((h >> (i * 4 + 2)) % 15) * px, px, (i % 2 + 1) * px);
+      // soft grass blades and slow patches of light and shade instead of pixel specks
+      const pat = groundPattern(t === T.SAND);
+      pat.setTransform(new DOMMatrix().scale(ts / 64));
+      ctx.imageSmoothingEnabled = true;
+      ctx.fillStyle = pat; ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
+      const patch = Math.sin(x * 0.37 + y * 0.21) + Math.sin(x * 0.13 - y * 0.41) * 0.8;
+      ctx.fillStyle = patch > 0 ? "rgba(255,250,200," + (patch * 0.05).toFixed(3) + ")" : "rgba(0,30,10," + (-patch * 0.06).toFixed(3) + ")";
+      ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
+      ctx.imageSmoothingEnabled = false;
       if (buildable(t)) {
         let isRoad = structAt(x, y);
         if (!isRoad) isRoad = [structAt(x - 1, y), structAt(x + 1, y), structAt(x, y - 1), structAt(x, y + 1)].filter(Boolean).length >= 2;
@@ -1627,13 +1669,14 @@ function renderScene(tMs) {
         let st = treeStage(x, y, now);
         if (st === 0 && S.planted[key(x, y)]) st = 1; // a planted tree starts as a sapling, not a stump
         const sway = st === 2 && (hash(x, y, 5) + Math.floor(tMs / 700)) % 7 === 0 ? px : 0;
-        if (st === 2) shadow(cx, cy, A * 0.55);
+        const w3 = window.HSWorld3D && window.HSWorld3D.ready() && st > 0; // 3D trees (world3d.js) bring their own shadow
+        if (st === 2 && !w3) shadow(cx, cy, A * 0.55);
         const tc = window.HSArt.tree(x, y, st, season, night), jx = (hash(x, y, 11) % 3) - 1, jy = (hash(x, y, 13) % 3) - 1;
         // trees standing in front of a villager turn see-through so nobody gets lost in the forest
         const behind = people.filter((pp) => d > pp.vd && d - pp.vd < 5 && Math.abs((vx - vy) - pp.vs) < 2.6);
         behind.forEach((pp) => hidden.add(pp));
         if (behind.length) ctx.globalAlpha = behind.some((pp) => pp.isPlayer) ? 0.28 : 0.45;
-        ctx.drawImage(tc, Math.round(cx - tc.width / 2 + sway + jx), Math.round(cy - tc.height + 2 + jy));
+        if (!(w3 && window.HSWorld3D.tree(ctx, x, y, st, cx + jx * 0.3 * px, cy + jy * 0.3 * px, ROT, A, night))) ctx.drawImage(tc, Math.round(cx - tc.width / 2 + sway + jx), Math.round(cy - tc.height + 2 + jy));
         ctx.globalAlpha = 1;
         if (landmarkAt(x, y) === L.OAK && st === 2) sparkle(X, Y, tMs, "#f2c14e");
       } else if (t === T.MOUNTAIN) {
@@ -1654,9 +1697,12 @@ function renderScene(tMs) {
         if (hr < H) rockFace(x, y, H, H - hr, false, ROCK, night);
         const top = isoPt(x + 0.5, y + 0.5);
         if (rockMined(x, y, now)) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(Math.round(top[0] - 3), Math.round(top[1] - H - 1), 6, 3); }
+        const hr3 = hash(x, y, 41);
+        if (!snowy && hr3 % 5 === 0 && window.HSWorld3D && window.HSWorld3D.ready()) window.HSWorld3D.deco(ctx, "r", hr3 % 12, top[0] + ((hr3 >> 4) % 5 - 2) * px, top[1] - H + A * 0.1, ROT, A, night);
         if (landmarkAt(x, y) === L.GOLD) sparkle(Math.round(top[0] - 8), Math.round(top[1] - H - 10), tMs, "#f2c14e");
       } else if (t === T.FLOWERS && !(window.HSBody && window.HSBody.onYard(x, y))) {
-        ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
+        const hf = hash(x, y, 43);
+        if (!(season !== 3 && window.HSWorld3D && window.HSWorld3D.ready() && window.HSWorld3D.deco(ctx, "f", hf % 9, cx + ((hf >> 5) % 5 - 2) * px, cy, ROT, A, night))) ctx.drawImage(sprite("flowers", pal, palKey), X, Y, ts, ts);
       }
       if (window.HSBody) window.HSBody.drawProp(x, y, night);
       const plot = plotAt(x, y);
@@ -1681,12 +1727,14 @@ function renderScene(tMs) {
         ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, X, Y + (ready ? Math.floor(tMs / 500) % 2 * px : 0), ts, ts);
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
       } else if (b && b.kind !== K.BRIDGE) {
-        if (b.kind !== K.FIELD) shadow(cx, cy, A * 0.7);
+        const h3d = window.HSWorld3D && window.HSWorld3D.ready() && window.HSWorld3D.has(b.kind);
+        if (b.kind !== K.FIELD && !h3d) shadow(cx, cy, A * 0.7);
         if (b.kind === K.FIELD) {
           const im = window.HSArt.plant(season === 3 ? 0 : season === 2 ? 2 : 1, "wheat", night);
           for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) { const q = isoPt(x + fx, y + fy); ctx.drawImage(im, Math.round(q[0] - im.width / 2), Math.round(q[1] - im.height + 1)); }
         } else if (drawIsoProp(x, y, b, night, tMs, pal, palKey)) { /* drawn */ } else if (ISO_HOUSES[b.kind]) {
-          const chim = drawIsoHouse(x, y, b, night, tMs);
+          const h3 = h3d ? window.HSWorld3D.house(ctx, b.kind, b.tier, cx, cy, ROT, A, night) : false;
+          const chim = h3 ? (Array.isArray(h3) ? h3 : null) : drawIsoHouse(x, y, b, night, tMs);
           if (chim) smoke(chim[0], chim[1], tMs + hash(x, y, 1) % 3000);
         } else ctx.drawImage(sprite(b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
@@ -1699,7 +1747,12 @@ function renderScene(tMs) {
 
       }
       const s = siteAt(x, y);
-      if (s) { shadow(cx, cy, A * 0.6); if (s.ruin) drawIsoRuin(x, y, s, night, tMs); else drawIsoSite(x, y, s, night); }
+      if (s) {
+        const need = s.need.reduce((a, b) => a + b, 0), prog = need ? Math.min(1, s.paid.reduce((a, b) => a + b, 0) / need) : 0;
+        const top = window.HSWorld3D && window.HSWorld3D.ready() && window.HSWorld3D.site(ctx, !!s.ruin, prog, x, y, cx, cy, ROT, A, night);
+        if (top) siteMarks(top, prog, !!s.ruin, x, tMs);
+        else { shadow(cx, cy, A * 0.6); if (s.ruin) drawIsoRuin(x, y, s, night, tMs); else drawIsoSite(x, y, s, night); }
+      }
       if (window.HSStory && !b && !s && x === window.HSStory.LEDGER_TILE[0] && y === window.HSStory.LEDGER_TILE[1] && !ISLE) { shadow(cx, cy, A * 0.5); drawLedgerStone(x, y, night, tMs); }
       if (b && b.ruin && window.HSStory && window.HSStory.unread(b.ruin - 1)) {
         ctx.font = Math.round(A * 0.6) + "px serif"; ctx.textAlign = "center";

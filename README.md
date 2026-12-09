@@ -175,7 +175,7 @@ r/hearthstead/       the realm (Gno 0.9, standard library only)
   render.gno         gnoweb pages
   api.gno, api_live.gno                            JSON and inter-realm API
   *_test.gno         tests
-client/              static web client (no server); 3D villagers in villager3d.js
+client/              static web client (no server); 3D villagers in villager3d.js, 3D houses and trees in world3d.js
 client/models/       Quaternius and KayKit models (CC0)
 tools/               agent, deploy, preview and export scripts
 docs/                demo script and images
@@ -237,6 +237,7 @@ Reads are free for players. In a test world with 1,000 villagers, the home page 
 ## Credits
 
 - Villagers, outfits, hair and animations: [Quaternius](https://quaternius.com) (CC0).
+- Houses, ruins, trees, rocks and flowers: Quaternius Medieval Village MegaKit and Stylized Nature MegaKit (CC0).
 - Axe and sword: [KayKit](https://kaylousberg.com) by Kay Lousberg (CC0).
 - 3D rendering: [three.js](https://threejs.org) (MIT).
 
