@@ -134,7 +134,7 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v7";
+const SAVE_KEY = "hearthstead-demo-v8";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.HOUSE, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
@@ -241,6 +241,7 @@ function setScene() {
 }
 function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
 function walkable(x, y) {
+  if (window.HSDeep && window.HSDeep.isEntrance(x, y)) return false;
   if (ISLE) return "sgJ".includes(isleChar(x, y)) && !(window.HSBlocks && window.HSBlocks.solid(x, y));
   const t = terrainAt(x, y);
   if (t === T.WATER) {
@@ -678,7 +679,7 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
 const MENU = [
   ["craft", "⚒️", "Craft", "R"], ["build", "🏗️", "Build", "B"], ["town", "🏛️", "Village", "M"], ["ledger", "📜", "Ledger", "J"],
   ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"],
-  ["deep", "⛏️", "Deep", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
+  ["deep", "⛏️", "Mine", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
   ["wardrobe", "👕", "Look", "C"], ["sfx", "🔊", "Sound", ""],
 ];
 function openMenu() {
@@ -699,6 +700,7 @@ function intentFor(x, y) {
   const now = Date.now();
   const farm = farmIntent(x, y, now);
   if (farm) return farm;
+  if (window.HSDeep && window.HSDeep.isEntrance(x, y)) return { label: "Climb down into the old mine", reach: 1, go: () => window.HSDeep.enter() };
   const told = window.HSStory && window.HSStory.intent(x, y);
   if (told) return told;
   const t = terrainAt(x, y);
@@ -1353,7 +1355,10 @@ function render(tMs) {
   if (view.width !== VIEW.w || view.height !== VIEW.h) { view.width = VIEW.w; view.height = VIEW.h; }
   deferredText = [];
   ctx = viewCtx; scale = 1;
-  try { renderScene(tMs); if (window.HSGuide) window.HSGuide.draw(tMs); }
+  try {
+    if (window.HSDeep && window.HSDeep.isActive()) window.HSDeep.drawScene(tMs);
+    else { renderScene(tMs); if (window.HSGuide) window.HSGuide.draw(tMs); }
+  }
   finally { scale = ZOOM; ctx = screenCtx; }
   const g = screenCtx;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1548,6 +1553,7 @@ function renderScene(tMs) {
       const b = buildingAt(x, y);
       const camp = campAt(x, y);
       if (camp) drawCamp(x, y, camp, night, tMs);
+      if (window.HSDeep && window.HSDeep.isEntrance(x, y)) window.HSDeep.drawEntrance(x, y, night, tMs);
       if (b && b.depot) { shadow(cx, cy, A * 0.55); ctx.drawImage(DEPOT_IMG, X, Y, ts, ts); }
       else if (b && b.chest) {
         const ready = atHome() && chestState().ready;
@@ -1866,7 +1872,7 @@ function frame(tMs) {
   last = tMs;
   if (window.HSDeep && window.HSDeep.isActive()) {
     while (dt > 0) { const step = Math.min(0.05, dt); window.HSDeep.update(step); dt -= step; }
-    window.HSDeep.render(tMs);
+    render(tMs);
   } else {
     while (dt > 0) { const step = Math.min(0.05, dt); update(step); dt -= step; }
     render(tMs);

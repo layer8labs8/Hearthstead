@@ -152,7 +152,7 @@ func TestExportClient(t *testing.T) {
 	for _, b := range deepBlockSpecs {
 		deepBlocks = append(deepBlocks, `{"name":`+strconv.Quote(b.Name)+`,"solid":`+jsonBool(b.Solid)+`,"light":`+itoa(b.Light)+`,"placeable":`+jsonBool(b.Placeable)+`,"cost":[`+i64(b.PlaceCost[0])+","+i64(b.PlaceCost[1])+","+i64(b.PlaceCost[2])+","+i64(b.PlaceCost[3])+`]}`)
 	}
-	sb.WriteString(`,"deep":{"w":` + itoa(DeepW) + `,"h":` + itoa(DeepH) + `,"spawnX":` + itoa(DeepSpawnX) + `,"seed":` + itoa(worldSeed) +
+	sb.WriteString(`,"deep":{"w":` + itoa(DeepW) + `,"h":` + itoa(DeepH) + `,"spawnX":` + itoa(DeepSpawnX) + `,"spawnY":` + itoa(DeepSpawnY) + `,"seed":` + itoa(worldSeed) +
 		`,"maxKills":` + itoa(MaxDeepKills) + `,"blocks":[` + strings.Join(deepBlocks, ",") + `],"mobs":` + jsonStrList(mobNames[:]) + `}`)
 
 	// Avatars: option names, colour tables and the assembled bitmap of every
@@ -166,7 +166,7 @@ func TestExportClient(t *testing.T) {
 		ruinList = append(ruinList, `{"kind":`+itoa(r.Kind)+`,"x":`+itoa(r.X)+`,"y":`+itoa(r.Y)+`,"need":[`+i64(r.Need[0])+`,`+i64(r.Need[1])+`,`+i64(r.Need[2])+`,`+i64(r.Need[3])+`]}`)
 	}
 	for _, c := range campSpecs {
-		campList = append(campList, `{"x":`+itoa(c.X)+`,"floor":`+itoa(c.Floor)+`,"half":`+itoa(c.Half)+`,"height":`+itoa(c.Height)+`}`)
+		campList = append(campList, `{"x":`+itoa(c.X)+`,"y":`+itoa(c.Y)+`,"half":`+itoa(c.Half)+`}`)
 	}
 	sb.WriteString(`,"story":{"letter":`+jsonStr(ilseLetter)+`,"lastEntry":`+jsonStr(lastEntry)+`,"pages":[`+strings.Join(pageList, ",")+`],"ruins":[`+strings.Join(ruinList, ",")+`],"camps":[`+strings.Join(campList, ",")+`],"fates":`+jsonStrList(fateText[:])+`,"voteHours":`+i64(int64(VoteWindow.Hours()))+`}`)
 	sb.WriteString(`,"avatar":{"options":[`)

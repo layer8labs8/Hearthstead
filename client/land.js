@@ -121,5 +121,5 @@
     return { w, h };
   }
 
-  window.HSLand = { terrain, landmark, inWorld, setLand, parcelAt, camps: () => camps, nextCell, campSpot, bounds, version: () => version, CELL, SPAN, SPAN_CELLS };
+  window.HSLand = { noiseP2, hash32, terrain, landmark, inWorld, setLand, parcelAt, camps: () => camps, nextCell, campSpot, bounds, version: () => version, CELL, SPAN, SPAN_CELLS };
 })();

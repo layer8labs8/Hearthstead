@@ -254,68 +254,16 @@
   }
   const unread = (i) => isBack(i) && !seen.has(i);
 
-  // Deephollow: breaking into a camp's walls finds its page (the realm does the same).
+  // Deephollow: breaking into a camp's plank walls finds its page (the realm does the same).
   function dug(x, y) {
     ST.camps.forEach((c, i) => {
-      if (x >= c.x - c.half - 1 && x <= c.x + c.half + 1 && y >= c.floor - c.height - 1 && y <= c.floor + 1) unlock(NR + i, S.player && S.player.name);
+      if (Math.abs(x - c.x) <= c.half + 1 && Math.abs(y - c.y) <= c.half + 1) unlock(NR + i, S.player && S.player.name);
     });
   }
-  function campTile(x, y, B) {
-    for (const c of ST.camps) {
-      if (x < c.x - c.half || x > c.x + c.half || y < c.floor - c.height || y > c.floor) continue;
-      if (y === c.floor) return B.PLANKS;
-      if (y === c.floor - 2 && (x === c.x - c.half + 1 || x === c.x + c.half - 1)) return B.TORCH;
-      if (y === c.floor - 1 && x === c.x - 2) return B.BENCH;
-      return B.AIR;
-    }
-    return -1;
-  }
-  const inCamp = (x, y) => ST.camps.findIndex((c) => x >= c.x - c.half && x <= c.x + c.half && y >= c.floor - c.height && y < c.floor);
-
-  // Notes in the camps, and the sleepers and the Heartseed in the root halls.
-  let campShown = -1;
-  function drawCamps(g, TS, cam, tMs, pl) {
-    ST.camps.forEach((c, i) => {
-      const sx = (c.x + 1) * TS - cam.x, sy = (c.floor - 1) * TS - cam.y;
-      if (sx < -400 || sx > g.canvas.width + 400 || sy < -300 || sy > g.canvas.height + 300) return;
-      const k = 0.5 + 0.4 * Math.sin(tMs / 400 + i);
-      const gr = g.createRadialGradient(sx + TS / 2, sy + TS / 2, 2, sx + TS / 2, sy + TS / 2, TS * 1.6);
-      gr.addColorStop(0, `rgba(255,230,140,${0.5 * k})`); gr.addColorStop(1, "rgba(255,230,140,0)");
-      g.fillStyle = gr; g.fillRect(sx - TS * 1.2, sy - TS * 1.2, TS * 3.4, TS * 3.4);
-      g.fillStyle = "#f6ecd0"; g.fillRect(sx + TS * 0.25, sy + TS * 0.45, TS * 0.5, TS * 0.4);
-      g.fillStyle = "#8a6a55"; g.fillRect(sx + TS * 0.32, sy + TS * 0.55, TS * 0.36, 2); g.fillRect(sx + TS * 0.32, sy + TS * 0.68, TS * 0.28, 2);
-      if (i === ST.camps.length - 1) {
-        // the Heartseed and the sleepers in its roots
-        const hx = c.x * TS - cam.x + TS / 2, hy = (c.floor - c.height + 1) * TS - cam.y;
-        const r = TS * (1.1 + 0.12 * Math.sin(tMs / 600));
-        const hg = g.createRadialGradient(hx, hy + TS, 4, hx, hy + TS, r * 3);
-        hg.addColorStop(0, "rgba(180,255,200,0.85)"); hg.addColorStop(0.35, "rgba(120,230,170,0.35)"); hg.addColorStop(1, "rgba(80,200,140,0)");
-        g.fillStyle = hg; g.beginPath(); g.arc(hx, hy + TS, r * 3, 0, 7); g.fill();
-        g.fillStyle = "#e9fff0"; g.beginPath(); g.ellipse(hx, hy + TS, r * 0.55, r * 0.7, 0, 0, 7); g.fill();
-        g.strokeStyle = "rgba(120,90,60,0.9)"; g.lineWidth = 3;
-        for (let k2 = -3; k2 <= 3; k2++) { g.beginPath(); g.moveTo(hx, hy + TS * 1.5); g.quadraticCurveTo(hx + k2 * TS * 0.8, hy + TS * 2.4, hx + k2 * TS * 1.6, (c.floor) * TS - cam.y); g.stroke(); }
-        if (state().fate !== 1) {
-          for (let s2 = 0; s2 < 6; s2++) {
-            const lx = (c.x - c.half + 1 + s2 * 2.6) * TS - cam.x, ly = c.floor * TS - cam.y - TS * 0.45;
-            if (Math.abs(lx - hx) < TS * 1.5) continue;
-            const look = { skin: s2 % 5, hair: (s2 * 2) % 5, hairColor: s2 % 6, shirt: (s2 * 3) % 8, pants: s2 % 8, hat: 0, gloves: 0, tool: 0 };
-            g.save(); g.translate(lx, ly); g.rotate(-Math.PI / 2); g.globalAlpha = 0.9;
-            g.drawImage(avatarSprite(look, true, 0, 0), -TS * 0.5, -TS * 0.9, TS, TS); g.restore();
-            g.fillStyle = "rgba(255,255,255,0.7)"; g.font = "12px monospace";
-            if (Math.floor(tMs / 900 + s2) % 3 === 0) g.fillText("z", lx + TS * 0.4, ly - TS * 0.3 - (tMs / 60 % 10));
-          }
-        }
-      }
-    });
-    // walking into a camp whose page is home shows it (once per visit)
-    if (pl) {
-      const ci = inCamp(Math.floor(pl.x), Math.floor(pl.y - 0.5));
-      if (ci >= 0 && ci !== campShown && isBack(NR + ci) && $("#modal").classList.contains("hidden")) {
-        campShown = ci;
-        if (ci === ST.camps.length - 1) openLedger(); else showPage(NR + ci);
-      }
-      if (ci < 0) campShown = -1;
-    }
+  // Stepping into a camp whose page is home shows it again.
+  function visitCamp(ci) {
+    if (!isBack(NR + ci) || !$("#modal").classList.contains("hidden")) return;
+    if (ci === ST.camps.length - 1) openLedger(); else showPage(NR + ci);
   }
   function showPage(i) {
     const p = ST.pages[i];
@@ -332,5 +280,5 @@
   const btn = document.querySelector('#bar button[data-act="ledger"]');
   if (btn) btn.addEventListener("click", openLedger);
 
-  window.HSStory = { state, sync, unlock, intent, unread, enter, openLedger, showLetter, dug, campTile, drawCamps, chooseFate, LEDGER_TILE, ruinPlace: (i) => ST.pages[i].place };
+  window.HSStory = { state, sync, unlock, intent, unread, enter, openLedger, showLetter, dug, visitCamp, chooseFate, LEDGER_TILE, ruinPlace: (i) => ST.pages[i].place };
 })();

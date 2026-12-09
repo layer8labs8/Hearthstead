@@ -11,27 +11,32 @@ func TestDeephollowGenAndBatchEdits(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
 
-	// Starter shelter exists cleanly at spawn (x=76..84, y=21..26)
-	if deepTileAt(80, 26) != DeepPlanks || deepTileAt(80, 25) != DeepBench || deepTileAt(77, 24) != DeepTorch {
-		t.Fatalf("starter shelter missing at spawn: floor=%d bench=%d torch=%d", deepTileAt(80, 26), deepTileAt(80, 25), deepTileAt(77, 24))
+	// The landing at the foot of the ladder is open floor; the rim is bedrock.
+	if deepTileAt(DeepSpawnX, DeepSpawnY) != DeepAir || deepTileAt(DeepSpawnX-1, DeepSpawnY-1) != DeepAir {
+		t.Fatal("the ladder landing should be open floor")
 	}
-	if deepTileAt(80, DeepH-1) != DeepBedrock {
-		t.Fatal("bottom row must be unbreakable bedrock")
+	if deepTileAt(DeepSpawnX, DeepH-1) != DeepBedrock || deepTileAt(0, 0) != DeepBedrock {
+		t.Fatal("the rim must be unbreakable bedrock")
 	}
 
-	// Find a natural stone block below spawn and dig it + place a torch + planks in one batched tx
-	stoneX, stoneY := 80, 35
-	for y := 30; y < 60; y++ {
-		if deepTileAt(80, y) == DeepStone {
-			stoneX, stoneY = 80, y
-			break
+	// Find natural stone near the ladder, dig it, and place planks and a torch in one batch.
+	stoneX, stoneY := -1, -1
+	for y := DeepSpawnY - 12; y < DeepH-2 && stoneX < 0; y++ {
+		for x := DeepSpawnX - 12; x < DeepSpawnX+12; x++ {
+			if deepTileAt(x, y) == DeepStone {
+				stoneX, stoneY = x, y
+				break
+			}
 		}
+	}
+	if stoneX < 0 {
+		t.Fatal("no stone near the ladder")
 	}
 	w0 := villagers[alice].Res[Wood]
 	s0 := villagers[alice].Res[Stone]
 	edits := strconv.Itoa(stoneX) + "," + strconv.Itoa(stoneY) + ",0;" +
-		"79,25," + strconv.Itoa(DeepPlanks) + ";" +
-		"81,25," + strconv.Itoa(DeepTorch)
+		"47,87," + strconv.Itoa(DeepPlanks) + ";" +
+		"49,87," + strconv.Itoa(DeepTorch)
 	n := DeepEdit(cross(cur), edits)
 	if n != 3 {
 		t.Fatalf("expected 3 edits applied, got %d", n)
@@ -47,19 +52,19 @@ func TestDeephollowGenAndBatchEdits(cur realm, t *testing.T) {
 	}
 
 	// Breaking placed blocks gives exact refund (no infinite resource exploit)
-	DeepEdit(cross(cur), "79,25,0;81,25,0")
+	DeepEdit(cross(cur), "47,87,0;49,87,0")
 	if villagers[alice].Res[Wood] != w0 {
 		t.Fatalf("expected exact wood refund %d, got %d", w0, villagers[alice].Res[Wood])
 	}
 
 	// Bedrock cannot be broken
 	mustAbort(t, "bedrock", func() {
-		DeepEdit(cross(cur), "80,"+strconv.Itoa(DeepH-1)+",0")
+		DeepEdit(cross(cur), "48,"+strconv.Itoa(DeepH-1)+",0")
 	})
 
 	// Ores cannot be placed directly
 	mustAbort(t, "cannot be placed", func() {
-		DeepEdit(cross(cur), "79,25,"+strconv.Itoa(DeepGold))
+		DeepEdit(cross(cur), "47,87,"+strconv.Itoa(DeepGold))
 	})
 
 	// API live exports deep edits array

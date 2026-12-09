@@ -7,25 +7,25 @@ import (
 	"time"
 )
 
-// Deephollow is Hearthstead's shared 2D side-view underground & block-building
-// world (160x72 blocks) that lives in the same Gno realm alongside the valley.
-//
-// Terrain (rolling grass hills, trees, dirt, stone, caverns, coal/iron/gold and
-// glowing hearthstone veins) is deterministically generated from pure integer
-// math; only player-modified blocks are stored in sparse deepEdits. Every dig
-// and block placement updates the villager's real Wood, Stone, Iron, and Gold
-// balances so Deephollow connects directly with Hearthstead's village economy.
+// Deephollow is the cave under the valley's mountains, entered by the old
+// mine. It is seen from above like the valley: 96x96 tiles of rock with
+// tunnels, halls and still pools carved by pure integer noise. Ores grow richer
+// the further you dig from the ladder. Only tiles players change are stored
+// (deepEdits). Every dig and every block placed changes the villager's real
+// Wood, Stone, Iron and Gold, so the cave feeds the village economy.
 
 const (
-	DeepW         = 160
-	DeepH         = 72
-	DeepSpawnX    = 80
-	MaxDeepEdits  = 4000
-	MaxDeepBatch  = 40
-	MaxDeepKills  = 15 // max rewarded monster defeats per UTC day
+	DeepW        = 96
+	DeepH        = 96
+	DeepSpawnX   = 48 // the ladder down from the mine
+	DeepSpawnY   = 88
+	MaxDeepEdits = 4000
+	MaxDeepBatch = 40
+	MaxDeepKills = 15 // max rewarded monster defeats per UTC day
 )
 
-// Side-view block IDs (shared identically with client/deep.js via data.js).
+// Block IDs (shared with client/deep.js via data.js). Air is open floor;
+// every solid block is a wall you can dig.
 const (
 	DeepAir = iota
 	DeepGrass
@@ -45,6 +45,7 @@ const (
 	DeepGlass
 	DeepBench
 	DeepBedrock
+	DeepWater
 	numDeepBlocks
 )
 
@@ -76,6 +77,7 @@ var deepBlockSpecs = [numDeepBlocks]DeepBlockSpec{
 	{Name: "glass", Solid: true, PlaceCost: Bundle{0, 1, 0, 0}, Placeable: true},
 	{Name: "workbench", Solid: false, PlaceCost: Bundle{3, 0, 0, 0}, Placeable: true},
 	{Name: "bedrock", Solid: true},
+	{Name: "water", Solid: true},
 }
 
 // Survival monster kinds in Deephollow.
@@ -99,154 +101,50 @@ func deepKey(x, y int) int { return y*DeepW + x }
 
 func inDeep(x, y int) bool { return x >= 0 && x < DeepW && y >= 0 && y < DeepH }
 
-// deepSurfaceY computes the deterministic surface elevation for column x
-// using pure integer math (bit-identical in client/deep.js).
-func deepSurfaceY(x int) int {
-	// Keep a gentle flat meadow right around spawn (74..86) for the starter cabin.
-	base := 26
-	// Integer wave built from two coarse hashes linearly interpolated.
-	x1 := x >> 3
-	f1 := x & 7
-	h1a := int(hash32(x1, 0, worldSeed+71)%9) - 4
-	h1b := int(hash32(x1+1, 0, worldSeed+71)%9) - 4
-	w1 := (h1a*(8-f1) + h1b*f1) / 8
-
-	x2 := x >> 2
-	f2 := x & 3
-	h2a := int(hash32(x2, 1, worldSeed+73)%5) - 2
-	h2b := int(hash32(x2+1, 1, worldSeed+73)%5) - 2
-	w2 := (h2a*(4-f2) + h2b*f2) / 4
-
-	y := base + w1 + w2
-	if x >= 74 && x <= 86 {
-		// Smoothly flatten spawn clearing to y = 26
-		y = 26
+// deepDepth is how far (x, y) lies from the ladder; ores get richer with it.
+func deepDepth(x, y int) int {
+	dx, dy := abs(x-DeepSpawnX), abs(y-DeepSpawnY)
+	if dx > dy {
+		return dx
 	}
-	if y < 18 {
-		y = 18
-	}
-	if y > 34 {
-		y = 34
-	}
-	return y
+	return dy
 }
 
-// deepTreeAt reports whether column x has a natural surface tree and its trunk height.
-func deepTreeAt(x int) (bool, int) {
-	if x < 4 || x > DeepW-5 || (x >= 73 && x <= 87) {
-		return false, 0
-	}
-	// Minimum 5-tile spacing by picking local maxima of a hash
-	h := hash32(x, 9, worldSeed+83)
-	if h%7 != 0 {
-		return false, 0
-	}
-	for dx := -3; dx <= 3; dx++ {
-		if dx != 0 && hash32(x+dx, 9, worldSeed+83)%7 == 0 && dx < 0 {
-			return false, 0
-		}
-	}
-	return true, 4 + int(h>>4)%3
-}
-
-// deepGenTile returns the base procedural block at (x, y) before player edits.
+// deepGenTile returns the generated block at (x, y) before player edits. It
+// must match client/deep.js exactly.
 func deepGenTile(x, y int) int {
-	if !inDeep(x, y) {
-		return DeepBedrock
-	}
-	if y >= DeepH-2 {
+	if !inDeep(x, y) || x < 2 || y < 2 || x >= DeepW-2 || y >= DeepH-2 {
 		return DeepBedrock
 	}
 	if k, ok := campTile(x, y); ok {
 		return k
 	}
-	// Cozy starter shelter right at spawn (x=76..84, ground y=26)
-	if x >= 76 && x <= 84 && y >= 21 && y <= 26 {
-		if y == 26 {
-			return DeepPlanks
-		}
-		if y == 21 {
-			return DeepPlanks
-		}
-		if (x == 76 || x == 84) && y >= 22 && y <= 25 {
-			if y == 25 || y == 24 {
-				return DeepDoor
-			}
-			return DeepLog
-		}
-		if y == 23 && (x == 78 || x == 82) {
-			return DeepGlass
-		}
-		if y == 24 && (x == 77 || x == 83) {
-			return DeepTorch
-		}
-		if y == 25 && x == 80 {
-			return DeepBench
+	d := deepDepth(x, y)
+	// the landing at the foot of the ladder, and the first tunnel north
+	if d <= 3 || (abs(x-DeepSpawnX) <= 1 && y >= DeepSpawnY-10 && y <= DeepSpawnY) {
+		return DeepAir
+	}
+	open := noiseP2(x, y, 3, worldSeed+91) > 600
+	if r := noiseP2(x, y, 4, worldSeed+93); r > 490 && r < 534 {
+		open = true // winding tunnels
+	}
+	if open {
+		if d > 8 && noiseP2(x, y, 4, worldSeed+95) > 700 {
+			return DeepWater
 		}
 		return DeepAir
 	}
-
-	surf := deepSurfaceY(x)
-	if y < surf {
-		// Check nearby surface trees (trunk and 3x2 / 5x2 leaf crown)
-		if has, th := deepTreeAt(x); has {
-			if y >= surf-th && y < surf {
-				return DeepLog
-			}
-		}
-		for tx := x - 2; tx <= x+2; tx++ {
-			has, th := deepTreeAt(tx)
-			if !has {
-				continue
-			}
-			ts := deepSurfaceY(tx)
-			top := ts - th
-			dx := abs(x - tx)
-			if y == top-2 && dx <= 1 {
-				return DeepLeaves
-			}
-			if (y == top-1 || y == top) && dx <= 2 {
-				return DeepLeaves
-			}
-		}
-		return DeepAir
-	}
-	if y == surf {
-		return DeepGrass
-	}
-	depth := y - surf
-	if depth <= 3+int(hash32(x, 3, worldSeed+79)%2) {
-		return DeepDirt
-	}
-
-	// Carve natural underground caverns below depth 7 using smooth cell noise
-	if depth >= 7 && y < DeepH-4 {
-		cx, cy := x>>2, y>>2
-		fx, fy := x&3, y&3
-		c00 := int(hash32(cx, cy, worldSeed+91) % 100)
-		c10 := int(hash32(cx+1, cy, worldSeed+91) % 100)
-		c01 := int(hash32(cx, cy+1, worldSeed+91) % 100)
-		c11 := int(hash32(cx+1, cy+1, worldSeed+91) % 100)
-		top := (c00*(4-fx) + c10*fx) / 4
-		bot := (c01*(4-fx) + c11*fx) / 4
-		v := (top*(4-fy) + bot*fy) / 4
-		if v > 69 {
-			return DeepAir
-		}
-	}
-
-	// Ore distribution by depth
 	h := hash32(x, y, worldSeed+97) % 1000
-	if depth >= 26 && h < 18 {
+	if d >= 50 && h < 18 {
 		return DeepCrystal
 	}
-	if depth >= 18 && h < 48 {
+	if d >= 34 && h < 48 {
 		return DeepGold
 	}
-	if depth >= 10 && h < 105 {
+	if d >= 18 && h < 105 {
 		return DeepIron
 	}
-	if depth >= 5 && h < 165 {
+	if d >= 6 && h < 165 {
 		return DeepCoal
 	}
 	return DeepStone
@@ -288,7 +186,7 @@ func setDeepTile(x, y, k int) {
 }
 
 // DeepEdit applies a semicolon-separated batch of "x,y,kind" edits to the shared
-// 160x72 Deephollow side-view world in a single low-fee transaction (up to 40
+// 96x96 Deephollow cave in a single low-fee transaction (up to 40
 // edits per call). Breaking blocks awards real Wood, Stone, Iron, and Gold;
 // placing blocks deducts their real material cost.
 func DeepEdit(cur realm, edits string) int {
@@ -333,6 +231,9 @@ func DeepEdit(cur realm, edits string) int {
 			// Dig / break block
 			if old == DeepBedrock {
 				panic("bedrock cannot be broken")
+			}
+			if old == DeepWater {
+				panic("you cannot dig water")
 			}
 			applyDeepMineReward(v, old)
 			setDeepTile(x, y, DeepAir)

@@ -121,13 +121,13 @@ var ruinSpecs = [numRuins]ruinSpec{
 
 // A camp the villagers left on their way down, carved into Deephollow.
 type campSpec struct {
-	X, Floor, Half, Height int
+	X, Y, Half int // a square room, walled with planks
 }
 
 var campSpecs = [numCamps]campSpec{
-	{X: 50, Floor: 40, Half: 5, Height: 3},
-	{X: 112, Floor: 54, Half: 5, Height: 3},
-	{X: 80, Floor: 67, Half: 8, Height: 5},
+	{X: 22, Y: 58, Half: 3},
+	{X: 74, Y: 46, Half: 3},
+	{X: 48, Y: 14, Half: 5},
 }
 
 type Unlock struct {
@@ -195,16 +195,17 @@ func unlockPage(i int, by []address, now time.Time) {
 // client/deep.js exactly.
 func campTile(x, y int) (int, bool) {
 	for _, c := range campSpecs {
-		if x < c.X-c.Half || x > c.X+c.Half || y < c.Floor-c.Height || y > c.Floor {
+		dx, dy := x-c.X, y-c.Y
+		if abs(dx) > c.Half || abs(dy) > c.Half {
 			continue
 		}
-		if y == c.Floor {
+		if abs(dx) == c.Half || abs(dy) == c.Half {
 			return DeepPlanks, true
 		}
-		if y == c.Floor-2 && (x == c.X-c.Half+1 || x == c.X+c.Half-1) {
+		if dy == 1-c.Half && abs(dx) == c.Half-1 {
 			return DeepTorch, true
 		}
-		if y == c.Floor-1 && x == c.X-2 {
+		if dx == -1 && dy == 0 {
 			return DeepBench, true
 		}
 		return DeepAir, true
@@ -219,7 +220,7 @@ func campFound(x, y int, v *Villager, now time.Time) {
 		if unlocked[numRuins+i] != nil {
 			continue
 		}
-		if x >= c.X-c.Half-1 && x <= c.X+c.Half+1 && y >= c.Floor-c.Height-1 && y <= c.Floor+1 {
+		if abs(x-c.X) <= c.Half+1 && abs(y-c.Y) <= c.Half+1 {
 			unlockPage(numRuins+i, []address{v.Addr}, now)
 		}
 	}

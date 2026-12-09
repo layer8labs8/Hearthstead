@@ -59,14 +59,10 @@ func TestDiggingIntoACampFindsItsPage(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
 	c := campSpecs[0]
-	if deepTileAt(c.X, c.Floor) != DeepPlanks || deepTileAt(c.X, c.Floor-1) != DeepAir {
+	if deepTileAt(c.X+c.Half, c.Y) != DeepPlanks || deepTileAt(c.X, c.Y) != DeepAir {
 		t.Fatal("camp room is not carved")
 	}
-	wx := c.X - c.Half - 1 // the rock just left of the room
-	wy := c.Floor - 1
-	if deepTileAt(wx, wy) == DeepAir {
-		t.Skip("camp wall is open air in this world")
-	}
+	wx, wy := c.X-c.Half, c.Y // the plank wall on the west side of the room
 	DeepEdit(cross(cur), strconv.Itoa(wx)+","+strconv.Itoa(wy)+",0")
 	if unlocked[numRuins] == nil || unlocked[numRuins].By[0] != alice {
 		t.Fatal("breaking into the camp should find its page")

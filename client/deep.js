@@ -1,1148 +1,759 @@
-// Hearthstead Deephollow: full 2D side-view block-building, digging, cave
-// lighting, and survival combat world living inside the same Gno.land realm.
-// Bit-identical procedural terrain to r/hearthstead/deep.gno; edits batch to
-// chain via DeepEdit and monster bounties sync via DeepSlay.
+// Deephollow: the cave under the valley's mountains, reached by the old mine
+// shaft. Drawn on the same isometric pixel grid as the valley. The rock is
+// generated exactly like r/hearthstead/deep.gno; digs and blocks go to the
+// chain in batches through DeepEdit, monster bounties through DeepSlay.
 (() => {
-  const DEEP = D.deep || { w: 160, h: 72, spawnX: 80, seed: 20261218, maxKills: 15, blocks: [], mobs: ["Moss Slime", "Cave Shadow", "Stone Golem"] };
-  const DW = DEEP.w, DH = DEEP.h, SEED = DEEP.seed;
-  const TS = 32; // logical pixels per block on screen (2x crisp 16x16 sprites)
-
-  // Block IDs matching r/hearthstead/deep.gno
+  const DEEP = D.deep;
+  const DW = DEEP.w, DH = DEEP.h, SX = DEEP.spawnX, SY = DEEP.spawnY, SEED = DEEP.seed;
   const B = {
-    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5,
-    PLANKS: 6, COBBLE: 7, BRICK: 8, COAL: 9, IRON: 10, GOLD: 11,
-    CRYSTAL: 12, TORCH: 13, DOOR: 14, GLASS: 15, BENCH: 16, BEDROCK: 17,
+    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5, PLANKS: 6, COBBLE: 7, BRICK: 8, COAL: 9,
+    IRON: 10, GOLD: 11, CRYSTAL: 12, TORCH: 13, DOOR: 14, GLASS: 15, BENCH: 16, BEDROCK: 17, WATER: 18,
   };
-  const HARDNESS = [
-    0, 0.35, 0.30, 0.72, 0.50, 0.16,
-    0.42, 0.65, 0.75, 0.85, 1.05, 1.25,
-    1.55, 0.12, 0.40, 0.25, 0.45, 9999,
-  ];
-  const CHIP_COL = [
-    "#fff", "#5aa83f", "#8a5a32", "#7e858f", "#6e4726", "#2e7d32",
-    "#c08a50", "#8e959e", "#b54b3c", "#2e3136", "#d8b48a", "#f2c14e",
-    "#4dd0e1", "#ff9800", "#8d5b2d", "#b3e5fc", "#a8703b", "#1c1e24",
-  ];
-  const SOLID = new Set([B.GRASS, B.DIRT, B.STONE, B.LOG, B.PLANKS, B.COBBLE, B.BRICK, B.COAL, B.IRON, B.GOLD, B.CRYSTAL, B.GLASS, B.BEDROCK]);
-  const LIGHT_EMIT = { [B.TORCH]: 14, [B.CRYSTAL]: 12 };
-  const PLACE_COST = {
-    [B.DIRT]: [0, 0, 0, 0],
-    [B.STONE]: [0, 1, 0, 0],
-    [B.LOG]: [2, 0, 0, 0],
-    [B.PLANKS]: [1, 0, 0, 0],
-    [B.COBBLE]: [0, 1, 0, 0],
-    [B.BRICK]: [0, 2, 0, 0],
-    [B.TORCH]: [1, 0, 0, 0],
-    [B.DOOR]: [2, 0, 0, 0],
-    [B.GLASS]: [0, 1, 0, 0],
-    [B.BENCH]: [3, 0, 0, 0],
+  // seconds to dig with bare hands; better tools dig faster
+  const HARD = [0, 0.5, 0.45, 0.9, 0.7, 0.2, 0.55, 0.85, 1, 1.1, 1.35, 1.6, 2, 0.15, 0.5, 0.35, 0.55, 1e9, 1e9];
+  const WALL = new Set([B.GRASS, B.DIRT, B.STONE, B.LOG, B.PLANKS, B.COBBLE, B.BRICK, B.COAL, B.IRON, B.GOLD, B.CRYSTAL, B.GLASS, B.BEDROCK]);
+  const blocked = (k) => WALL.has(k) || k === B.WATER || k === B.BENCH;
+  // top, left side, right side, and the fleck colour of ores
+  const LOOK = {
+    [B.STONE]: ["#7d7871", "#5f5b55", "#4b4844"], [B.DIRT]: ["#8a5a32", "#6b4426", "#553620"], [B.GRASS]: ["#5aa83f", "#6b4426", "#553620"],
+    [B.LOG]: ["#9a6a3c", "#6e4726", "#5a391e"], [B.PLANKS]: ["#b9834c", "#8a5a32", "#6e4726"], [B.COBBLE]: ["#959ba3", "#71777f", "#5c6168"],
+    [B.BRICK]: ["#b85a45", "#8e4434", "#73362a"], [B.COAL]: ["#6f6a64", "#55514c", "#44413d", "#1d1c1f"], [B.IRON]: ["#7d7871", "#5f5b55", "#4b4844", "#e0a96d"],
+    [B.GOLD]: ["#7d7871", "#5f5b55", "#4b4844", "#ffd54f"], [B.CRYSTAL]: ["#5fd6e6", "#2fa3b4", "#23808e", "#e8fdff"], [B.GLASS]: ["#cdeefc", "#9fd3ea", "#86bcd4"],
+    [B.BEDROCK]: ["#2b2a30", "#1e1d22", "#17161a"],
   };
-
-  // Side-view 1-9 hotbar (plus 0 for Workbench)
+  const PLACE_COST = { [B.PLANKS]: [1, 0, 0, 0], [B.COBBLE]: [0, 1, 0, 0], [B.BRICK]: [0, 2, 0, 0], [B.TORCH]: [1, 0, 0, 0], [B.DOOR]: [2, 0, 0, 0], [B.GLASS]: [0, 1, 0, 0], [B.BENCH]: [3, 0, 0, 0] };
   const SLOTS = [
-    { type: "sword", label: "Sword", key: "1" },
-    { type: "pick", label: "Pickaxe", key: "2" },
-    { type: "block", k: B.DIRT, label: "Dirt", cost: "free", key: "3" },
-    { type: "block", k: B.PLANKS, label: "Planks", cost: "1W", key: "4" },
-    { type: "block", k: B.COBBLE, label: "Cobble", cost: "1S", key: "5" },
-    { type: "block", k: B.BRICK, label: "Brick", cost: "2S", key: "6" },
-    { type: "block", k: B.TORCH, label: "Torch", cost: "1W", key: "7" },
-    { type: "block", k: B.DOOR, label: "Door", cost: "2W", key: "8" },
-    { type: "block", k: B.GLASS, label: "Glass", cost: "1S", key: "9" },
-    { type: "block", k: B.BENCH, label: "Bench", cost: "3W", key: "0" },
+    { type: "sword", label: "Sword", icon: "⚔️" }, { type: "pick", label: "Pickaxe", icon: "⛏️" },
+    { type: "block", k: B.TORCH, label: "Torch", icon: "🔥", cost: "1W" }, { type: "block", k: B.PLANKS, label: "Planks", icon: "🪵", cost: "1W" },
+    { type: "block", k: B.COBBLE, label: "Cobble", icon: "🪨", cost: "1S" }, { type: "block", k: B.BRICK, label: "Brick", icon: "🧱", cost: "2S" },
+    { type: "block", k: B.DOOR, label: "Door", icon: "🚪", cost: "2W" }, { type: "block", k: B.GLASS, label: "Glass", icon: "🔷", cost: "1S" },
+    { type: "block", k: B.BENCH, label: "Bench", icon: "🪑", cost: "3W" },
+  ];
+  const MOBS = [
+    { kind: 0, name: "Moss Slime", hp: 12, atk: 2, spd: 1.6, col: "#7bc96f" },
+    { kind: 1, name: "Cave Shadow", hp: 18, atk: 3, spd: 2.4, col: "#8e6bd1" },
+    { kind: 2, name: "Stone Golem", hp: 30, atk: 5, spd: 1.2, col: "#9aa7b0" },
   ];
 
-  // ------------------------------------------------------------ bit-identical worldgen (mirrors deep.gno)
-  const surfCache = new Int16Array(DW);
-  function deepSurfaceY(x) {
-    if (x < 0) x = 0;
-    if (x >= DW) x = DW - 1;
-    if (surfCache[x]) return surfCache[x];
-    const x1 = x >> 3, f1 = x & 7;
-    const h1a = (hash(x1, 0, SEED + 71) % 9) - 4;
-    const h1b = (hash(x1 + 1, 0, SEED + 71) % 9) - 4;
-    const w1 = Math.trunc((h1a * (8 - f1) + h1b * f1) / 8);
-    const x2 = x >> 2, f2 = x & 3;
-    const h2a = (hash(x2, 1, SEED + 73) % 5) - 2;
-    const h2b = (hash(x2 + 1, 1, SEED + 73) % 5) - 2;
-    const w2 = Math.trunc((h2a * (4 - f2) + h2b * f2) / 4);
-    let y = 26 + w1 + w2;
-    if (x >= 74 && x <= 86) y = 26;
-    if (y < 18) y = 18;
-    if (y > 34) y = 34;
-    return (surfCache[x] = y);
-  }
-  function deepTreeAt(x) {
-    if (x < 4 || x > DW - 5 || (x >= 73 && x <= 87)) return 0;
-    const h = hash(x, 9, SEED + 83);
-    if (h % 7 !== 0) return 0;
-    for (let dx = -3; dx < 0; dx++) if (hash(x + dx, 9, SEED + 83) % 7 === 0) return 0;
-    return 4 + ((h >>> 4) % 3);
-  }
-  function deepGenTile(x, y) {
-    if (x < 0 || x >= DW || y < 0 || y >= DH) return B.BEDROCK;
-    if (y >= DH - 2) return B.BEDROCK;
-    const camp = window.HSStory ? window.HSStory.campTile(x, y, B) : -1;
-    if (camp >= 0) return camp;
-    if (x >= 76 && x <= 84 && y >= 21 && y <= 26) {
-      if (y === 26 || y === 21) return B.PLANKS;
-      if ((x === 76 || x === 84) && y >= 22 && y <= 25) return (y === 25 || y === 24) ? B.DOOR : B.LOG;
-      if (y === 23 && (x === 78 || x === 82)) return B.GLASS;
-      if (y === 24 && (x === 77 || x === 83)) return B.TORCH;
-      if (y === 25 && x === 80) return B.BENCH;
+  // ------------------------------------------------------------ the rock, as the realm makes it
+  const { noiseP2, hash32 } = window.HSLand;
+  const depthOf = (x, y) => Math.max(Math.abs(x - SX), Math.abs(y - SY));
+  function campTile(x, y) {
+    for (const c of D.story.camps) {
+      const dx = x - c.x, dy = y - c.y;
+      if (Math.abs(dx) > c.half || Math.abs(dy) > c.half) continue;
+      if (Math.abs(dx) === c.half || Math.abs(dy) === c.half) return B.PLANKS;
+      if (dy === 1 - c.half && Math.abs(dx) === c.half - 1) return B.TORCH;
+      if (dx === -1 && dy === 0) return B.BENCH;
       return B.AIR;
     }
-    const surf = deepSurfaceY(x);
-    if (y < surf) {
-      const th = deepTreeAt(x);
-      if (th && y >= surf - th && y < surf) return B.LOG;
-      for (let tx = x - 2; tx <= x + 2; tx++) {
-        const h2 = deepTreeAt(tx);
-        if (!h2) continue;
-        const top = deepSurfaceY(tx) - h2;
-        const dx = Math.abs(x - tx);
-        if (y === top - 2 && dx <= 1) return B.LEAVES;
-        if ((y === top - 1 || y === top) && dx <= 2) return B.LEAVES;
-      }
-      return B.AIR;
-    }
-    if (y === surf) return B.GRASS;
-    const depth = y - surf;
-    if (depth <= 3 + (hash(x, 3, SEED + 79) % 2)) return B.DIRT;
-    if (depth >= 7 && y < DH - 4) {
-      const cx = x >> 2, cy = y >> 2, fx = x & 3, fy = y & 3;
-      const c00 = hash(cx, cy, SEED + 91) % 100;
-      const c10 = hash(cx + 1, cy, SEED + 91) % 100;
-      const c01 = hash(cx, cy + 1, SEED + 91) % 100;
-      const c11 = hash(cx + 1, cy + 1, SEED + 91) % 100;
-      const top = Math.trunc((c00 * (4 - fx) + c10 * fx) / 4);
-      const bot = Math.trunc((c01 * (4 - fx) + c11 * fx) / 4);
-      const v = Math.trunc((top * (4 - fy) + bot * fy) / 4);
-      if (v > 69) return B.AIR;
-    }
-    const h = hash(x, y, SEED + 97) % 1000;
-    if (depth >= 26 && h < 18) return B.CRYSTAL;
-    if (depth >= 18 && h < 48) return B.GOLD;
-    if (depth >= 10 && h < 105) return B.IRON;
-    if (depth >= 5 && h < 165) return B.COAL;
+    return -1;
+  }
+  function genTile(x, y) {
+    if (x < 2 || y < 2 || x >= DW - 2 || y >= DH - 2) return B.BEDROCK;
+    const c = campTile(x, y);
+    if (c >= 0) return c;
+    const d = depthOf(x, y);
+    if (d <= 3 || (Math.abs(x - SX) <= 1 && y >= SY - 10 && y <= SY)) return B.AIR;
+    let open = noiseP2(x, y, 3, SEED + 91) > 600;
+    const r = noiseP2(x, y, 4, SEED + 93);
+    if (r > 490 && r < 534) open = true;
+    if (open) return d > 8 && noiseP2(x, y, 4, SEED + 95) > 700 ? B.WATER : B.AIR;
+    const h = hash32(x, y, SEED + 97) % 1000;
+    if (d >= 50 && h < 18) return B.CRYSTAL;
+    if (d >= 34 && h < 48) return B.GOLD;
+    if (d >= 18 && h < 105) return B.IRON;
+    if (d >= 6 && h < 165) return B.COAL;
     return B.STONE;
   }
 
-  // ------------------------------------------------------------ tile grid & flood-fill lighting
-  const tiles = new Uint8Array(DW * DH);
-  const light = new Uint8Array(DW * DH);
-  let lightDirty = true;
-  let lastNight = null;
-  let worldInit = false;
-
-  // Pending batched chain edits (key -> newKind)
-  const pendingEdits = new Map();
-  let syncTimer = 0;
-
+  const tiles = new Uint8Array(DW * DH), seen = new Uint8Array(DW * DH), light = new Float32Array(DW * DH);
+  const edits = new Map(); // dug or placed, not yet sent to the chain
+  let ready = false, lightDirty = true;
   function buildWorld() {
-    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) tiles[y * DW + x] = deepGenTile(x, y);
-    if (S.deep && Array.isArray(S.deep)) {
-      for (const [x, y, k] of S.deep) if (x >= 0 && x < DW && y >= 0 && y < DH) tiles[y * DW + x] = k;
-    }
-    for (const [id, k] of pendingEdits) tiles[id] = k;
-    worldInit = true;
-    lightDirty = true;
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) tiles[y * DW + x] = genTile(x, y);
+    for (const [x, y, k] of S.deep || []) if (x >= 0 && x < DW && y >= 0 && y < DH) tiles[y * DW + x] = k;
+    for (const [id, k] of edits) tiles[id] = k;
+    ready = true; lightDirty = true;
   }
-
-  function tileAt(x, y) {
-    if (x < 0 || x >= DW || y < 0 || y >= DH) return B.BEDROCK;
-    return tiles[y * DW + x];
-  }
-  function isSolid(x, y) { return SOLID.has(tileAt(x, y)); }
-
-  function setTileLocal(x, y, k) {
-    if (x < 0 || x >= DW || y < 0 || y >= DH) return;
+  const tileAt = (x, y) => x < 0 || y < 0 || x >= DW || y >= DH ? B.BEDROCK : tiles[y * DW + x];
+  const walkable = (x, y) => !blocked(tileAt(x, y));
+  function setTile(x, y, k) {
     const id = y * DW + x;
-    tiles[id] = k;
-    lightDirty = true;
-    if (!S.deep) S.deep = [];
-    const idx = S.deep.findIndex((e) => e[0] === x && e[1] === y);
-    if (k === deepGenTile(x, y)) {
-      if (idx >= 0) S.deep.splice(idx, 1);
-    } else if (idx >= 0) {
-      S.deep[idx][2] = k;
-    } else {
-      S.deep.push([x, y, k]);
-    }
-    if (LIVE) {
-      pendingEdits.set(id, k);
-    } else {
-      save();
-    }
+    tiles[id] = k; lightDirty = true;
+    S.deep = S.deep || [];
+    const i = S.deep.findIndex((e) => e[0] === x && e[1] === y);
+    if (k === genTile(x, y)) { if (i >= 0) S.deep.splice(i, 1); } else if (i >= 0) S.deep[i][2] = k; else S.deep.push([x, y, k]);
+    if (LIVE) edits.set(id, k); else save();
+  }
+  function flush(force) {
+    if (!LIVE || !edits.size || !window.HSChain || !window.HSChain.deepEdit) return;
+    if (!force && edits.size < 12) return;
+    const batch = [...edits.entries()].slice(0, 40);
+    batch.forEach(([id]) => edits.delete(id));
+    window.HSChain.deepEdit(batch.map(([id, k]) => (id % DW) + "," + Math.floor(id / DW) + "," + k).join(";"));
   }
 
-  function flushChainEdits(force) {
-    if (!LIVE || !pendingEdits.size || !window.HSChain || !window.HSChain.deepEdit) return;
-    if (!force && pendingEdits.size < 12) return;
-    const entries = [...pendingEdits.entries()].slice(0, 40);
-    const str = entries.map(([id, k]) => (id % DW) + "," + Math.floor(id / DW) + "," + k).join(";");
-    entries.forEach(([id]) => pendingEdits.delete(id));
-    window.HSChain.deepEdit(str);
-  }
-
-  // Fast BFS tile lighting: sky sunlight + torches + glowing hearthstone crystals
-  function recomputeLight(night) {
+  // Light: torches, glowing hearthstone and the daylight down the shaft, spread
+  // through open tiles; walls catch the light of the floor in front of them.
+  function relight() {
     light.fill(0);
-    const sky = night ? 5 : 15;
-    const q = [];
-    let qh = 0;
-    for (let x = 0; x < DW; x++) {
-      let cur = sky;
-      for (let y = 0; y < DH; y++) {
-        const id = y * DW + x;
-        const k = tiles[id];
-        if (SOLID.has(k) && k !== B.GLASS) {
-          if (cur > light[id]) { light[id] = cur; q.push(id); }
-          break;
+    const spread = (sx, sy, rad, power) => {
+      const q = [[sx, sy, 0]], got = new Map([[sy * DW + sx, 0]]);
+      for (let i = 0; i < q.length; i++) {
+        const [x, y, d] = q[i];
+        const v = power * Math.max(0, 1 - d / rad), id = y * DW + x;
+        if (v > light[id]) light[id] = v;
+        if (d >= rad || (i > 0 && blocked(tileAt(x, y)) && tileAt(x, y) !== B.WATER)) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const nx = x + dx, ny = y + dy, nd = d + (dx && dy ? 1.4 : 1), nid = ny * DW + nx;
+          if (nx < 0 || ny < 0 || nx >= DW || ny >= DH || (got.has(nid) && got.get(nid) <= nd)) continue;
+          got.set(nid, nd); q.push([nx, ny, nd]);
         }
-        if (k === B.LEAVES) cur = Math.max(0, cur - 1);
-        if (cur > light[id]) { light[id] = cur; q.push(id); }
       }
+    };
+    spread(SX, SY, 7, 1);
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+      const k = tiles[y * DW + x];
+      if (k === B.TORCH) spread(x, y, 7, 1);
+      else if (k === B.CRYSTAL) spread(x, y, 3.5, 0.75);
     }
-    for (let id = 0; id < DW * DH; id++) {
-      const em = LIGHT_EMIT[tiles[id]];
-      if (em && em > light[id]) { light[id] = em; q.push(id); }
-    }
-    while (qh < q.length) {
-      const id = q[qh++];
-      const lv = light[id];
-      if (lv <= 1) continue;
-      const x = id % DW, y = Math.floor(id / DW);
-      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      for (let i = 0; i < 4; i++) {
-        const nx = x + dirs[i][0], ny = y + dirs[i][1];
-        if (nx < 0 || nx >= DW || ny < 0 || ny >= DH) continue;
-        const nid = ny * DW + nx;
-        const decay = SOLID.has(tiles[nid]) && tiles[nid] !== B.GLASS ? 2 : 1;
-        const nl = lv - decay;
-        if (nl > light[nid]) { light[nid] = nl; q.push(nid); }
-      }
-    }
+    const heart = D.story.camps[D.story.camps.length - 1];
+    spread(heart.x, heart.y, 6, 0.9);
     lightDirty = false;
-    lastNight = night;
   }
+  const lanternAt = (x, y) => Math.max(0, 1 - Math.hypot(x - pl.x, y - pl.y) / 5.5) * 0.95;
+  const lightAt = (x, y) => Math.min(1, light[y * DW + x] + lanternAt(x, y));
 
-  // ------------------------------------------------------------ procedural 16x16 pixel block atlas
-  const tileSprites = [];
-  function makeTileCanvas(fn) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 16;
-    const g = c.getContext("2d");
-    const r = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-    fn(r, g);
-    return c;
-  }
-  function buildAtlas() {
-    if (tileSprites.length) return;
-    // 1: Grass
-    tileSprites[B.GRASS] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#7b4e2b");
-      r(2, 6, 3, 2, "#633d20"); r(10, 9, 3, 2, "#633d20"); r(5, 13, 3, 2, "#92613b"); r(12, 13, 2, 2, "#5c371c");
-      r(0, 0, 16, 4, "#57a639"); r(0, 0, 16, 2, "#73c94b");
-      for (const [gx, gh] of [[1, 2], [4, 3], [7, 2], [10, 3], [13, 2]]) r(gx, 4, 2, gh, "#43872b");
-      r(0, 15, 16, 1, "rgba(0,0,0,.22)");
-    });
-    // 2: Dirt
-    tileSprites[B.DIRT] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#7b4e2b");
-      r(2, 2, 3, 2, "#633d20"); r(11, 3, 2, 2, "#92613b"); r(5, 7, 4, 2, "#633d20");
-      r(1, 12, 3, 2, "#92613b"); r(10, 11, 3, 3, "#5e381d"); r(13, 7, 2, 2, "#8f613b");
-    });
-    // 3: Stone
-    tileSprites[B.STONE] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#78808a");
-      r(0, 0, 16, 1, "#959da8"); r(0, 15, 16, 1, "#555c66");
-      r(2, 3, 6, 3, "#89919c"); r(10, 2, 4, 4, "#676f78");
-      r(1, 9, 5, 4, "#676f78"); r(8, 10, 6, 3, "#89919c");
-      r(7, 5, 1, 4, "#555c66"); r(3, 12, 4, 1, "#555c66");
-    });
-    // 4: Timber Log
-    tileSprites[B.LOG] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#6b4322");
-      r(1, 0, 2, 16, "#80522b"); r(6, 0, 2, 16, "#553318"); r(10, 0, 3, 16, "#7d502a"); r(14, 0, 2, 16, "#523117");
-      r(3, 4, 2, 3, "#492a12"); r(11, 10, 2, 3, "#492a12");
-    });
-    // 5: Leaves
-    tileSprites[B.LEAVES] = makeTileCanvas((r) => {
-      r(1, 1, 14, 14, "#2d7d32");
-      r(0, 3, 16, 10, "#2d7d32"); r(3, 0, 10, 16, "#2d7d32");
-      r(2, 2, 4, 3, "#43a047"); r(9, 4, 4, 3, "#43a047"); r(4, 9, 4, 3, "#43a047");
-      r(10, 10, 3, 3, "#1b5e20"); r(2, 7, 3, 2, "#1b5e20"); r(7, 1, 2, 2, "#66bb6a");
-    });
-    // 6: Wood Planks
-    tileSprites[B.PLANKS] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#b88248");
-      r(0, 0, 16, 1, "#cfa065");
-      r(0, 4, 16, 1, "#7d5228"); r(0, 8, 16, 1, "#7d5228"); r(0, 12, 16, 1, "#7d5228"); r(0, 15, 16, 1, "#6b421f");
-      r(6, 0, 1, 4, "#7d5228"); r(12, 4, 1, 4, "#7d5228"); r(4, 8, 1, 4, "#7d5228"); r(10, 12, 1, 4, "#7d5228");
-      r(2, 2, 1, 1, "#5d3a1a"); r(14, 6, 1, 1, "#5d3a1a"); r(6, 10, 1, 1, "#5d3a1a");
-    });
-    // 7: Cobblestone
-    tileSprites[B.COBBLE] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#555a61");
-      for (const [x, y, w, h, c] of [
-        [1, 1, 6, 4, "#9298a1"], [8, 1, 7, 5, "#7d848d"],
-        [1, 6, 4, 4, "#7a808a"], [6, 7, 5, 4, "#9ca2ab"], [12, 7, 3, 4, "#858b94"],
-        [1, 11, 7, 4, "#8b919a"], [9, 12, 6, 3, "#787f88"],
-      ]) { r(x, y, w, h, c); r(x, y, w, 1, "#b4bac2"); }
-    });
-    // 8: Brick
-    tileSprites[B.BRICK] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#d9cfc1");
-      for (let row = 0; row < 4; row++) {
-        const off = (row & 1) * 4;
-        for (let bx = -4; bx < 16; bx += 8) {
-          r(bx + off + 1, row * 4 + 1, 7, 3, "#b24c3d");
-          r(bx + off + 1, row * 4 + 1, 7, 1, "#cc6252");
-        }
-      }
-    });
-    // 9: Coal Ore
-    tileSprites[B.COAL] = makeTileCanvas((r, g) => {
-      g.drawImage(tileSprites[B.STONE], 0, 0);
-      for (const [x, y, w, h] of [[2, 3, 3, 3], [9, 2, 4, 3], [5, 9, 4, 3], [11, 10, 3, 3]]) {
-        r(x, y, w, h, "#22252a"); r(x, y, 1, 1, "#4c515c");
-      }
-    });
-    // 10: Iron Ore
-    tileSprites[B.IRON] = makeTileCanvas((r, g) => {
-      g.drawImage(tileSprites[B.STONE], 0, 0);
-      for (const [x, y, w, h] of [[2, 2, 4, 3], [10, 4, 3, 3], [4, 10, 4, 3], [11, 11, 3, 2]]) {
-        r(x, y, w, h, "#d8b48a"); r(x, y, 2, 1, "#f5e3cc");
-      }
-    });
-    // 11: Gold Ore
-    tileSprites[B.GOLD] = makeTileCanvas((r, g) => {
-      g.drawImage(tileSprites[B.STONE], 0, 0);
-      for (const [x, y, w, h] of [[3, 2, 3, 3], [10, 3, 4, 3], [2, 10, 4, 3], [9, 10, 4, 3]]) {
-        r(x, y, w, h, "#e5a920"); r(x, y, 2, 1, "#fff176");
-      }
-    });
-    // 12: Hearthstone Crystal (glowing cyan-gold!)
-    tileSprites[B.CRYSTAL] = makeTileCanvas((r, g) => {
-      g.drawImage(tileSprites[B.STONE], 0, 0);
-      r(3, 2, 3, 4, "#00bcd4"); r(4, 3, 1, 2, "#e0f7fa");
-      r(9, 4, 4, 4, "#26c6da"); r(10, 5, 2, 2, "#fff59d");
-      r(4, 10, 4, 4, "#00acc1"); r(5, 11, 2, 2, "#e0f7fa");
-      r(11, 11, 2, 3, "#ffd54f");
-    });
-    // 13: Torch (base stick; flame animates live!)
-    tileSprites[B.TORCH] = makeTileCanvas((r) => {
-      r(7, 6, 2, 10, "#704620"); r(7, 6, 1, 10, "#9e6938");
-      r(6, 5, 4, 2, "#3e2723");
-      r(6, 2, 4, 3, "#ff6d00"); r(7, 1, 2, 3, "#ffca28"); r(7, 3, 2, 1, "#fffde7");
-    });
-    // 14: Door
-    tileSprites[B.DOOR] = makeTileCanvas((r) => {
-      r(2, 0, 12, 16, "#5d3a1a");
-      r(3, 1, 10, 15, "#9c6835");
-      r(5, 3, 6, 4, "#6d4520"); r(6, 4, 4, 2, "#b3e5fc");
-      r(4, 9, 8, 5, "#825326");
-      r(11, 9, 2, 2, "#f2c14e");
-    });
-    // 15: Glass
-    tileSprites[B.GLASS] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "rgba(179,229,252,.28)");
-      r(0, 0, 16, 2, "#8d5b2d"); r(0, 14, 16, 2, "#8d5b2d");
-      r(0, 0, 2, 16, "#8d5b2d"); r(14, 0, 2, 16, "#8d5b2d");
-      r(7, 2, 2, 12, "rgba(141,91,45,.6)"); r(2, 7, 12, 2, "rgba(141,91,45,.6)");
-      r(3, 3, 3, 1, "rgba(255,255,255,.75)"); r(3, 4, 1, 2, "rgba(255,255,255,.75)");
-      r(10, 10, 3, 1, "rgba(255,255,255,.55)");
-    });
-    // 16: Workbench
-    tileSprites[B.BENCH] = makeTileCanvas((r) => {
-      r(1, 4, 14, 3, "#c08a50"); r(1, 4, 14, 1, "#deb078");
-      r(2, 7, 12, 2, "#7a4d24");
-      r(2, 9, 2, 7, "#633b18"); r(12, 9, 2, 7, "#633b18");
-      r(4, 12, 8, 2, "#7a4d24");
-      // miniature tools on top
-      r(3, 2, 4, 2, "#cfd8dc"); r(4, 3, 1, 2, "#5d3a1a");
-      r(9, 2, 4, 2, "#9aa5b1");
-    });
-    // 17: Bedrock
-    tileSprites[B.BEDROCK] = makeTileCanvas((r) => {
-      r(0, 0, 16, 16, "#1f2229");
-      r(1, 2, 5, 4, "#323742"); r(9, 1, 6, 4, "#14161b");
-      r(2, 9, 6, 4, "#14161b"); r(10, 8, 5, 5, "#323742");
-    });
-  }
+  // ------------------------------------------------------------ you, the creatures, and what you are doing
+  let active = false, slot = 1, cave = { ts: 16, A: 10 };
+  const pl = { x: SX, y: SY, path: [], face: [0, 1], hp: 20, maxHp: 20, invuln: 0, swing: 0, moving: false };
+  const keys = new Set();
+  let mouse = { x: 0, y: 0, inside: false }, job = null, mobs = [], spawnT = 3, fx = [], syncT = 0, fade = 0, campShown = -1;
+  const toolTier = () => { const t = (S.player && S.player.tools) || [0, 0, 0, 0]; return Math.max(t[0] || 0, t[1] || 0); };
+  const digSpeed = () => [1, 1.35, 1.75, 2.3, 3][toolTier()] || 1;
+  const swordDmg = () => [5, 7, 9, 12, 16][toolTier()] || 5;
+  const float = (x, y, text, color) => fx.push({ kind: "text", x, y, text, color: color || "#fff59d", t0: performance.now(), life: 1200 });
+  const chips = (x, y, color, n) => { for (let i = 0; i < n; i++) fx.push({ kind: "chip", x, y, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, z: 4, vz: 6 + Math.random() * 6, color, t0: performance.now(), life: 600 }); };
+  const sfx = (n) => window.HSSfx && window.HSSfx.play(n);
 
-  // ------------------------------------------------------------ player, mobs, combat & mining state
-  let active = false;
-  let slot = 1; // default Pickaxe so digging works on first click!
-  const pl = {
-    x: DEEP.spawnX + 0.5, y: 24.1, vx: 0, vy: 0,
-    w: 0.68, h: 1.55, onGround: false, coyote: 0, jumpBuf: 0,
-    face: 1, hp: 20, maxHp: 20, invuln: 0, swing: 0, swingAngle: 0, walkPhase: 0,
-  };
-  const dKeys = new Set();
-  let dMouse = { x: 0, y: 0, down: false, right: false, tx: -1, ty: -1, inside: false };
-  let mining = { tx: -1, ty: -1, prog: 0, need: 1, hitTimer: 0 };
-  let mobs = [];
-  let mobSpawnTimer = 0;
-  let particles = [];
-  let floats = [];
-  let slashes = [];
-  let cam = { x: 0, y: 0 };
-
-  function addFloat(x, y, text, color) { floats.push({ x, y, text, color: color || "#fff59d", t0: performance.now(), life: 1100 }); }
-  function addParticles(x, y, color, count) {
-    for (let i = 0; i < count; i++) {
-      particles.push({ x, y, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 5 - 1.5, color, life: 0.45 + Math.random() * 0.35, t: 0 });
-    }
-  }
-
-  function toolTier() {
-    const tools = (S.player && S.player.tools) || [0, 0, 0, 0];
-    return Math.max(tools[0] || 0, tools[1] || 0);
-  }
-  function mineSpeed() {
-    const t = toolTier();
-    return [1.0, 1.35, 1.75, 2.3, 3.0][t] || 1;
-  }
-  function swordDamage() {
-    const t = toolTier();
-    return [5, 7, 9, 12, 16][t] || 5;
-  }
-
-  // ------------------------------------------------------------ collision helpers
-  function overlapsSolid(x, y, w, h) {
-    const x0 = Math.floor(x - w / 2), x1 = Math.floor(x + w / 2 - 0.001);
-    const y0 = Math.floor(y - h), y1 = Math.floor(y - 0.001);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isSolid(tx, ty)) return true;
-    return false;
-  }
-  function moveBody(b, dt) {
-    b.vy = Math.min(20, b.vy + 30 * dt);
-    // Horizontal
-    const nx = b.x + b.vx * dt;
-    if (!overlapsSolid(nx, b.y, b.w, b.h)) {
-      b.x = Math.max(1, Math.min(DW - 1, nx));
-    } else {
-      b.vx = 0;
-    }
-    // Vertical
-    const ny = b.y + b.vy * dt;
-    if (!overlapsSolid(b.x, ny, b.w, b.h)) {
-      b.y = ny;
-      b.onGround = false;
-    } else {
-      if (b.vy > 0) {
-        b.y = Math.floor(ny);
-        b.onGround = true;
-      } else {
-        b.y = Math.ceil(ny - b.h) + b.h;
-      }
-      b.vy = 0;
-    }
-  }
-
-  // ------------------------------------------------------------ mining, placing & combat
-  function applyMineRewardLocal(old, tx, ty) {
+  function reward(k, x, y) {
     const p = S.player;
-    if (!p) return;
-    switch (old) {
-      case B.LOG: p.res[R.WOOD] += 2; addFloat(tx + 0.5, ty, "+2 wood", "#deb078"); break;
-      case B.PLANKS: p.res[R.WOOD] += 1; addFloat(tx + 0.5, ty, "+1 wood", "#deb078"); break;
-      case B.DOOR: p.res[R.WOOD] += 2; addFloat(tx + 0.5, ty, "+2 wood", "#deb078"); break;
-      case B.BENCH: p.res[R.WOOD] += 3; addFloat(tx + 0.5, ty, "+3 wood", "#deb078"); break;
-      case B.TORCH: p.res[R.WOOD] += 1; addFloat(tx + 0.5, ty, "+1 wood", "#deb078"); break;
-      case B.STONE: case B.COBBLE: case B.GLASS: p.res[R.STONE] += 1; addFloat(tx + 0.5, ty, "+1 stone", "#cfd8dc"); break;
-      case B.BRICK: p.res[R.STONE] += 2; addFloat(tx + 0.5, ty, "+2 stone", "#ef9a9a"); break;
-      case B.COAL: p.res[R.STONE] += 2; p.res[R.GOLD] += 1; addFloat(tx + 0.5, ty, "+2 stone +1 gold", "#ffe082"); break;
-      case B.IRON: p.res[R.STONE] += 1; p.iron += 2; addFloat(tx + 0.5, ty, "+2 iron!", "#f5e3cc"); break;
-      case B.GOLD: p.res[R.STONE] += 1; p.res[R.GOLD] += 3; p.rep += 2; addFloat(tx + 0.5, ty, "+3 gold!", "#ffd54f"); break;
-      case B.CRYSTAL: p.res[R.GOLD] += 6; p.iron += 2; p.rep += 5; addFloat(tx + 0.5, ty, "+6 gold +2 iron!", "#4dd0e1"); if (window.HSSfx) window.HSSfx.play("coin"); break;
-    }
+    const give = (r, n) => { if (r === "iron") p.iron += n; else p.res[r] += n; };
+    const table = {
+      [B.LOG]: [[R.WOOD, 2]], [B.PLANKS]: [[R.WOOD, 1]], [B.DOOR]: [[R.WOOD, 2]], [B.BENCH]: [[R.WOOD, 3]], [B.TORCH]: [[R.WOOD, 1]],
+      [B.STONE]: [[R.STONE, 1]], [B.COBBLE]: [[R.STONE, 1]], [B.GLASS]: [[R.STONE, 1]], [B.BRICK]: [[R.STONE, 2]],
+      [B.COAL]: [[R.STONE, 2], [R.GOLD, 1]], [B.IRON]: [[R.STONE, 1], ["iron", 2]], [B.GOLD]: [[R.STONE, 1], [R.GOLD, 3]], [B.CRYSTAL]: [[R.GOLD, 6], ["iron", 2]],
+    }[k] || [];
+    table.forEach(([r, n]) => give(r, n));
+    if (k === B.GOLD) p.rep += 2;
+    if (k === B.CRYSTAL) { p.rep += 5; sfx("coin"); }
+    if (table.length) float(x, y, table.map(([r, n]) => "+" + n + (r === "iron" ? " ⚙️" : RES_ICON[r])).join(" "), k === B.CRYSTAL ? "#9ff2ff" : "#ffe9a8");
   }
-
-  function tryPlace(tx, ty, blockKind) {
-    if (!S.player || !PLACE_COST[blockKind]) return false;
-    if (Math.hypot(tx + 0.5 - pl.x, ty + 0.5 - (pl.y - 0.8)) > 5.0) { toast("Move closer to place there.", true); return false; }
-    const cur = tileAt(tx, ty);
-    if (cur !== B.AIR && cur !== B.LEAVES) return false;
-    // Prevent sealing player inside a solid block
-    if (SOLID.has(blockKind)) {
-      const px0 = pl.x - pl.w / 2, px1 = pl.x + pl.w / 2, py0 = pl.y - pl.h, py1 = pl.y;
-      if (tx + 1 > px0 && tx < px1 && ty + 1 > py0 && ty < py1) return false;
-    }
-    const cost = PLACE_COST[blockKind];
-    for (let r = 0; r < 4; r++) {
-      if (S.player.res[r] < cost[r]) { toast("Need " + cost[r] + " " + RES_NAMES[r] + " to place " + SLOTS.find((s) => s.k === blockKind)?.label + ".", true); return false; }
-    }
+  function place(x, y, k) {
+    if (Math.hypot(x - pl.x, y - pl.y) > 3.2) { toast("Move closer to place there.", true); return; }
+    if (tileAt(x, y) !== B.AIR || (x === SX && y === SY)) return;
+    if (Math.round(pl.x) === x && Math.round(pl.y) === y && blocked(k)) return;
+    if (mobs.some((m) => Math.round(m.x) === x && Math.round(m.y) === y)) return;
+    const cost = PLACE_COST[k];
+    for (let r = 0; r < 4; r++) if (S.player.res[r] < cost[r]) { toast("You need " + cost[r] + " " + RES_NAMES[r] + ".", true); return; }
     for (let r = 0; r < 4; r++) S.player.res[r] -= cost[r];
-    setTileLocal(tx, ty, blockKind);
-    addParticles(tx + 0.5, ty + 0.5, CHIP_COL[blockKind], 8);
-    pl.swing = 0.18;
-    if (window.HSSfx) window.HSSfx.play("place");
-    return true;
+    setTile(x, y, k);
+    chips(x + 0.5, y + 0.5, (LOOK[k] || ["#c98a4b"])[0], 6);
+    pl.swing = 0.2; sfx("place");
   }
-
-  function tryAttackAt(wx, wy) {
-    const dmg = swordDamage();
+  function attack() {
     let hit = false;
     for (let i = mobs.length - 1; i >= 0; i--) {
-      const m = mobs[i];
-      if (Math.hypot(m.x - wx, (m.y - m.h / 2) - wy) <= 1.35 && Math.hypot(m.x - pl.x, m.y - pl.y) <= 3.6) {
-        m.hp -= dmg;
-        m.flash = 0.18;
-        const dir = m.x >= pl.x ? 1 : -1;
-        m.vx = dir * 6.5;
-        m.vy = -5.5;
-        hit = true;
-        addFloat(m.x, m.y - m.h, "-" + dmg, "#ff8a80");
-        addParticles(m.x, m.y - m.h / 2, m.col, 10);
-        if (window.HSSfx) window.HSSfx.play("chop");
-        if (m.hp <= 0) {
-          onMobDefeated(m);
-          mobs.splice(i, 1);
-        }
-      }
+      const m = mobs[i], d = Math.hypot(m.x - pl.x, m.y - pl.y);
+      if (d > 1.7) continue;
+      const dmg = swordDmg();
+      m.hp -= dmg; m.flash = 0.18; hit = true;
+      m.kx = (m.x - pl.x) / (d || 1) * 5; m.ky = (m.y - pl.y) / (d || 1) * 5;
+      float(m.x + 0.5, m.y + 0.5, "-" + dmg, "#ff8a80");
+      chips(m.x + 0.5, m.y + 0.5, m.col, 8);
+      sfx("chop");
+      if (m.hp <= 0) { defeated(m); mobs.splice(i, 1); }
     }
-    if (hit || SLOTS[slot].type === "sword") {
-      pl.swing = 0.22;
-      slashes.push({ x: pl.x + pl.face * 0.8, y: pl.y - 0.85, face: pl.face, t0: performance.now(), life: 160 });
-      if (!hit && window.HSSfx) window.HSSfx.play("place");
-    }
+    pl.swing = 0.25;
     return hit;
   }
-
-  function onMobDefeated(m) {
+  function defeated(m) {
     const p = S.player;
-    if (!p) return;
-    if (m.kind === 0) { p.res[R.FOOD] += 2; p.res[R.GOLD] += 2; p.rep += 3; addFloat(m.x, m.y - 1.2, "+2 food +2 gold", "#ffe082"); }
-    else if (m.kind === 1) { p.iron += 2; p.res[R.GOLD] += 3; p.rep += 5; addFloat(m.x, m.y - 1.2, "+2 iron +3 gold", "#ce93d8"); }
-    else { p.res[R.STONE] += 4; p.iron += 3; p.res[R.GOLD] += 5; p.rep += 8; addFloat(m.x, m.y - 1.2, "+3 iron +5 gold!", "#ffd54f"); }
-    addParticles(m.x, m.y - 0.6, "#ffe082", 18);
-    if (window.HSSfx) window.HSSfx.play("coin");
-    if (LIVE && window.HSChain && window.HSChain.deepSlay) window.HSChain.deepSlay(m.kind);
-    else save();
+    if (m.kind === 0) { p.res[R.FOOD] += 2; p.res[R.GOLD] += 2; p.rep += 3; }
+    else if (m.kind === 1) { p.iron += 2; p.res[R.GOLD] += 3; p.rep += 5; }
+    else { p.res[R.STONE] += 4; p.iron += 3; p.res[R.GOLD] += 5; p.rep += 8; }
+    float(m.x + 0.5, m.y, ["+2🍞 +2🪙", "+2⚙️ +3🪙", "+3⚙️ +5🪙"][m.kind], "#ffe082");
+    chips(m.x + 0.5, m.y + 0.5, "#ffe082", 14);
+    sfx("coin");
+    if (LIVE && window.HSChain && window.HSChain.deepSlay) window.HSChain.deepSlay(m.kind); else save();
   }
-
-  function eatFood() {
-    if (!S.player) return;
-    if (pl.hp >= pl.maxHp) { toast("Your hearts are already full!"); return; }
-    if (S.player.res[R.FOOD] < 2) { toast("Need 2 food to heal.", true); return; }
+  function eat() {
+    if (pl.hp >= pl.maxHp) { toast("Your hearts are full."); return; }
+    if (S.player.res[R.FOOD] < 2) { toast("You need 2 food to heal.", true); return; }
     S.player.res[R.FOOD] -= 2;
     pl.hp = Math.min(pl.maxHp, pl.hp + 6);
-    addFloat(pl.x, pl.y - 1.8, "+3 ❤️", "#ff5252");
-    if (window.HSSfx) window.HSSfx.play("craft");
-    save();
+    float(pl.x + 0.5, pl.y, "+3 ❤️", "#ff7a7a"); sfx("craft"); save();
   }
 
-  // ------------------------------------------------------------ monster spawning & AI
-  function spawnMob(night) {
-    if (mobs.length >= 7) return;
-    for (let tries = 0; tries < 10; tries++) {
-      const dx = (Math.random() < 0.5 ? -1 : 1) * (9 + Math.floor(Math.random() * 14));
-      const sx = Math.max(3, Math.min(DW - 4, Math.floor(pl.x) + dx));
-      // Keep the starter timber shelter peaceful
-      if (sx >= 75 && sx <= 85) continue;
-      // Pick surface at night OR underground cave anytime
-      let sy = deepSurfaceY(sx) - 1;
-      let kind = 0;
-      const tryCave = !night || Math.random() < 0.55;
-      if (tryCave) {
-        let found = -1;
-        for (let y = deepSurfaceY(sx) + 8; y < DH - 4; y++) {
-          if (!isSolid(sx, y) && !isSolid(sx, y - 1) && isSolid(sx, y + 1) && light[y * DW + sx] <= 6) {
-            found = y; break;
-          }
-        }
-        if (found < 0) continue;
-        sy = found;
-        kind = sy >= 46 ? 2 : 1;
-      } else {
-        if (!night) continue;
-        if (isSolid(sx, sy) || !isSolid(sx, sy + 1)) continue;
-        kind = Math.random() < 0.7 ? 0 : 1;
+  // A short walk on the cave grid.
+  function pathTo(goal, max = 4000) {
+    const sx = Math.round(pl.x), sy = Math.round(pl.y);
+    if (goal(sx, sy)) return [];
+    const prev = new Map([[sy * DW + sx, -1]]), q = [[sx, sy]];
+    for (let i = 0; i < q.length && i < max; i++) {
+      const [x, y] = q[i];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = x + dx, ny = y + dy, id = ny * DW + nx;
+        if (prev.has(id) || !walkable(nx, ny) || (dx && dy && (!walkable(x + dx, y) || !walkable(x, y + dy)))) continue;
+        prev.set(id, y * DW + x);
+        if (goal(nx, ny)) { const out = []; let k = id; while (k !== sy * DW + sx) { out.unshift([k % DW, Math.floor(k / DW)]); k = prev.get(k); } return out; }
+        q.push([nx, ny]);
       }
-      const specs = [
-        { kind: 0, name: "Moss Slime", hp: 12, maxHp: 12, atk: 2, spd: 2.4, w: 0.75, h: 0.65, col: "#66bb6a" },
-        { kind: 1, name: "Cave Shadow", hp: 18, maxHp: 18, atk: 3, spd: 3.3, w: 0.70, h: 1.35, col: "#7e57c2" },
-        { kind: 2, name: "Stone Golem", hp: 30, maxHp: 30, atk: 5, spd: 1.8, w: 0.95, h: 1.65, col: "#90a4ae" },
-      ][kind];
-      mobs.push({ ...specs, x: sx + 0.5, y: sy + 0.99, vx: 0, vy: 0, onGround: false, hop: 0, flash: 0 });
+    }
+    return null;
+  }
+  const near = (x, y, r) => Math.max(Math.abs(x - pl.x), Math.abs(y - pl.y)) <= r;
+  function goThen(x, y, reach, then) {
+    if (near(x, y, reach)) { then(); return; }
+    const p = pathTo((px, py) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= reach);
+    if (!p) { toast("You cannot reach that.", true); return; }
+    pl.path = p; pl.then = then;
+  }
+  function startDig(x, y) {
+    const k = tileAt(x, y);
+    if (k === B.BEDROCK) { toast("Bedrock: nothing digs through that.", true); return; }
+    if (k === B.WATER) { toast("Still water. Cold and deep.", true); return; }
+    goThen(x, y, 1, () => { job = { x, y, k, prog: 0, need: HARD[k] / digSpeed(), tick: 0 }; });
+  }
+  function climb() {
+    goThen(SX, SY, 0, () => exit());
+  }
+  function clickAt(x, y, wx, wy) {
+    const m = mobs.find((q) => Math.hypot(q.x - wx, q.y - wy) <= 1.05);
+    if (m) { if (Math.hypot(m.x - pl.x, m.y - pl.y) <= 1.7) attack(); else goThen(Math.round(m.x), Math.round(m.y), 1, attack); return; }
+    if (x === SX && y === SY) { climb(); return; }
+    const k = tileAt(x, y), sl = SLOTS[slot];
+    if (k === B.BENCH && near(x, y, 2) && window.HSPanels) { window.HSPanels.openCraft(); return; }
+    if (WALL.has(k) || k === B.BENCH || (k === B.TORCH && sl.type === "pick") || (k === B.DOOR && sl.type === "pick")) { startDig(x, y); return; }
+    if (k === B.WATER) { toast("Still water. Cold and deep.", true); return; }
+    if (sl.type === "block") { goThen(x, y, 2, () => place(x, y, sl.k)); return; }
+    const p = pathTo((px, py) => px === x && py === y) || pathTo((px, py) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= 1);
+    if (p) { pl.path = p; pl.then = null; job = null; }
+  }
+
+  function spawn() {
+    if (mobs.length >= 6) return;
+    for (let t = 0; t < 14; t++) {
+      const a = Math.random() * 6.283, r = 7 + Math.random() * 7;
+      const x = Math.round(pl.x + Math.cos(a) * r), y = Math.round(pl.y + Math.sin(a) * r);
+      if (!walkable(x, y) || depthOf(x, y) < 7 || light[y * DW + x] > 0.3 || campTile(x, y) >= 0) continue;
+      const d = depthOf(x, y), roll = Math.random();
+      const kind = d < 18 ? 0 : d < 36 ? (roll < 0.55 ? 0 : 1) : (roll < 0.4 ? 1 : 2);
+      mobs.push({ ...MOBS[kind], maxHp: MOBS[kind].hp, x, y, kx: 0, ky: 0, flash: 0, hop: Math.random() * 6 });
       return;
     }
   }
 
-  // ------------------------------------------------------------ update loop
   function update(dt) {
-    const night = nightOverride === null ? isNightNow() : nightOverride;
-    if (!worldInit) buildWorld();
-    if (lightDirty || lastNight !== night) recomputeLight(night);
-
-    // Player horizontal movement
-    let move = 0;
-    if (dKeys.has("a") || dKeys.has("arrowleft")) move -= 1;
-    if (dKeys.has("d") || dKeys.has("arrowright")) move += 1;
-    const accel = pl.onGround ? 42 : 26;
-    const targetVx = move * 6.4;
-    pl.vx += (targetVx - pl.vx) * Math.min(1, accel * dt);
-    if (Math.abs(pl.vx) < 0.05 && move === 0) pl.vx = 0;
-    if (move) { pl.face = move; pl.walkPhase += dt * 10; }
-
-    // Jump with coyote time + input buffer
-    if (pl.onGround) pl.coyote = 0.09; else pl.coyote = Math.max(0, pl.coyote - dt);
-    if (pl.jumpBuf > 0) pl.jumpBuf = Math.max(0, pl.jumpBuf - dt);
-    if (pl.jumpBuf > 0 && pl.coyote > 0) {
-      pl.vy = -10.8;
-      pl.onGround = false;
-      pl.coyote = 0;
-      pl.jumpBuf = 0;
-    }
-    moveBody(pl, dt);
-
-    if (pl.invuln > 0) pl.invuln = Math.max(0, pl.invuln - dt);
-    if (pl.swing > 0) pl.swing = Math.max(0, pl.swing - dt);
-
-    // Continuous hold-to-mine when holding left mouse on a block (in Pickaxe or Sword slot)
-    const cw = canvas.width, ch = canvas.height;
-    cam.x = Math.max(0, Math.min(DW * TS - cw, pl.x * TS - cw / 2));
-    cam.y = Math.max(0, Math.min(DH * TS - ch, (pl.y - 0.8) * TS - ch / 2));
-    if (dMouse.inside) {
-      dMouse.tx = Math.floor((dMouse.x + cam.x) / TS);
-      dMouse.ty = Math.floor((dMouse.y + cam.y) / TS);
-    }
-
-    const curSlot = SLOTS[slot];
-    if (dMouse.down && !dMouse.right && $("#modal").classList.contains("hidden") && curSlot.type !== "block") {
-      const tx = dMouse.tx, ty = dMouse.ty;
-      const k = tileAt(tx, ty);
-      const inReach = Math.hypot(tx + 0.5 - pl.x, ty + 0.5 - (pl.y - 0.8)) <= 5.0;
-      if (inReach && k !== B.AIR && k !== B.BEDROCK) {
-        if (mining.tx !== tx || mining.ty !== ty) {
-          mining = { tx, ty, prog: 0, need: HARDNESS[k] / mineSpeed(), hitTimer: 0 };
-        }
-        pl.face = (tx + 0.5) >= pl.x ? 1 : -1;
-        pl.swing = 0.14;
-        mining.prog += dt;
-        mining.hitTimer -= dt;
-        if (mining.hitTimer <= 0) {
-          mining.hitTimer = 0.18;
-          addParticles(tx + 0.5, ty + 0.5, CHIP_COL[k], 3);
-          if (window.HSSfx) window.HSSfx.play(k === B.LOG || k === B.PLANKS || k === B.DOOR || k === B.BENCH ? "chop" : "mine");
-        }
-        if (mining.prog >= mining.need) {
-          applyMineRewardLocal(k, tx, ty);
-          setTileLocal(tx, ty, B.AIR);
-          if (window.HSStory) window.HSStory.dug(tx, ty);
-          addParticles(tx + 0.5, ty + 0.5, CHIP_COL[k], 14);
-          if (window.HSSfx) window.HSSfx.play("break");
-          mining.tx = -1; mining.prog = 0;
-        }
-      } else {
-        mining.tx = -1; mining.prog = 0;
-      }
+    if (!ready) buildWorld();
+    if (lightDirty) relight();
+    if (fade > 0) fade = Math.max(0, fade - dt * 2.5);
+    // walking: keys follow the screen, like in the valley
+    let kx = 0, ky = 0;
+    if (keys.has("a") || keys.has("arrowleft")) kx--;
+    if (keys.has("d") || keys.has("arrowright")) kx++;
+    if (keys.has("w") || keys.has("arrowup")) ky--;
+    if (keys.has("s") || keys.has("arrowdown")) ky++;
+    const mx = kx + ky, my = ky - kx;
+    pl.moving = false;
+    const tryMove = (nx, ny) => {
+      if (walkable(Math.round(nx), Math.round(pl.y))) pl.x = nx;
+      if (walkable(Math.round(pl.x), Math.round(ny))) pl.y = ny;
+    };
+    if (mx || my) {
+      pl.path = []; pl.then = null; job = null;
+      const len = Math.hypot(mx, my), step = SPEED * 0.85 * dt / len;
+      tryMove(pl.x + mx * step, pl.y + my * step);
+      pl.face = [Math.sign(mx), Math.sign(my)];
+      pl.moving = true;
+    } else if (pl.path.length) {
+      const [tx, ty] = pl.path[0], dx = tx - pl.x, dy = ty - pl.y, d = Math.hypot(dx, dy), step = SPEED * dt;
+      if (d <= step) { pl.x = tx; pl.y = ty; pl.path.shift(); } else { pl.x += dx / d * step; pl.y += dy / d * step; }
+      pl.face = [Math.sign(dx), Math.sign(dy)];
+      pl.moving = true;
+      if (!pl.path.length && pl.then) { const f = pl.then; pl.then = null; f(); }
     } else {
-      mining.tx = -1; mining.prog = 0;
+      pl.x += (Math.round(pl.x) - pl.x) * Math.min(1, dt * 12);
+      pl.y += (Math.round(pl.y) - pl.y) * Math.min(1, dt * 12);
+    }
+    if (pl.invuln > 0) pl.invuln -= dt;
+    if (pl.swing > 0) pl.swing -= dt;
+
+    // digging
+    if (job) {
+      if (!near(job.x, job.y, 1.5) || tileAt(job.x, job.y) !== job.k) job = null;
+      else {
+        job.prog += dt; job.tick -= dt; pl.swing = 0.15;
+        pl.face = [Math.sign(job.x - pl.x), Math.sign(job.y - pl.y)];
+        if (job.tick <= 0) { job.tick = 0.22; chips(job.x + 0.5, job.y + 0.5, (LOOK[job.k] || ["#999"])[0], 3); sfx(job.k === B.PLANKS || job.k === B.LOG || job.k === B.BENCH || job.k === B.DOOR ? "chop" : "mine"); }
+        if (job.prog >= job.need) {
+          reward(job.k, job.x + 0.5, job.y + 0.5);
+          setTile(job.x, job.y, B.AIR);
+          if (window.HSStory) window.HSStory.dug(job.x, job.y);
+          chips(job.x + 0.5, job.y + 0.5, (LOOK[job.k] || ["#999"])[0], 12);
+          sfx("break");
+          job = null;
+        }
+      }
     }
 
-    // Monsters AI & spawning
-    mobSpawnTimer -= dt;
-    if (mobSpawnTimer <= 0) { mobSpawnTimer = night ? 4.5 : 7.5; spawnMob(night); }
+    // creatures come out of the dark
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = 4 + Math.random() * 3; spawn(); }
     for (let i = mobs.length - 1; i >= 0; i--) {
       const m = mobs[i];
-      if (Math.hypot(m.x - pl.x, m.y - pl.y) > 42) { mobs.splice(i, 1); continue; }
-      if (m.flash > 0) m.flash = Math.max(0, m.flash - dt);
-      const dx = pl.x - m.x;
-      const distP = Math.hypot(dx, pl.y - m.y);
-      const dir = Math.sign(dx) || 1;
-      // Don't cross closed doors into shelter
-      const aheadX = Math.floor(m.x + dir * (m.w / 2 + 0.25));
-      const aheadY = Math.floor(m.y - 0.4);
-      const blockedByDoor = tileAt(aheadX, aheadY) === B.DOOR;
-      if (distP < 14 && !blockedByDoor) {
-        if (m.kind === 0) {
-          m.hop -= dt;
-          if (m.onGround && m.hop <= 0) { m.vy = -7.8; m.vx = dir * m.spd * 1.4; m.hop = 0.8 + Math.random() * 0.5; }
-          else if (m.onGround) m.vx *= 0.8;
-        } else {
-          m.vx += (dir * m.spd - m.vx) * Math.min(1, 8 * dt);
-          if (m.onGround && isSolid(aheadX, aheadY) && !isSolid(aheadX, aheadY - 1)) m.vy = -8.6;
-        }
-      } else {
-        m.vx *= 0.85;
-      }
-      moveBody(m, dt);
-
-      // Contact damage to player
-      if (pl.invuln <= 0 && Math.abs(m.x - pl.x) < (m.w + pl.w) * 0.52 && Math.abs((m.y - m.h / 2) - (pl.y - pl.h / 2)) < (m.h + pl.h) * 0.48) {
-        pl.hp = Math.max(0, pl.hp - m.atk);
-        pl.invuln = 0.85;
-        pl.vx = (pl.x >= m.x ? 1 : -1) * 7;
-        pl.vy = -5.5;
-        addFloat(pl.x, pl.y - 1.7, "-" + m.atk + " ❤️", "#ff5252");
-        if (window.HSSfx) window.HSSfx.play("err");
+      const dx = pl.x - m.x, dy = pl.y - m.y, d = Math.hypot(dx, dy);
+      if (d > 22) { mobs.splice(i, 1); continue; }
+      if (m.flash > 0) m.flash -= dt;
+      m.hop += dt;
+      let vx = m.kx, vy = m.ky;
+      m.kx *= 0.85; m.ky *= 0.85;
+      const lit = light[Math.round(m.y) * DW + Math.round(m.x)] > 0.55;
+      if (d < 9 && d > 0.6 && !lit) { vx += dx / d * m.spd; vy += dy / d * m.spd; }
+      else if (lit) { vx -= dx / (d || 1) * m.spd * 0.6; vy -= dy / (d || 1) * m.spd * 0.6; } // torchlight drives them back
+      if (m.kind === 0 && Math.sin(m.hop * 5) < 0) { vx *= 0.3; vy *= 0.3; } // slimes move in hops
+      const nx = m.x + vx * dt, ny = m.y + vy * dt;
+      if (walkable(Math.round(nx), Math.round(m.y)) && tileAt(Math.round(nx), Math.round(m.y)) !== B.DOOR) m.x = nx;
+      if (walkable(Math.round(m.x), Math.round(ny)) && tileAt(Math.round(m.x), Math.round(ny)) !== B.DOOR) m.y = ny;
+      if (d < 0.75 && pl.invuln <= 0) {
+        pl.hp = Math.max(0, pl.hp - m.atk); pl.invuln = 0.9;
+        float(pl.x + 0.5, pl.y, "-" + m.atk + " ❤️", "#ff5252"); sfx("err");
+        const kx2 = -dx / (d || 1), ky2 = -dy / (d || 1);
+        if (walkable(Math.round(pl.x - kx2 * 0.6), Math.round(pl.y - ky2 * 0.6))) { pl.x -= kx2 * 0.6; pl.y -= ky2 * 0.6; }
         if (pl.hp <= 0) {
-          pl.hp = pl.maxHp;
-          pl.x = DEEP.spawnX + 0.5; pl.y = 24.5; pl.vx = 0; pl.vy = 0;
-          toast("You fell in Deephollow and woke up safely in the surface shelter!");
+          pl.hp = pl.maxHp; pl.x = SX; pl.y = SY; pl.path = []; job = null; mobs = []; fade = 1;
+          toast("You blacked out and woke at the foot of the ladder.", true);
         }
       }
     }
+    // story camps: stepping inside one whose page is home shows it
+    const ci = D.story.camps.findIndex((c) => Math.abs(Math.round(pl.x) - c.x) < c.half && Math.abs(Math.round(pl.y) - c.y) < c.half);
+    if (ci >= 0 && ci !== campShown && window.HSStory) { campShown = ci; window.HSStory.visitCamp(ci); }
+    if (ci < 0) campShown = -1;
 
-    // Particles & floats
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const pt = particles[i];
-      pt.t += dt;
-      if (pt.t >= pt.life) { particles.splice(i, 1); continue; }
-      pt.vy += 18 * dt;
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-    }
     const now = performance.now();
-    for (let i = floats.length - 1; i >= 0; i--) if (now - floats[i].t0 > floats[i].life) floats.splice(i, 1);
-    for (let i = slashes.length - 1; i >= 0; i--) if (now - slashes[i].t0 > slashes[i].life) slashes.splice(i, 1);
-
-    // Periodic chain batch flush
-    syncTimer += dt;
-    if (syncTimer >= 3.5) { syncTimer = 0; flushChainEdits(true); }
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i];
+      if (now - f.t0 > f.life) { fx.splice(i, 1); continue; }
+      if (f.kind === "chip") { f.x += f.vx * dt; f.y += f.vy * dt; f.vz -= 30 * dt; f.z = Math.max(0, f.z + f.vz * dt); }
+    }
+    syncT += dt;
+    if (syncT > 3.5) { syncT = 0; flush(true); }
+    hud();
   }
 
-  // ------------------------------------------------------------ rendering
-  function render(tMs) {
-    const cw = canvas.clientWidth, ch = canvas.clientHeight;
-    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-    ctx.imageSmoothingEnabled = false;
-    buildAtlas();
-    const night = nightOverride === null ? isNightNow() : nightOverride;
-
-    // 1. Dynamic sky gradient + sun/moon + twinkling stars + drifting pixel clouds + distant hills
-    const grad = ctx.createLinearGradient(0, 0, 0, ch);
-    if (night) { grad.addColorStop(0, "#070b1c"); grad.addColorStop(0.65, "#152042"); grad.addColorStop(1, "#1b1d30"); }
-    else { grad.addColorStop(0, "#3b82f6"); grad.addColorStop(0.55, "#7dd3fc"); grad.addColorStop(1, "#e0f2fe"); }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, cw, ch);
-
-    if (night) {
-      // Twinkling stars & glowing moon
-      for (let i = 0; i < 65; i++) {
-        const sx = (i * 173) % cw, sy = (i * 79) % Math.floor(ch * 0.55);
-        const tw = 0.45 + 0.55 * Math.sin(tMs / 400 + i * 2.1);
-        ctx.fillStyle = `rgba(255,250,220,${tw.toFixed(2)})`;
-        ctx.fillRect(sx, sy, (i % 3 === 0 ? 3 : 2), (i % 3 === 0 ? 3 : 2));
-      }
-      ctx.fillStyle = "rgba(255,248,200,.14)";
-      ctx.beginPath(); ctx.arc(cw * 0.78, 76, 44, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff8d0";
-      ctx.fillRect(cw * 0.78 - 16, 60, 32, 32);
-      ctx.fillStyle = "#e8dca0";
-      ctx.fillRect(cw * 0.78 - 10, 66, 8, 8); ctx.fillRect(cw * 0.78 + 4, 78, 6, 6);
-    } else {
-      // Radiant sun & drifting clouds
-      ctx.fillStyle = "rgba(255,241,118,.22)";
-      ctx.beginPath(); ctx.arc(cw * 0.78, 78, 52, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#ffeb3b";
-      ctx.fillRect(cw * 0.78 - 18, 60, 36, 36);
-      ctx.fillStyle = "#fff9c4";
-      ctx.fillRect(cw * 0.78 - 12, 66, 24, 24);
-      ctx.fillStyle = "rgba(255,255,255,.82)";
-      for (let i = 0; i < 6; i++) {
-        const cx = ((i * 260 + tMs * (0.012 + (i % 3) * 0.005) - cam.x * 0.12) % (cw + 180) + (cw + 180)) % (cw + 180) - 90;
-        const cy = 44 + (i % 3) * 34;
-        ctx.fillRect(cx, cy, 64, 18); ctx.fillRect(cx + 12, cy - 10, 40, 12);
-      }
+  // ------------------------------------------------------------ drawing
+  const dim = (c, f) => mulHex(c, f);
+  function floorColor(x, y) {
+    const h = hash32(x, y, SEED + 5);
+    return h % 7 === 0 ? "#5b5045" : h % 3 === 0 ? "#52483e" : "#4c4239";
+  }
+  function drawFloor(x, y, f, ts) {
+    groundXf(0);
+    ctx.fillStyle = dim(floorColor(x, y), f); ctx.fillRect(x * ts, y * ts, ts, ts);
+    const h = hash32(x, y, SEED + 6);
+    if (h % 5 === 0) { ctx.fillStyle = dim("#5a5249", f); ctx.fillRect(x * ts + (h % 11) + 2, y * ts + ((h >> 4) % 11) + 2, 2, 2); }
+    if (h % 31 === 0) { // a glowing cave mushroom
+      ctx.fillStyle = dim("#5ad1a0", Math.max(f, 0.6)); ctx.fillRect(x * ts + 7, y * ts + 9, 2, 2);
     }
-
-    // Parallax mountain silhouettes behind the surface
-    const horizonY = 26 * TS - cam.y;
-    if (horizonY > -80) {
-      ctx.fillStyle = night ? "#111936" : "#6495c4";
-      for (let i = 0; i < Math.ceil(cw / 90) + 2; i++) {
-        const mx = i * 90 - ((cam.x * 0.25) % 90);
-        const mh = 45 + (hash(i, 4, SEED) % 55);
-        ctx.beginPath();
-        ctx.moveTo(mx - 60, horizonY + 140);
-        ctx.lineTo(mx + 20, horizonY - mh);
-        ctx.lineTo(mx + 100, horizonY + 140);
-        ctx.fill();
+    screenXf();
+  }
+  function drawWall(x, y, k, f, A, ts, tMs) {
+    const H = k === B.BENCH ? 0 : Math.round(A * 0.95);
+    const look = LOOK[k] || LOOK[B.STONE];
+    const glow = k === B.CRYSTAL ? 0.25 + 0.1 * Math.sin(tMs / 500 + x) : 0;
+    const ff = Math.min(1, f + glow);
+    const natural = !(k === B.PLANKS || k === B.COBBLE || k === B.BRICK || k === B.GLASS);
+    const topF = natural ? ff * 0.5 : ff; // the top of solid rock is in shadow; the faces catch the light
+    const open = (dx, dy) => !blocked(tileAt(x + dx, y + dy)) || tileAt(x + dx, y + dy) === B.WATER;
+    groundXf(-H);
+    ctx.fillStyle = dim(look[0], topF); ctx.fillRect(x * ts, y * ts, ts, ts);
+    ctx.fillStyle = dim(look[0], Math.min(1, ff * 1.15));
+    if (open(0, 1)) ctx.fillRect(x * ts, (y + 1) * ts - 1, ts, 1);
+    if (open(1, 0)) ctx.fillRect((x + 1) * ts - 1, y * ts, 1, ts);
+    if (open(0, -1)) ctx.fillRect(x * ts, y * ts, ts, 1);
+    if (open(-1, 0)) ctx.fillRect(x * ts, y * ts, 1, ts);
+    const h = hash32(x, y, SEED + 8);
+    if (look[3]) { // ore flecks
+      ctx.fillStyle = k === B.COAL ? look[3] : dim(look[3], Math.max(topF * 1.6, 0.4));
+      for (let i = 0; i < 4; i++) { const v = h >> (i * 6); ctx.fillRect(x * ts + 2 + (v % 11), y * ts + 2 + ((v >> 3) % 11), 3, 2); }
+    } else if (k === B.STONE || k === B.BEDROCK) {
+      ctx.fillStyle = dim(look[1], topF); ctx.fillRect(x * ts + (h % 9) + 3, y * ts + ((h >> 4) % 9) + 3, 3, 2);
+    } else if (k === B.PLANKS) {
+      ctx.fillStyle = dim(look[2], ff); for (let i = 1; i < 4; i++) ctx.fillRect(x * ts, y * ts + i * 4, ts, 1);
+    } else if (k === B.BRICK || k === B.COBBLE) {
+      ctx.fillStyle = dim(look[2], ff); for (let i = 1; i < 4; i++) ctx.fillRect(x * ts, y * ts + i * 4, ts, 1);
+      for (let i = 0; i < 4; i++) ctx.fillRect(x * ts + (i % 2 ? 4 : 10), y * ts + i * 4, 1, 4);
+    }
+    screenXf();
+    const openL = !blocked(tileAt(x, y + 1)) || tileAt(x, y + 1) === B.WATER, openR = !blocked(tileAt(x + 1, y)) || tileAt(x + 1, y) === B.WATER;
+    const fl = Math.min(1, lightAt(x, Math.min(DH - 1, y + 1)) * 0.9 + 0.08 + glow), fr = Math.min(1, lightAt(Math.min(DW - 1, x + 1), y) * 0.9 + 0.08 + glow);
+    if (H) {
+      isoFaces(x, y, H, H, dim(look[1], fl), dim(look[2], fr), openL, openR);
+      if (look[3] && k !== B.COAL) { // flecks on the faces too
+        const L = isoPt(x + 0.3, y + 1), Rr = isoPt(x + 1, y + 0.6);
+        ctx.fillStyle = dim(look[3], Math.max(fl, 0.45));
+        if (openL) ctx.fillRect(Math.round(L[0]) + 2, Math.round(L[1] - H / 2), 2, 2);
+        ctx.fillStyle = dim(look[3], Math.max(fr, 0.45));
+        if (openR) ctx.fillRect(Math.round(Rr[0]) - 3, Math.round(Rr[1] - H / 2) + 1, 2, 2);
       }
     }
-
-    // 2. Visible blocks, recessed cave backwalls, animated torches, and tile lighting
-    const x0 = Math.max(0, Math.floor(cam.x / TS) - 1);
-    const x1 = Math.min(DW - 1, Math.ceil((cam.x + cw) / TS) + 1);
-    const y0 = Math.max(0, Math.floor(cam.y / TS) - 1);
-    const y1 = Math.min(DH - 1, Math.ceil((cam.y + ch) / TS) + 1);
-    const torchGlows = [];
-
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const sx = Math.round(x * TS - cam.x), sy = Math.round(y * TS - cam.y);
-        const k = tiles[y * DW + x];
-        const surf = deepSurfaceY(x);
-        const inCabin = (x >= 76 && x <= 84 && y >= 22 && y <= 25) || (window.HSStory && window.HSStory.campTile(x, y, B) >= 0 && y > surf);
-
-        // Recessed background wall inside caves or cabin
-        if (k === B.AIR || !SOLID.has(k) || k === B.GLASS) {
-          if (inCabin) {
-            ctx.fillStyle = "#4d3118"; ctx.fillRect(sx, sy, TS, TS);
-            ctx.fillStyle = "#3c2511"; ctx.fillRect(sx, sy + TS / 2, TS, 2);
-          } else if (y > surf) {
-            ctx.fillStyle = y - surf <= 4 ? "#462c18" : "#2f343d";
-            ctx.fillRect(sx, sy, TS, TS);
-            if ((hash(x, y, 17) & 3) === 0) {
-              ctx.fillStyle = y - surf <= 4 ? "#3a2312" : "#262b33";
-              ctx.fillRect(sx + 6, sy + 8, 10, 6);
-            }
-          }
-        }
-
-        if (k !== B.AIR && tileSprites[k]) {
-          if (k === B.DOOR) {
-            // Render seamless 2-tile tall door when stacked vertically
-            const above = y > 0 && tiles[(y - 1) * DW + x] === B.DOOR;
-            const below = y < DH - 1 && tiles[(y + 1) * DW + x] === B.DOOR;
-            ctx.fillStyle = "#5d3a1a"; ctx.fillRect(sx + 4, sy, TS - 8, TS);
-            ctx.fillStyle = "#9c6835"; ctx.fillRect(sx + 6, sy + (above ? 0 : 2), TS - 12, TS - (above ? 0 : 2));
-            if (below && !above) {
-              // Top half: wooden arch + cozy pane window
-              ctx.fillStyle = "#6d4520"; ctx.fillRect(sx + 10, sy + 6, 12, 12);
-              ctx.fillStyle = "#b3e5fc"; ctx.fillRect(sx + 12, sy + 8, 8, 8);
-              ctx.fillStyle = "#6d4520"; ctx.fillRect(sx + 15, sy + 8, 2, 8); ctx.fillRect(sx + 12, sy + 11, 8, 2);
-            } else {
-              // Bottom half (or single door): recessed wood panel + golden handle
-              ctx.fillStyle = "#825326"; ctx.fillRect(sx + 8, sy + 8, 16, 18);
-              ctx.fillStyle = "#f2c14e"; ctx.fillRect(sx + 20, sy + 6, 4, 4);
-            }
-          } else {
-            ctx.drawImage(tileSprites[k], sx, sy, TS, TS);
-          }
-          if (k === B.TORCH) {
-            const fl = Math.floor(tMs / 110 + x * 5 + y * 9) % 3;
-            ctx.fillStyle = "#ffca28"; ctx.fillRect(sx + 13, sy + 2 + fl * 2, 6, 6);
-            ctx.fillStyle = "#fffde7"; ctx.fillRect(sx + 14, sy + 5, 4, 3);
-            torchGlows.push({ cx: sx + TS / 2, cy: sy + 8, r: TS * 3.8, col: "rgba(255,190,72,.20)" });
-          } else if (k === B.CRYSTAL) {
-            torchGlows.push({ cx: sx + TS / 2, cy: sy + TS / 2, r: TS * 3.0, col: "rgba(77,208,225,.18)" });
-          }
-        }
-
-        // Progressive break cracks when mining this block
-        if (mining.tx === x && mining.ty === y && mining.prog > 0) {
-          const st = Math.min(4, Math.floor((mining.prog / mining.need) * 5));
-          ctx.strokeStyle = "rgba(10,8,6,.85)";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(sx + 16, sy + 16); ctx.lineTo(sx + 16 - 5 - st * 2, sy + 16 - 4 - st * 2);
-          if (st >= 1) { ctx.moveTo(sx + 16, sy + 16); ctx.lineTo(sx + 16 + 5 + st * 2, sy + 16 - 3 - st); }
-          if (st >= 2) { ctx.moveTo(sx + 16, sy + 16); ctx.lineTo(sx + 16 - 4 - st * 2, sy + 16 + 6 + st); }
-          if (st >= 3) { ctx.moveTo(sx + 16, sy + 16); ctx.lineTo(sx + 16 + 6 + st * 2, sy + 16 + 5 + st * 2); }
-          ctx.stroke();
-        }
-
-        // Tile-based lighting darkness overlay (never tint open daytime sky air under trees)
-        let lv = light[y * DW + x];
-        if (SLOTS[slot].k === B.TORCH) {
-          const dp = Math.hypot(x + 0.5 - pl.x, y + 0.5 - (pl.y - 0.8));
-          if (dp < 6.5) lv = Math.max(lv, Math.round(13 - dp * 2));
-        }
-        const openDaySky = !night && k === B.AIR && y <= surf && !inCabin;
-        if (lv < 15 && !openDaySky) {
-          const dark = Math.min(0.90, ((15 - lv) / 15) * 0.92);
-          ctx.fillStyle = `rgba(6,9,20,${dark.toFixed(2)})`;
-          ctx.fillRect(sx, sy, TS, TS);
-        }
-      }
-    }
-
-    // Warm additive torch & crystal light halos
-    for (const g of torchGlows) {
-      const rg = ctx.createRadialGradient(g.cx, g.cy, 4, g.cx, g.cy, g.r);
-      rg.addColorStop(0, g.col); rg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 3. Draw survival monsters
-    for (const m of mobs) {
-      const mx = Math.round(m.x * TS - cam.x), my = Math.round(m.y * TS - cam.y);
-      const mw = Math.round(m.w * TS), mh = Math.round(m.h * TS);
-      ctx.save();
-      if (m.kind === 0) {
-        // Bouncy Moss Slime
-        const sq = m.onGround ? Math.sin(tMs / 180 + m.x) * 2 : -3;
-        ctx.fillStyle = m.flash > 0 ? "#ffffff" : "#43a047";
-        ctx.fillRect(mx - mw / 2 - sq, my - mh + sq, mw + sq * 2, mh - sq);
-        ctx.fillStyle = m.flash > 0 ? "#ffcdd2" : "#81c784";
-        ctx.fillRect(mx - mw / 2 + 3, my - mh + 3 + sq, mw - 6, 5);
-        ctx.fillStyle = "#1b1b1b";
-        ctx.fillRect(mx - 6, my - mh + 8 + sq, 4, 4); ctx.fillRect(mx + 2, my - mh + 8 + sq, 4, 4);
-      } else if (m.kind === 1) {
-        // Cave Shadow
-        const bob = Math.sin(tMs / 200 + m.x) * 3;
-        ctx.fillStyle = m.flash > 0 ? "#ffffff" : "#311b52";
-        ctx.fillRect(mx - mw / 2, my - mh + bob, mw, mh - 4);
-        ctx.fillStyle = m.flash > 0 ? "#f8bbd0" : "#5e35b1";
-        ctx.fillRect(mx - mw / 2 + 3, my - mh + 3 + bob, mw - 6, mh - 14);
-        ctx.fillStyle = "#ea80fc"; // glowing eyes
-        ctx.fillRect(mx - 6, my - mh + 9 + bob, 4, 4); ctx.fillRect(mx + 2, my - mh + 9 + bob, 4, 4);
-      } else {
-        // Stone Golem
-        ctx.fillStyle = m.flash > 0 ? "#ffffff" : "#607d8b";
-        ctx.fillRect(mx - mw / 2, my - mh, mw, mh);
-        ctx.fillStyle = "#455a64";
-        ctx.fillRect(mx - mw / 2 - 4, my - mh + 12, 6, 20); ctx.fillRect(mx + mw / 2 - 2, my - mh + 12, 6, 20);
-        ctx.fillStyle = "#ffd54f"; // glowing rune eyes
-        ctx.fillRect(mx - 7, my - mh + 9, 5, 4); ctx.fillRect(mx + 2, my - mh + 9, 5, 4);
-      }
-      // Mob health bar when hurt
-      if (m.hp < m.maxHp) {
-        ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(mx - 14, my - mh - 10, 28, 4);
-        ctx.fillStyle = "#ef5350"; ctx.fillRect(mx - 14, my - mh - 10, Math.round(28 * m.hp / m.maxHp), 4);
-      }
-      ctx.restore();
-    }
-
-    // 3b. The lost camps: notes, and the sleepers and the Heartseed in the root halls
-    if (window.HSStory) window.HSStory.drawCamps(ctx, TS, cam, tMs, pl);
-
-    // 4. Draw Player Avatar + Swinging Tool/Sword
-    const px = Math.round(pl.x * TS - cam.x), py = Math.round(pl.y * TS - cam.y);
-    const frame = Math.abs(pl.vx) > 0.4 ? (1 + (Math.floor(pl.walkPhase) % 2)) : 0;
-    const look = (S.player && S.player.look) || { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 };
-    const img = avatarSprite(look, false, frame, toolTier());
-    ctx.save();
-    if (pl.invuln > 0 && Math.floor(tMs / 70) % 2 === 0) ctx.globalAlpha = 0.55;
-    if (pl.face < 0) {
-      ctx.translate(px, py); ctx.scale(-1, 1);
-      ctx.drawImage(img, -24, -52, 48, 52);
-    } else {
-      ctx.drawImage(img, px - 24, py - 52, 48, 52);
-    }
-    ctx.restore();
-
-    // Swinging Sword / Pickaxe / Held Block in hand
-    const curSlot = SLOTS[slot];
-    const bladeCol = (D.craft && D.craft.blades && D.craft.blades[toolTier()]) || "#cfd8dc";
-    ctx.save();
-    ctx.translate(px + pl.face * 10, py - 24);
-    const swAng = pl.swing > 0 ? (-1.2 + (1 - pl.swing / 0.22) * 2.1) : -0.35;
-    ctx.rotate(pl.face * swAng);
-    if (curSlot.type === "sword") {
-      ctx.fillStyle = "#6d4c33"; ctx.fillRect(-2, -4, 4, 10);
-      ctx.fillStyle = "#f2c14e"; ctx.fillRect(-6, -5, 12, 3);
-      ctx.fillStyle = bladeCol; ctx.fillRect(-3, -24, 6, 19);
-      ctx.fillStyle = "#ffffff"; ctx.fillRect(-1, -22, 2, 14);
-    } else if (curSlot.type === "pick") {
-      ctx.fillStyle = "#6d4c33"; ctx.fillRect(-2, -16, 4, 22);
-      ctx.fillStyle = bladeCol; ctx.fillRect(-10, -20, 20, 5);
-      ctx.fillRect(-12, -17, 4, 4); ctx.fillRect(8, -17, 4, 4);
-    } else if (curSlot.type === "block" && tileSprites[curSlot.k]) {
-      ctx.drawImage(tileSprites[curSlot.k], -6, -14, 16, 16);
-    }
-    ctx.restore();
-
-    // Sword slash arc VFX
-    const now = performance.now();
-    for (const sl of slashes) {
-      const a = 1 - (now - sl.t0) / sl.life;
-      ctx.save();
-      ctx.strokeStyle = `rgba(255,245,180,${a.toFixed(2)})`;
-      ctx.lineWidth = 4;
-      const sx = sl.x * TS - cam.x, sy = sl.y * TS - cam.y;
-      ctx.beginPath();
-      if (sl.face > 0) ctx.arc(sx - 10, sy, 28, -0.9, 0.9);
-      else ctx.arc(sx + 10, sy, 28, Math.PI - 0.9, Math.PI + 0.9);
+    if (job && job.x === x && job.y === y) { // cracks
+      const c = isoPt(x + 0.5, y + 0.5), n = Math.floor(job.prog / job.need * 4);
+      ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.lineWidth = 1; ctx.beginPath();
+      const cy = c[1] - H;
+      if (n >= 1) { ctx.moveTo(c[0] - 4, cy - 1); ctx.lineTo(c[0], cy + 1); ctx.lineTo(c[0] + 2, cy - 2); }
+      if (n >= 2) { ctx.moveTo(c[0], cy + 1); ctx.lineTo(c[0] - 1, cy + 4); ctx.moveTo(c[0] + 2, cy - 2); ctx.lineTo(c[0] + 6, cy - 1); }
+      if (n >= 3) { ctx.moveTo(c[0] - 4, cy - 1); ctx.lineTo(c[0] - 7, cy + 1); ctx.moveTo(c[0] + 6, cy - 1); ctx.lineTo(c[0] + 4, cy + 3); }
       ctx.stroke();
-      ctx.restore();
     }
-
-    // 5. Particles & floating combat/loot text
-    for (const pt of particles) {
-      const a = 1 - pt.t / pt.life;
-      ctx.fillStyle = pt.color; ctx.globalAlpha = a;
-      ctx.fillRect(pt.x * TS - cam.x - 3, pt.y * TS - cam.y - 3, 6, 6);
+  }
+  function drawWater(x, y, f, ts, tMs) {
+    const Hw = Math.round(cave.A * 0.25);
+    groundXf(Hw);
+    ctx.fillStyle = dim("#1f4a66", Math.max(f, 0.2)); ctx.fillRect(x * ts, y * ts, ts, ts);
+    const ph = Math.floor(tMs / 600 + x * 0.7 + y * 0.4) % 4;
+    ctx.fillStyle = dim("#4f8fb3", Math.max(f, 0.2)); ctx.fillRect(x * ts + 3 + ph * 2, y * ts + 5 + ph, 4, 1);
+    screenXf();
+  }
+  function drawTorch(x, y, tMs) {
+    const c = isoPt(x + 0.5, y + 0.5), k = Math.floor(tMs / 110 + x * 3) % 3;
+    ctx.fillStyle = "#5a3820"; ctx.fillRect(Math.round(c[0]) - 1, Math.round(c[1]) - 8, 2, 8);
+    ctx.fillStyle = "#e8812e"; ctx.fillRect(Math.round(c[0]) - 2, Math.round(c[1]) - 11 - (k === 1 ? 1 : 0), 4, 3);
+    ctx.fillStyle = "#ffe08a"; ctx.fillRect(Math.round(c[0]) - 1, Math.round(c[1]) - 12 - k, 2, 2);
+  }
+  function drawBench(x, y, f) {
+    const A = cave.A, H = Math.round(A * 0.45);
+    const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+    poly([P(x + 0.15, y + 0.2, H), P(x + 0.85, y + 0.2, H), P(x + 0.85, y + 0.8, H), P(x + 0.15, y + 0.8, H)], dim("#b9834c", f));
+    poly([P(x + 0.15, y + 0.8, H), P(x + 0.85, y + 0.8, H), P(x + 0.85, y + 0.8, 0), P(x + 0.15, y + 0.8, 0)], dim("#8a5a32", f));
+    poly([P(x + 0.85, y + 0.2, H), P(x + 0.85, y + 0.8, H), P(x + 0.85, y + 0.8, 0), P(x + 0.85, y + 0.2, 0)], dim("#6e4726", f));
+    const ci = D.story.camps.findIndex((c) => c.x - 1 === x && c.y === y);
+    if (ci >= 0) { // the camp's note on the bench
+      const q = P(x + 0.5, y + 0.5, H);
+      ctx.fillStyle = dim("#f6ecd0", Math.max(f, 0.5)); ctx.fillRect(Math.round(q[0]) - 3, Math.round(q[1]) - 2, 6, 3);
+      ctx.fillStyle = "#8a6a55"; ctx.fillRect(Math.round(q[0]) - 2, Math.round(q[1]) - 1, 4, 1);
     }
-    ctx.globalAlpha = 1;
-    for (const fl of floats) {
-      const a = 1 - (now - fl.t0) / fl.life;
-      ctx.globalAlpha = Math.min(1, a * 1.8);
-      outlined(fl.text, fl.x * TS - cam.x, fl.y * TS - cam.y - (1 - a) * 26, 14, fl.color);
-    }
-    ctx.globalAlpha = 1;
-
-    // 6. Block cursor + translucent ghost preview in reach
-    if (dMouse.inside && $("#modal").classList.contains("hidden")) {
-      const tx = dMouse.tx, ty = dMouse.ty;
-      const sx = Math.round(tx * TS - cam.x), sy = Math.round(ty * TS - cam.y);
-      const inReach = Math.hypot(tx + 0.5 - pl.x, ty + 0.5 - (pl.y - 0.8)) <= 5.0;
-      if (curSlot.type === "block" && inReach && (tileAt(tx, ty) === B.AIR || tileAt(tx, ty) === B.LEAVES) && tileSprites[curSlot.k]) {
-        ctx.save(); ctx.globalAlpha = 0.58;
-        ctx.drawImage(tileSprites[curSlot.k], sx, sy, TS, TS);
-        ctx.restore();
+  }
+  function drawDoor(x, y, f) {
+    const c = isoPt(x + 0.5, y + 0.5), A = cave.A;
+    ctx.fillStyle = dim("#8a5a32", f);
+    ctx.fillRect(Math.round(c[0]) - A + 2, Math.round(c[1]) - A - 2, 2, A + 2);
+    ctx.fillRect(Math.round(c[0]) + A - 4, Math.round(c[1]) - A - 2, 2, A + 2);
+    ctx.fillRect(Math.round(c[0]) - A + 2, Math.round(c[1]) - A - 3, 2 * A - 4, 2);
+  }
+  function drawLadder(tMs) {
+    const c = isoPt(SX + 0.5, SY + 0.5), top = -cave.A * 6;
+    const g = ctx.createLinearGradient(0, c[1] + top, 0, c[1]);
+    g.addColorStop(0, "rgba(255,240,190,.35)"); g.addColorStop(1, "rgba(255,240,190,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(c[0] - 10, c[1] + top); ctx.lineTo(c[0] + 10, c[1] + top); ctx.lineTo(c[0] + 16, c[1] + 2); ctx.lineTo(c[0] - 16, c[1] + 2); ctx.fill();
+    ctx.fillStyle = "#7a5230";
+    ctx.fillRect(Math.round(c[0]) - 5, Math.round(c[1] + top), 2, -top);
+    ctx.fillRect(Math.round(c[0]) + 3, Math.round(c[1] + top), 2, -top);
+    ctx.fillStyle = "#a8743f";
+    for (let yy = c[1] + top + 3; yy < c[1]; yy += 4) ctx.fillRect(Math.round(c[0]) - 4, Math.round(yy), 8, 1);
+  }
+  function drawHeartseed(tMs) {
+    const c = D.story.camps[D.story.camps.length - 1], st = window.HSStory ? window.HSStory.state() : {};
+    const q = isoPt(c.x + 0.5, c.y + 0.5), r = 5 + Math.sin(tMs / 600);
+    const g = ctx.createRadialGradient(q[0], q[1] - 10, 1, q[0], q[1] - 10, r * 5);
+    g.addColorStop(0, "rgba(190,255,210,.9)"); g.addColorStop(0.4, "rgba(120,230,170,.35)"); g.addColorStop(1, "rgba(80,200,140,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q[0], q[1] - 10, r * 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#7a5a3a"; ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(q[0], q[1] - 6); ctx.quadraticCurveTo(q[0] + i * 6, q[1] - 2, q[0] + i * 12, q[1] + 6); ctx.stroke(); }
+    ctx.fillStyle = "#eafff0"; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 10, 3, 4, 0, 0, 7); ctx.fill();
+    if (st.fate !== 1) { // the sleepers lie in the roots
+      for (let s = 0; s < 6; s++) {
+        const a = s / 6 * 6.283 + 0.4, lx = c.x + 0.5 + Math.cos(a) * 2.6, ly = c.y + 0.5 + Math.sin(a) * 2.6;
+        const p = isoPt(lx, ly);
+        const look = { skin: s % 5, hair: (s * 2) % 5, hairColor: s % 6, shirt: (s * 3) % 8, pants: s % 8, hat: 0, gloves: 0, tool: 0 };
+        ctx.save(); ctx.translate(Math.round(p[0]), Math.round(p[1]) - 3); ctx.rotate(-Math.PI / 2); ctx.globalAlpha = 0.85;
+        ctx.drawImage(avatarSprite(look, true, 0, 0), -8, -8, 16, 16); ctx.restore();
+        if (Math.floor(tMs / 900 + s) % 3 === 0) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(Math.round(p[0]) + 5, Math.round(p[1]) - 12 - Math.floor(tMs / 120 % 6), 2, 2); }
       }
-      ctx.strokeStyle = inReach ? "rgba(255,245,157,.9)" : "rgba(255,138,128,.65)";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx + 1, sy + 1, TS - 2, TS - 2);
     }
-
-    updateDeepHUD();
+  }
+  function drawMob(m, tMs) {
+    const c = isoPt(m.x + 0.5, m.y + 0.5), X = Math.round(c[0]), Y = Math.round(c[1]);
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(X, Y, 5, 2.5, 0, 0, 7); ctx.fill();
+    const col = m.flash > 0 ? "#ffffff" : m.col;
+    if (m.kind === 0) {
+      const sq = Math.max(0, Math.sin(m.hop * 5)) * 3;
+      ctx.fillStyle = mulHex(col, 0.7); ctx.fillRect(X - 5, Y - 6 - sq, 10, 6);
+      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 8 - sq, 8, 7);
+      ctx.fillStyle = "#1b2a1b"; ctx.fillRect(X - 2, Y - 6 - sq, 1, 2); ctx.fillRect(X + 1, Y - 6 - sq, 1, 2);
+    } else if (m.kind === 1) {
+      const fl = Math.sin(tMs / 200 + m.x) * 1.5;
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = col; ctx.fillRect(X - 4, Y - 15 + fl, 8, 11);
+      ctx.fillRect(X - 5, Y - 6 + fl, 2, 3); ctx.fillRect(X - 1, Y - 5 + fl, 2, 3); ctx.fillRect(X + 3, Y - 6 + fl, 2, 3);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffeb3b"; ctx.fillRect(X - 2, Y - 12 + fl, 1, 1); ctx.fillRect(X + 1, Y - 12 + fl, 1, 1);
+    } else {
+      ctx.fillStyle = mulHex(col, 0.7); ctx.fillRect(X - 6, Y - 16, 12, 14);
+      ctx.fillStyle = col; ctx.fillRect(X - 5, Y - 17, 10, 8);
+      ctx.fillRect(X - 8, Y - 13, 3, 7); ctx.fillRect(X + 5, Y - 13, 3, 7);
+      ctx.fillStyle = "#ff7043"; ctx.fillRect(X - 3, Y - 14, 2, 1); ctx.fillRect(X + 1, Y - 14, 2, 1);
+    }
+    if (m.hp < m.maxHp) {
+      ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - 7, Y - 22, 14, 3);
+      ctx.fillStyle = "#ef5350"; ctx.fillRect(X - 6, Y - 21, Math.round(12 * m.hp / m.maxHp), 1);
+    }
+  }
+  function drawPlayer(tMs) {
+    const p = S.player, ts = cave.ts, A = cave.A;
+    const c = isoPt(pl.x + 0.5, pl.y + 0.5);
+    const X = Math.round(c[0] - ts / 2), Y = Math.round(c[1] + A * 0.3 - ts) - 2;
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(c[0], c[1] + 1, 4, 2, 0, 0, 7); ctx.fill();
+    if (pl.invuln > 0 && Math.floor(tMs / 80) % 2) return;
+    const frame = pl.moving ? 1 + Math.floor(tMs / 140) % 2 : pl.swing > 0 ? 1 : 0;
+    const img = avatarSprite(p.look, false, frame, toolTierOf(p));
+    if (pl.face[0] - pl.face[1] < 0) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
+    if (pl.swing > 0 && SLOTS[slot].type === "sword") { // a quick arc
+      ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(c[0] + (pl.face[0] - pl.face[1]) * 3, c[1] - 7, 8, -2.2 + pl.swing * 6, -0.6 + pl.swing * 6); ctx.stroke();
+    }
+    nameTag(p.name, c[0], Y - 2, true);
   }
 
-  // ------------------------------------------------------------ Deephollow dedicated HUD
-  let hudLast = 0;
-  function renderDeepHotbar() {
-    const hb = $("#deep-hotbar");
-    if (!hb) return;
-    buildAtlas();
-    hb.innerHTML = SLOTS.map((sl, i) => {
-      const on = i === slot ? " on" : "";
-      const visual = sl.type === "sword"
-        ? '<span class="em">⚔️</span>'
-        : sl.type === "pick"
-          ? '<span class="em">⛏️</span>'
-          : `<img src="${tileSprites[sl.k].toDataURL()}" width="24" height="24" alt="">`;
-      const tag = sl.cost || sl.label;
-      return `<button class="slot${on}" data-dslot="${i}" title="${sl.label}${sl.cost ? " (" + sl.cost + ")" : ""} [${sl.key}]"><span class="num">${sl.key}</span>${visual}<span class="tag">${tag}</span></button>`;
-    }).join("");
-    hb.querySelectorAll("[data-dslot]").forEach((b) => { b.onclick = () => selectDeepSlot(Number(b.dataset.dslot)); });
-  }
-  function selectDeepSlot(i) {
-    slot = Math.max(0, Math.min(SLOTS.length - 1, i));
-    renderDeepHotbar();
-  }
-
-  function updateDeepHUD() {
+  function drawScene(tMs) {
+    if (!ready) buildWorld();
+    if (lightDirty) relight();
+    const cw = VIEW.w, ch = VIEW.h, ts = TILE * scale, A = Math.round(ts * 0.625);
+    cave = { ts, A };
+    ISO.A = A; ISO.ts = ts;
+    ISO.ox = Math.round(cw / 2 - (pl.x - pl.y) * A);
+    ISO.oy = Math.round(ch / 2 + ts * 0.3 - (pl.x + pl.y + 1) * A / 2);
+    screenXf();
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#0b0a0d"; ctx.fillRect(0, 0, cw, ch);
+    const cs = [isoTile(0, 0), isoTile(cw, 0), isoTile(0, ch), isoTile(cw, ch)];
+    const x0 = Math.max(0, Math.min(...cs.map((c) => c[0])) - 2), x1 = Math.min(DW - 1, Math.max(...cs.map((c) => c[0])) + 3);
+    const y0 = Math.max(0, Math.min(...cs.map((c) => c[1])) - 2), y1 = Math.min(DH - 1, Math.max(...cs.map((c) => c[1])) + 3);
+    const who = new Map();
+    const put = (d, f) => { if (!who.has(d)) who.set(d, []); who.get(d).push(f); };
+    put(SX + SY - 1, () => drawLadder(tMs)); // the ladder leans on the rock behind you
+    put(Math.round(pl.x) + Math.round(pl.y), () => drawPlayer(tMs));
+    for (const m of mobs) if (light[Math.round(m.y) * DW + Math.round(m.x)] + lanternAt(m.x, m.y) > 0.08) put(Math.round(m.x) + Math.round(m.y), () => drawMob(m, tMs));
+    const heart = D.story.camps[D.story.camps.length - 1];
+    put(heart.x + heart.y, () => drawHeartseed(tMs));
+    for (let d = x0 + y0; d <= x1 + y1; d++) {
+      for (let x = Math.max(x0, d - y1); x <= Math.min(x1, d - y0); x++) {
+        const y = d - x, id = y * DW + x, k = tiles[id];
+        const L = lightAt(x, y);
+        if (L > 0.06) seen[id] = 1;
+        if (!seen[id]) continue;
+        const f = 0.1 + 0.9 * L;
+        if (k === B.WATER) drawWater(x, y, f, ts, tMs);
+        else if (WALL.has(k)) drawWall(x, y, k, f, A, ts, tMs);
+        else {
+          drawFloor(x, y, f, ts);
+          if (k === B.TORCH) drawTorch(x, y, tMs);
+          else if (k === B.BENCH) drawBench(x, y, f);
+          else if (k === B.DOOR) drawDoor(x, y, f);
+        }
+      }
+      const here = who.get(d);
+      if (here) here.forEach((fn) => fn());
+    }
+    // the tile under the mouse
+    if (mouse.inside && $("#modal").classList.contains("hidden")) {
+      const [tx, ty] = isoTile(mouse.x / ZOOM, mouse.y / ZOOM);
+      if (tx >= 0 && ty >= 0 && tx < DW && ty < DH && seen[ty * DW + tx]) {
+        const k = tileAt(tx, ty), H = WALL.has(k) ? Math.round(A * 0.95) : 0;
+        const pts = [isoPt(tx, ty), isoPt(tx + 1, ty), isoPt(tx + 1, ty + 1), isoPt(tx, ty + 1)];
+        ctx.strokeStyle = near(tx, ty, 2) ? "rgba(255,245,157,.9)" : "rgba(255,255,255,.35)"; ctx.lineWidth = 1;
+        ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1] - H) : ctx.moveTo(q[0], q[1] - H)); ctx.closePath(); ctx.stroke();
+      }
+    }
+    // effects
     const now = performance.now();
-    if (now - hudLast < 120 || !S.player) return;
-    hudLast = now;
-    const p = S.player;
-    const depth = Math.round(pl.y - 26);
-    const zone = depth <= 2 ? "🌿 Surface" : depth < 22 ? `⛏️ Underground -${depth}m` : `💎 Deep Caves -${depth}m`;
-    const syncBadge = LIVE ? (pendingEdits.size ? ` · ⏳ ${pendingEdits.size}` : " · ✓ on chain") : "";
-    const topEl = $("#deep-res");
-    if (topEl) {
-      topEl.innerHTML = RES_ICON.map((ic, i) => `<span class="r">${ic} ${p.res[i]}</span>`).join("") +
-        `<span class="r">⚙️ ${p.iron}</span><span class="depth">${zone}${syncBadge}</span>`;
+    for (const f of fx) {
+      const a = 1 - (now - f.t0) / f.life, c = isoPt(f.x, f.y);
+      if (f.kind === "chip") { ctx.globalAlpha = a; ctx.fillStyle = f.color; ctx.fillRect(Math.round(c[0]), Math.round(c[1] - f.z - 4), 2, 2); }
+      else { ctx.globalAlpha = Math.min(1, a * 2); outlined(f.text, c[0], c[1] - 18 - (1 - a) * 10, 12, f.color); }
     }
-    const heartsEl = $("#deep-hearts");
-    if (heartsEl) {
-      let hHtml = "";
-      for (let i = 0; i < 10; i++) {
-        const full = pl.hp >= (i + 1) * 2;
-        const half = !full && pl.hp === i * 2 + 1;
-        hHtml += `<span class="heart${full ? " full" : half ? " half" : ""}">${full || half ? "♥" : "♡"}</span>`;
-      }
-      const sl = SLOTS[slot];
-      const tip = sl.type === "sword" ? `⚔️ Sword (${swordDamage()} dmg) · Click monsters` : sl.type === "pick" ? `⛏️ Pickaxe (${mineSpeed().toFixed(1)}×) · Hold click to dig` : `🧱 ${sl.label} (${sl.cost}) · Click to place`;
-      heartsEl.innerHTML = `<div class="hearts">${hHtml}</div><div class="dinfo">${tip}</div>`;
-    }
+    ctx.globalAlpha = 1;
+    // the dark closes in at the edges
+    const v = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)");
+    ctx.fillStyle = v; ctx.fillRect(0, 0, cw, ch);
+    if (pl.hp <= 6) { ctx.fillStyle = `rgba(160,0,0,${0.12 + 0.08 * Math.sin(tMs / 200)})`; ctx.fillRect(0, 0, cw, ch); }
+    if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, cw, ch); }
   }
 
-  // ------------------------------------------------------------ enter / exit & input listeners
+  // ------------------------------------------------------------ HUD
+  let hudT = 0;
+  const iconCache = {};
+  function blockIcon(k) {
+    if (iconCache[k]) return iconCache[k];
+    const c = document.createElement("canvas"); c.width = 12; c.height = 12;
+    const g = c.getContext("2d"), L = LOOK[k];
+    const P = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); };
+    P([[6, 0], [12, 3], [6, 6], [0, 3]], L[0]); P([[0, 3], [6, 6], [6, 12], [0, 9]], L[1]); P([[6, 6], [12, 3], [12, 9], [6, 12]], L[2]);
+    if (k === B.BRICK || k === B.PLANKS) { g.fillStyle = L[2]; g.fillRect(1, 6, 4, 1); g.fillRect(7, 7, 4, 1); }
+    return (iconCache[k] = c.toDataURL());
+  }
+  function hotbar() {
+    const hb = $("#deep-hotbar");
+    hb.innerHTML = SLOTS.map((s, i) => `<button class="slot${i === slot ? " on" : ""}" data-dslot="${i}" title="${s.label}${s.cost ? " (" + s.cost + ")" : ""} [${i + 1}]"><span class="num">${i + 1}</span>${s.type === "block" && LOOK[s.k] ? `<img src="${blockIcon(s.k)}" alt="">` : `<span class="em">${s.icon}</span>`}<span class="tag">${s.cost || s.label}</span></button>`).join("");
+    hb.querySelectorAll("[data-dslot]").forEach((b) => { b.onclick = () => { slot = Number(b.dataset.dslot); hotbar(); }; });
+  }
+  function hud() {
+    const now = performance.now();
+    if (now - hudT < 150 || !S.player) return;
+    hudT = now;
+    const p = S.player, d = depthOf(Math.round(pl.x), Math.round(pl.y));
+    const zone = d < 18 ? "Upper tunnels" : d < 34 ? "Iron halls" : d < 50 ? "Gold deeps" : "Hearthstone dark";
+    const sync = LIVE ? (edits.size ? ` · ⏳ ${edits.size}` : " · ✓ on chain") : "";
+    $("#deep-res").innerHTML = RES_ICON.map((ic, i) => `<span class="r">${ic} ${p.res[i]}</span>`).join("") + `<span class="r">⚙️ ${p.iron}</span><span class="depth">⛏️ ${zone} · ${d}m${sync}</span>`;
+    let hearts = "";
+    for (let i = 0; i < 10; i++) { const full = pl.hp >= (i + 1) * 2, half = !full && pl.hp === i * 2 + 1; hearts += `<span class="heart${full ? " full" : half ? " half" : ""}">${full || half ? "♥" : "♡"}</span>`; }
+    const s = SLOTS[slot];
+    const tip = s.type === "sword" ? `⚔️ ${swordDmg()} damage · click a creature or press E` : s.type === "pick" ? "⛏️ click rock to dig" : `${s.icon} ${s.label} (${s.cost}) · click floor to place`;
+    $("#deep-hearts").innerHTML = `<div class="hearts">${hearts}</div><div class="dinfo">${tip}</div>`;
+  }
+
+  // ------------------------------------------------------------ in and out
   function enter() {
     if (!S.player || active) return;
-    buildWorld();
-    buildAtlas();
-    active = true;
-    dKeys.clear();
+    if (!ready) buildWorld();
+    active = true; keys.clear(); fade = 1;
+    Object.assign(pl, { x: SX, y: SY, path: [], then: null, face: [0, 1] });
+    job = null; mobs = []; spawnT = 4;
     $("#hud").classList.add("hidden");
     $("#deep-hud").classList.remove("hidden");
-    renderDeepHotbar();
-    updateDeepHUD();
-    toast("⛏️ Welcome to Deephollow! A/D walk, Space jump, hold Click to dig, 1-9 build & fight!");
+    hotbar(); hud();
+    sfx("place");
+    toast("⛏️ You climb down into Deephollow. Click rock to dig, carry torches: the dark is not empty.");
   }
   function exit() {
     if (!active) return;
-    flushChainEdits(true);
-    active = false;
-    dKeys.clear();
-    dMouse.down = false;
+    flush(true);
+    active = false; keys.clear();
     $("#deep-hud").classList.add("hidden");
     $("#hud").classList.remove("hidden");
-    toast("🏡 Returned to Hearthstead Village with your mined resources!");
+    if (S.player && entrance) { S.player.px = entrance[0]; S.player.py = entrance[1] + 1; S.player.path = []; }
+    toast("You climb back up into the daylight.");
   }
-  function toggle() { if (active) exit(); else enter(); }
 
+  // The old mine: a shaft on open ground at the foot of the mountains, close to
+  // the village square.
+  let entrance = null;
+  (() => {
+    let best = null, bd = 1e9;
+    for (let y = 40; y < 100; y++) for (let x = 30; x < 100; x++) {
+      const t = window.HSLand.terrain(x, y);
+      if (t !== 0) continue;
+      const rock = window.HSLand.terrain(x - 1, y) === 2 || window.HSLand.terrain(x, y - 1) === 2;
+      const open = window.HSLand.terrain(x, y + 1) === 0 && window.HSLand.terrain(x + 1, y) === 0;
+      if (!rock || !open) continue;
+      const d = Math.hypot(x - 64, y - 65);
+      if (d < bd && d > 6) { bd = d; best = [x, y]; }
+    }
+    entrance = best;
+  })();
+  const isEntrance = (x, y) => !!entrance && x === entrance[0] && y === entrance[1];
+  // drawn in the valley: a timber headframe over a dark shaft, with the ladder's top
+  function drawEntrance(x, y, night, tMs) {
+    const A = ISO.A, lit = night ? 0.6 : 1;
+    const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+    poly([P(x + 0.15, y + 0.15, 0), P(x + 0.85, y + 0.15, 0), P(x + 0.85, y + 0.85, 0), P(x + 0.15, y + 0.85, 0)], "#100c0a");
+    poly([P(x + 0.15, y + 0.85, 0), P(x + 0.85, y + 0.85, 0), P(x + 0.85, y + 0.85, -3), P(x + 0.15, y + 0.85, -3)], "#2a1d14");
+    const wood = mulHex("#7a5230", lit), dark = mulHex("#5a3a20", lit);
+    const legs = [[x + 0.1, y + 0.1], [x + 0.9, y + 0.1], [x + 0.1, y + 0.9], [x + 0.9, y + 0.9]];
+    const top = P(x + 0.5, y + 0.5, A * 2.2);
+    ctx.strokeStyle = dark; ctx.lineWidth = 2;
+    for (const [lx, ly] of legs.slice(0, 2)) { const b = P(lx, ly, 0); ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(top[0], top[1]); ctx.stroke(); }
+    // ladder top
+    const l0 = P(x + 0.45, y + 0.5, 0);
+    ctx.fillStyle = wood; ctx.fillRect(Math.round(l0[0]) - 3, Math.round(l0[1]) - 6, 1, 7); ctx.fillRect(Math.round(l0[0]) + 2, Math.round(l0[1]) - 6, 1, 7);
+    ctx.fillRect(Math.round(l0[0]) - 3, Math.round(l0[1]) - 4, 6, 1); ctx.fillRect(Math.round(l0[0]) - 3, Math.round(l0[1]) - 1, 6, 1);
+    ctx.strokeStyle = wood;
+    for (const [lx, ly] of legs.slice(2)) { const b = P(lx, ly, 0); ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(top[0], top[1]); ctx.stroke(); }
+    // the pulley wheel and its rope
+    ctx.strokeStyle = mulHex("#3a2a1a", lit); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(top[0], top[1] + 2, 3, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(top[0] + 3, top[1] + 2); ctx.lineTo(top[0] + 3, top[1] + A * 1.6); ctx.stroke();
+    if (night) { ctx.fillStyle = "rgba(255,200,120,.12)"; ctx.beginPath(); ctx.arc(l0[0], l0[1] - 2, 8, 0, 7); ctx.fill(); }
+  }
+  function goDown() {
+    if (!entrance || !S.player) return;
+    const [ex, ey] = entrance;
+    if (nearPlayer(ex, ey, 1)) { enter(); return; }
+    const p = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => Math.max(Math.abs(px - ex), Math.abs(py - ey)) <= 1);
+    if (!p) { toast("You cannot find a way to the old mine.", true); return; }
+    S.player.path = p; pending = { x: ex, y: ey, go: enter };
+    toast("Walking to the old mine…");
+  }
+
+  // ------------------------------------------------------------ input
+  const modalOpen = () => !$("#modal").classList.contains("hidden");
   addEventListener("keydown", (e) => {
     if (!S.player) return;
-    const modalOpen = !$("#modal").classList.contains("hidden");
-    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    const k = e.key.toLowerCase();
     if (!active) {
-      if (!modalOpen && !typing && k === "x") toggle();
+      if (e.key.toLowerCase() === "x" && !modalOpen() && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) goDown();
       return;
     }
-    if (modalOpen || typing) return;
-    if (k === "x") { e.stopImmediatePropagation(); exit(); return; }
-    if (k === "f") { e.stopImmediatePropagation(); eatFood(); return; }
-    if (k === "r") { e.stopImmediatePropagation(); if (window.HSPanels) window.HSPanels.openCraft(); return; }
-    if (k >= "1" && k <= "9") { e.stopImmediatePropagation(); selectDeepSlot(Number(k) - 1); return; }
-    if (k === "0") { e.stopImmediatePropagation(); selectDeepSlot(9); return; }
-    if (["w", " ", "arrowup", "a", "d", "arrowleft", "arrowright", "s", "arrowdown"].includes(k)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      dKeys.add(k);
-      if (k === "w" || k === " " || k === "arrowup") pl.jumpBuf = 0.12;
-    }
-  }, true);
-
-  addEventListener("keyup", (e) => { dKeys.delete(e.key.toLowerCase()); });
-
-  canvas.addEventListener("mousemove", (e) => {
-    if (!active) return;
-    dMouse.x = e.clientX; dMouse.y = e.clientY; dMouse.inside = true;
-  });
-  canvas.addEventListener("mouseleave", () => { dMouse.inside = false; dMouse.down = false; });
-  canvas.addEventListener("mousedown", (e) => {
-    if (!active || !$("#modal").classList.contains("hidden")) return;
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (modalOpen() || typing) return;
+    const k = e.key.toLowerCase();
     e.stopImmediatePropagation();
-    dMouse.x = e.clientX; dMouse.y = e.clientY; dMouse.inside = true;
-    dMouse.down = true; dMouse.right = e.button === 2;
-    const wx = (e.clientX + cam.x) / TS, wy = (e.clientY + cam.y) / TS;
-    const tx = Math.floor(wx), ty = Math.floor(wy);
-    dMouse.tx = tx; dMouse.ty = ty;
-
-    // Clicking a placed Workbench opens the Crafting Table!
-    if (!dMouse.right && tileAt(tx, ty) === B.BENCH && Math.hypot(tx + 0.5 - pl.x, ty + 0.5 - (pl.y - 0.8)) <= 4.5 && SLOTS[slot].type !== "pick") {
-      if (window.HSPanels) window.HSPanels.openCraft();
-      dMouse.down = false;
+    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { e.preventDefault(); keys.add(k); return; }
+    if (k === "x") { climb(); return; }
+    if (k === "f") { eat(); return; }
+    if (k === "r" && window.HSPanels) { window.HSPanels.openCraft(); return; }
+    if (k === "e" || k === " ") {
+      e.preventDefault();
+      if (!attack()) { const fx2 = Math.round(pl.x + pl.face[0]), fy2 = Math.round(pl.y + pl.face[1]); if (WALL.has(tileAt(fx2, fy2))) startDig(fx2, fy2); }
       return;
     }
-    if (dMouse.right) {
-      // Right-click places active block (or Planks if holding tool)
-      const bk = SLOTS[slot].type === "block" ? SLOTS[slot].k : B.PLANKS;
-      tryPlace(tx, ty, bk);
-      return;
-    }
-    if (SLOTS[slot].type === "block") {
-      tryPlace(tx, ty, SLOTS[slot].k);
-      return;
-    }
-    // Check monster attack on left-click
-    tryAttackAt(wx, wy);
+    if (k >= "1" && k <= "9") { slot = Math.min(SLOTS.length - 1, Number(k) - 1); hotbar(); }
   }, true);
-  addEventListener("mouseup", () => { dMouse.down = false; dMouse.right = false; });
-  canvas.addEventListener("click", (e) => { if (active) e.stopImmediatePropagation(); }, true);
+  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  canvas.addEventListener("mousemove", (e) => { mouse = { x: e.clientX, y: e.clientY, inside: true }; });
+  canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
+  canvas.addEventListener("click", (e) => {
+    if (!active) return;
+    e.stopImmediatePropagation();
+    if (modalOpen()) return;
+    const mx = e.clientX / ZOOM, my = e.clientY / ZOOM;
+    // walls stand up: prefer the wall whose face is under the mouse
+    let [tx, ty] = isoTile(mx, my);
+    for (const [dx, dy] of [[1, 1], [1, 0], [0, 1]]) {
+      const x = tx + dx, y = ty + dy;
+      if (!WALL.has(tileAt(x, y)) || !seen[y * DW + x]) continue;
+      const c = isoPt(x + 0.5, y + 0.5), H = cave.A * 0.95;
+      if (Math.abs(mx - c[0]) <= cave.A * 0.7 && my >= c[1] - H - cave.A * 0.5 && my <= c[1]) { tx = x; ty = y; break; }
+    }
+    const w = isoTile(mx, my + cave.A * 0.6); // creatures stand up from the floor
+    clickAt(tx, ty, w[0], w[1]);
+  }, true);
   canvas.addEventListener("contextmenu", (e) => { if (active) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-
-  // Wire Deephollow HUD buttons
   document.querySelectorAll("#deep-actions button").forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.dact;
-      if (a === "exit") exit();
+      if (a === "exit") climb();
       if (a === "craft" && window.HSPanels) window.HSPanels.openCraft();
-      if (a === "eat") eatFood();
-      if (a === "night") toggleNight();
-      if (a === "sfx" && window.HSSfx) { b.textContent = window.HSSfx.toggle() ? "🔇" : "🔊"; }
+      if (a === "eat") eat();
+      if (a === "sfx" && window.HSSfx) b.textContent = window.HSSfx.toggle() ? "🔇" : "🔊";
     };
   });
 
   window.HSDeep = {
-    isActive: () => active,
-    player: () => pl,
-    enter,
-    exit,
-    toggle,
-    update,
-    render,
-    onChainSync: () => { if (worldInit) buildWorld(); },
+    isActive: () => active, player: () => pl, enter, exit, toggle: () => (active ? climb() : goDown()), goDown,
+    update, drawScene, onChainSync: () => { if (ready) buildWorld(); },
+    isEntrance, drawEntrance, entrance: () => entrance, tileAt, genTile, mobs: () => mobs,
   };
 })();
