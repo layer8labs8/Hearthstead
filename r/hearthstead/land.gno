@@ -25,6 +25,7 @@ const (
 	LandPrice  = int64(1000000) // 1 GNOT, in ugnot
 	LandGold   = int64(50)      // gold the price adds to the town treasury
 	coastBand  = 6              // tiles over which land slopes into the sea
+	landRise   = 90             // how much higher new land stands than the noise alone
 	staminaMax = 100
 )
 

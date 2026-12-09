@@ -5,7 +5,7 @@
 "use strict";
 
 const D = window.HS_DATA;
-const W = D.world.w, H = D.world.h;
+const W = 256, H = 256; // the most the world can grow to, as new land rises around the valley
 const TILE = 16;
 
 // ---------------------------------------------------------------- constants (mirroring the realm)
@@ -27,13 +27,12 @@ const SPEED = 5; // tiles per second
 
 // Two places to be: the shared valley, or an island (ISLE is the island on
 // screen, null in the valley). Every map lookup below asks the current one.
-const ISL = D.island, IW = ISL.w, IH = ISL.h;
-const ISLE_T = { "~": 3, s: 4, J: 4, g: 0, H: 0, C: 0, D: 0 };
-let ISLE = null;
-const isleChar = (x, y) => x >= 0 && y >= 0 && x < IW && y < IH ? ISL.map[y][x] : "~";
-const inWorld = (x, y) => x >= 0 && y >= 0 && (ISLE ? x < IW && y < IH : x < W && y < H);
-const terrainAt = (x, y) => ISLE ? ISLE_T[isleChar(x, y)] : inWorld(x, y) ? D.world.terrain.charCodeAt(y * W + x) - 48 : T.WATER;
-const landmarkAt = (x, y) => !ISLE && inWorld(x, y) ? D.world.landmarks.charCodeAt(y * W + x) - 48 : L.NONE;
+const ISL = D.island, IW = 0, IH = 0;
+let ISLE = null; // there are no islands any more: everyone lives in the one world
+const isleChar = () => "~";
+const inWorld = (x, y) => window.HSLand.inWorld(x, y);
+const terrainAt = (x, y) => window.HSLand.terrain(x, y);
+const landmarkAt = (x, y) => window.HSLand.landmark(x, y);
 const key = (x, y) => y * W + x;
 const dist = (x1, y1, x2, y2) => Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
 const buildable = (t) => t === T.GRASS || t === T.FLOWERS || t === T.SAND;
@@ -135,7 +134,7 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v6";
+const SAVE_KEY = "hearthstead-demo-v7";
 const DEMO_LAYOUT = [
   [K.HOUSE, 64, 63], [K.HOUSE, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
@@ -219,13 +218,17 @@ function buildingAt(x, y) {
   return S.buildings.find((b) => b.x === x && b.y === y);
 }
 function siteAt(x, y) { return ISLE ? undefined : S.sites.find((b) => b.x === x && b.y === y); }
-function plotAt(x, y) { return ISLE ? ISLE.plots.find((p) => p.x === x && p.y === y) : undefined; }
-const atHome = () => !!S.player && S.at === S.player.name;
+function plotAt(x, y) { return (S.home && S.home.plots.find((p) => p.x === x && p.y === y)) || (S.farms || []).find((p) => p.x === x && p.y === y); }
+const myLand = () => S.player ? window.HSLand.camps().find((c) => c.owner === S.player.name) : undefined;
+const campAt = (x, y) => window.HSLand.camps().find((c) => c.x === x && c.y === y);
+// atHome: you stand on your own land.
+const atHome = () => { if (!myLand()) return false; const q = window.HSLand.parcelAt(Math.round(S.player.px), Math.round(S.player.py)); return !!q && q.owner === S.player.name; };
 const maxPlots = () => (S.player && S.player.maxPlots) || ISL.basePlots;
 const stored = (is) => is.produce.reduce((a, b) => a + b, 0);
 // setScene points ISLE at the island the player stands on (or null) and fits the HUD to it.
 function setScene() {
-  ISLE = !S.player || !S.at ? null : S.at === S.player.name ? S.home : S.visit;
+  ISLE = null;
+  window.HSLand.setLand(S.land || []);
   if (window.HSBlocks) window.HSBlocks.invalidate();
   const on = (sel, show) => { const el = document.querySelector(sel); if (el) el.classList.toggle("hidden", !show); };
   on("#minimap", !ISLE);
@@ -234,7 +237,7 @@ function setScene() {
   on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
   on('#bar [data-act="blocks"]', !ISLE || atHome());
   const sail = document.querySelector('#bar [data-act="sail"]');
-  if (sail) sail.innerHTML = ISLE ? "⛵ Valley <kbd>H</kbd>" : "⛵ Home <kbd>H</kbd>";
+  if (sail) sail.innerHTML = "🏕️ Home <kbd>H</kbd>";
 }
 function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
 function walkable(x, y) {
@@ -262,15 +265,22 @@ function seasonPct(job, ms) {
   if (job === "stone" && s === 0) return 125;
   return 100;
 }
+// Stamina: work spends it, it comes back by itself (1 point every 3 minutes),
+// faster when you sleep at your camp, and a little with every bite of food.
+const STAMINA_REGEN = 180000, SLEEP_GAIN = 60, SLEEP_COOLDOWN = 4 * 3600000, FOOD_STAMINA = 3;
+const STAMINA_COST = { chop: 5, mine: 6, forage: 4 };
+function staminaCap() { return RULES.maxEnergy; }
 function energyLeft(now) {
   const p = S.player;
-  return p.energyDay !== dayOf(now) ? RULES.maxEnergy : Math.max(0, RULES.maxEnergy - p.energyUsed);
+  if (LIVE) return Math.min(staminaCap(), (p.stamina || 0) + Math.floor((now - (p.staminaAt || now)) / STAMINA_REGEN));
+  if (!p.staminaAt) return staminaCap();
+  return Math.min(staminaCap(), p.stamina + Math.floor((now - p.staminaAt) / STAMINA_REGEN));
 }
-function spendEnergy(now) {
-  if (energyLeft(now) <= 0) throw new Error("You are out of energy for today (" + RULES.maxEnergy + "/day). It refills at 00:00 UTC.");
-  const p = S.player;
-  if (p.energyDay !== dayOf(now)) { p.energyDay = dayOf(now); p.energyUsed = 0; }
-  p.energyUsed++;
+function setStamina(s, now) { S.player.stamina = Math.min(staminaCap(), s); S.player.staminaAt = now; }
+function spendEnergy(now, kind) {
+  const cost = STAMINA_COST[kind] || 5, s = energyLeft(now);
+  if (s < cost) throw new Error("You are too tired (" + s + "/" + staminaCap() + "). Eat, sleep at your camp, or rest a while.");
+  setStamina(s - cost, now);
 }
 function nearPlayer(x, y, reach) { return dist(Math.round(S.player.px), Math.round(S.player.py), x, y) <= reach; }
 
@@ -282,7 +292,7 @@ const Actions = {
     if (terrainAt(x, y) !== T.FOREST) throw new Error("There is no tree there.");
     if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to chop.");
     if (treeStage(x, y, now) < 2) throw new Error("This tree is still regrowing.");
-    spendEnergy(now);
+    spendEnergy(now, "chop");
     let bp = 25 * Math.min(countNear(K.SAWMILL, x, y, BOOST_RADIUS), 2);
     if (landmarkAt(x, y) === L.OAK) bp += 30;
     const axeTier = (S.player.tools && S.player.tools[0]) || 0;
@@ -299,7 +309,7 @@ const Actions = {
     if (terrainAt(x, y) !== T.MOUNTAIN) throw new Error("There is no rock there.");
     if (!nearPlayer(x, y, RULES.gatherReach)) throw new Error("Stand within " + RULES.gatherReach + " tiles to mine.");
     if (rockMined(x, y, now)) throw new Error("This vein is regenerating.");
-    spendEnergy(now);
+    spendEnergy(now, "mine");
     const vein = landmarkAt(x, y) === L.GOLD;
     const pickTier = (S.player.tools && S.player.tools[1]) || 0;
     const bp = 25 * Math.min(countNear(K.QUARRY, x, y, BOOST_RADIUS), 2) + (vein ? 30 : 0) + ((D.craft && D.craft.boosts && D.craft.boosts[pickTier]) || 0) + (S.town && S.town.festivalEnd > now ? 25 : 0);
@@ -315,7 +325,7 @@ const Actions = {
     const now = Date.now();
     valleyOnly();
     const x = Math.round(S.player.px), y = Math.round(S.player.py);
-    spendEnergy(now);
+    spendEnergy(now, "forage");
     let has = new Set(), lm = new Set();
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { has.add(terrainAt(x + dx, y + dy)); lm.add(landmarkAt(x + dx, y + dy)); }
     let res = R.WOOD, base = 5, job = "wood";
@@ -329,27 +339,59 @@ const Actions = {
     return [[res, n]];
   },
   goHome() {
-    const p = S.player;
-    if (S.at === p.name) throw new Error("You are already home.");
-    setTimeout(() => { if (atHome() && chestState().ready) toast("🎁 Your daily chest is ready by the house!"); }, 400);
-    if (!S.at) { p.vx = Math.round(p.px); p.vy = Math.round(p.py); }
-    S.at = p.name; S.visit = null;
-    p.px = ISL.jetty[0]; p.py = ISL.jetty[1]; p.path = [];
-    setScene();
+    const p = S.player, l = myLand();
+    if (!l) throw new Error("You have no land yet. Claim some first.");
+    p.px = l.x; p.py = l.y + 1; p.path = [];
+    setTimeout(() => { if (chestState().ready) toast("🎁 Your daily chest is ready at your camp!"); }, 400);
     return [];
   },
-  goValley() {
+  claimLand() {
+    if (myLand()) throw new Error("You already have land.");
+    S.land = S.land || [];
+    const cell = window.HSLand.nextCell(ISL.order);
+    if (cell === undefined) throw new Error("The sea is full: no more land can rise.");
+    const cx = cell % window.HSLand.SPAN_CELLS, cy = Math.floor(cell / window.HSLand.SPAN_CELLS);
+    S.land.push([cx, cy, S.player.name, 0, 0]);
+    window.HSLand.setLand(S.land);
+    const [x, y] = window.HSLand.campSpot(cx, cy);
+    S.land[S.land.length - 1][3] = x; S.land[S.land.length - 1][4] = y;
+    window.HSLand.setLand(S.land);
+    S.treasury[R.GOLD] += 50;
     const p = S.player;
-    if (!S.at) throw new Error("You are already in the valley.");
-    S.at = ""; S.visit = null;
-    p.px = p.vx; p.py = p.vy; p.path = [];
+    p.px = x; p.py = y + 1; p.path = [];
     setScene();
+    celebrate(x, y);
+    toast("🌊 Your land rose from the sea! Your camp is ready.");
     return [];
+  },
+  sleep() {
+    const l = myLand(), now = Date.now(), p = S.player;
+    if (!l) throw new Error("You have no land yet. Claim some first.");
+    if (!nearPlayer(l.x, l.y, RULES.buildReach)) throw new Error("Go to your camp first.");
+    if (p.sleptAt && now - p.sleptAt < SLEEP_COOLDOWN) throw new Error("You are not sleepy yet: try again in " + fmtDur(p.sleptAt + SLEEP_COOLDOWN - now) + ".");
+    p.sleptAt = now;
+    setStamina(energyLeft(now) + SLEEP_GAIN, now);
+    floatText(l.x, l.y, "😴 +" + SLEEP_GAIN);
+    return [];
+  },
+  eat(food) {
+    const now = Date.now(), p = S.player;
+    const room = staminaCap() - energyLeft(now);
+    if (room <= 0) throw new Error("You are not hungry.");
+    food = Math.min(food, Math.ceil(room / FOOD_STAMINA), p.res[R.FOOD]);
+    if (food <= 0) throw new Error("You have no food.");
+    p.res[R.FOOD] -= food;
+    setStamina(energyLeft(now) + food * FOOD_STAMINA, now);
+    return [[R.FOOD, -food]];
   },
   buyPlot(x, y) {
     const is = mustHome();
     if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to lay a plot.");
-    if (isleChar(x, y) !== "g") throw new Error("Plots go on grass.");
+    const land = window.HSLand.parcelAt(x, y);
+    if (!land || land.owner !== S.player.name) throw new Error("You can only lay plots on your own land.");
+    if (terrainAt(x, y) !== T.GRASS && terrainAt(x, y) !== T.FLOWERS) throw new Error("Plots go on grass.");
+    if (land.x === x && land.y === y) throw new Error("Your camp stands there.");
+    if (window.HSBlocks && window.HSBlocks.solid(x, y)) throw new Error("There is a block there.");
     if (plotAt(x, y)) throw new Error("There is already a plot there.");
     if (is.plots.length >= maxPlots()) throw new Error("You have " + maxPlots() + " plots, your limit.");
     const cost = ISL.plotCosts[is.plots.length];
@@ -378,7 +420,6 @@ const Actions = {
   },
   water(x, y) {
     const now = Date.now();
-    if (!ISLE) throw new Error("Crops grow on islands. Sail home or visit a friend.");
     if (!nearPlayer(x, y, RULES.buildReach)) throw new Error("Stand within " + RULES.buildReach + " tiles to water.");
     const p = plotAt(x, y);
     if (!p || p.crop < 0) throw new Error("Nothing is growing there.");
@@ -386,7 +427,7 @@ const Actions = {
     if (now >= p.readyAt) throw new Error("It is ripe: harvest it.");
     p.readyAt = now + (p.readyAt - now) * 0.6;
     p.watered = true;
-    if (!atHome()) { S.player.res[R.GOLD] += 2; S.player.rep += 8; return [[R.GOLD, 2]]; }
+    if (!S.home.plots.includes(p)) { S.player.res[R.GOLD] += 2; S.player.rep += 8; return [[R.GOLD, 2]]; }
     return [];
   },
   harvest(x, y) {
@@ -475,7 +516,7 @@ const Actions = {
   },
 };
 function mustHome() {
-  if (!atHome()) throw new Error("Go home to your island first.");
+  if (!atHome()) throw new Error(myLand() ? "Go to your own land first." : "You have no land yet. Claim some first.");
   return S.home;
 }
 function valleyOnly() {
@@ -637,7 +678,8 @@ const isNightNow = () => { const h = new Date().getUTCHours(); return h >= 18 ||
 // What clicking a tile would do, and from how far.
 function intentFor(x, y) {
   const now = Date.now();
-  if (ISLE) return isleIntent(x, y, now);
+  const farm = farmIntent(x, y, now);
+  if (farm) return farm;
   const told = window.HSStory && window.HSStory.intent(x, y);
   if (told) return told;
   const t = terrainAt(x, y);
@@ -649,10 +691,11 @@ function intentFor(x, y) {
   if (b) return { label: b.kind === K.HOUSE && b.tier >= 1 ? "Stone Manor" : D.kinds.names[b.kind], reach: 0 };
   return null;
 }
-function isleIntent(x, y, now) {
-  const reach = RULES.buildReach, mine = atHome(), ch = isleChar(x, y);
-  const plot = plotAt(x, y);
+// Plots and camps: yours to tend, a friend's to water.
+function farmIntent(x, y, now) {
+  const reach = RULES.buildReach, plot = plotAt(x, y);
   if (plot) {
+    const mine = S.home.plots.includes(plot);
     if (plot.crop < 0) {
       const c = D.crops[selectedCrop];
       return mine ? { label: "Plant " + c.name + " (" + c.seedCost + " " + RES_NAMES[c.seedRes] + ")", reach, go: () => run("plant", selectedCrop, x, y) } : { label: "Empty plot", reach: 0 };
@@ -662,14 +705,8 @@ function isleIntent(x, y, now) {
     if (!plot.watered) return { label: "Water " + c.name + (mine ? "" : " (+2 gold)"), reach, go: () => run("water", x, y) };
     return { label: c.name + " · " + fmtDur(plot.readyAt - now) + " left 💧", reach: 0 };
   }
-  if (ch === "D") return mine ? { label: "Depot", reach: 99, go: openDepot } : { label: S.at + "'s depot", reach: 0 };
-  if (ch === "H") return { label: mine ? "Your house" : S.at + "'s house", reach: 0 };
-  if (ch === "C") {
-    if (!mine) return { label: S.at + "'s daily chest", reach: 0 };
-    const c = chestState();
-    return c.ready ? { label: "Open your daily chest (day " + c.streak + " of 7)", reach, go: openChest } : { label: "Chest opened today: " + c.last, reach: 0 };
-  }
-  if (ch === "J") return { label: "Sail to the valley", reach: 1, go: () => run("goValley") };
+  const camp = campAt(x, y);
+  if (camp) return camp.owner === (S.player && S.player.name) ? { label: "Your camp", reach, go: openCamp } : { label: camp.owner + "'s camp", reach: 0 };
   return null;
 }
 function clickTile(x, y) {
@@ -747,7 +784,7 @@ function join(name, look) {
   const spot = findPath(64, 64, (x, y) => (terrainAt(x, y) === T.GRASS) && !buildingAt(x, y) && dist(x, y, 64, 65) >= 3) || [];
   const [x, y] = spot.length ? spot[spot.length - 1] : [64, 64];
   S.player = { name, look, px: x, py: y, vx: x, vy: y, path: [], face: [0, 1], res: RULES.startBundle.slice(), iron: 4, parts: [0, 0, 0], tools: [0, 0, 0, 0], rep: 0, energyDay: -1, energyUsed: 0 };
-  S.at = ""; S.home = newIsland(); S.home.owner = name;
+  S.at = ""; S.home = newIsland(); S.home.owner = name; S.land = S.land || [];
   setScene();
   save();
   $("#hud").classList.remove("hidden");
@@ -801,25 +838,33 @@ function openChat() {
 }
 function sail() {
   if (!S.player) return;
-  if (S.at) { run("goValley"); return; }
-  if (!LIVE) { run("goHome"); return; }
-  openModal(`<h2>⛵ Set sail</h2><p>Sail home to your island, or visit a friend's island to water their crops (+2 ${RES_ICON[R.GOLD]} each, 4 a day).</p>
-    <div class="row"><label>visit</label><input id="who" type="text" maxlength="16" placeholder="a villager's name" list="who-list"><button id="visit">Visit</button></div>
-    <datalist id="who-list">${S.npcs.map((n) => `<option value="${n.name}">`).join("")}</datalist>
-    <div class="actions"><button id="cancel">Cancel</button><button id="home">Sail home</button></div>`);
+  if (!myLand()) { openClaim(); return; }
+  run("goHome");
+}
+function openClaim() {
+  const price = ISL.price / 1e6;
+  openModal(`<h2>🌊 Claim your land</h2><p>The island grows with its people. Claim land and a new ${ISL.cell}×${ISL.cell} piece of it rises from the sea, with grass, trees and hills of its own. It is yours to farm and build on, and your camp stands in the middle: a tent to sleep in and a chest for your harvest.</p>
+    <p>Land costs <b>${price} GNOT</b>${LIVE ? ", paid from your wallet to the village. It also adds 50 gold to the town treasury." : ". In this demo it is free."}</p>
+    <div class="actions"><button id="cancel">Not now</button><button id="claim" class="accent">Claim land</button></div>`);
   $("#cancel").onclick = closeModal;
-  $("#home").onclick = () => { closeModal(); run("goHome"); };
-  const go = () => {
-    const typed = $("#who").value.trim();
-    if (!typed) return;
-    if (typed.toLowerCase() === S.player.name.toLowerCase()) { $("#who").value = ""; $("#who").placeholder = "that's you: use Sail home"; return; }
-    const known = S.npcs.find((n) => n.name.toLowerCase() === typed.toLowerCase());
-    closeModal();
-    window.HSChain.visit(known ? known.name : typed);
-  };
-  $("#visit").onclick = go;
-  $("#who").onkeydown = (e) => { if (e.key === "Enter") go(); };
-  setTimeout(() => $("#who").focus(), 50);
+  $("#claim").onclick = () => { closeModal(); if (LIVE) window.HSChain.claimLand(); else run("claimLand"); };
+}
+// Your camp: the tent, the chest and the harvest store.
+function openCamp() {
+  const c = chestState(), now = Date.now(), p = S.player;
+  const sleepy = !p.sleptAt || now - p.sleptAt >= SLEEP_COOLDOWN;
+  openModal(`<h2>🏕️ Your camp</h2><p>Stamina ${energyLeft(now)}/${staminaCap()}. It comes back by itself, faster when you sleep, and a little with every bite of food.</p>
+    <div class="menu-grid">
+      <button id="c-sleep" ${sleepy ? "" : "disabled"}><span>😴</span>Sleep${sleepy ? " +" + SLEEP_GAIN : "<br><small>in " + fmtDur(p.sleptAt + SLEEP_COOLDOWN - now) + "</small>"}</button>
+      <button id="c-eat"><span>🍞</span>Eat</button>
+      <button id="c-chest" ${c.ready ? "" : "disabled"}><span>🎁</span>${c.ready ? "Daily chest" : "Opened today"}</button>
+      <button id="c-store"><span>📦</span>Harvest store</button>
+    </div><div class="actions"><button id="cancel">Close</button></div>`);
+  $("#cancel").onclick = closeModal;
+  $("#c-sleep").onclick = () => { closeModal(); run("sleep"); };
+  $("#c-eat").onclick = () => { closeModal(); run("eat", 10); };
+  $("#c-chest").onclick = () => { closeModal(); openChest(); };
+  $("#c-store").onclick = () => { closeModal(); openDepot(); };
 }
 // ---------------------------------------------------------------- daily chest
 // The same roll as the realm's chestRoll (sha256 of who and the UTC day), so
@@ -856,9 +901,10 @@ function showChest(streak, text) {
 }
 async function openChest() {
   const c = chestState(), p = S.player;
-  if (!atHome()) { toast("Your chest is on your island.", true); return; }
+  const l = myLand();
+  if (!l) { toast("You have no land yet. Claim some first.", true); return; }
   if (!c.ready) { toast("You already opened today's chest. It refills at 00:00 UTC.", true); return; }
-  if (!nearPlayer(4, 2, RULES.buildReach)) { toast("Walk up to your chest by the house.", true); return; }
+  if (!nearPlayer(l.x, l.y, RULES.buildReach)) { toast("Walk up to your camp.", true); return; }
   if (LIVE) { window.HSChain.openChest(); return; }
   const today = dayOf(Date.now());
   const g = await chestRoll(p.name, today, c.streak);
@@ -877,14 +923,15 @@ async function openChest() {
 }
 let placingPlot = false;
 function startPlot() {
-  if (!atHome()) return;
+  if (!myLand()) { openClaim(); return; }
+  if (!atHome()) { toast("Go to your own land to lay plots.", true); return; }
   const n = S.home.plots.length;
   if (n >= maxPlots()) { toast("You have " + maxPlots() + " plots, your limit.", true); return; }
   placingPlot = true;
-  toast("Click grass near you to lay a plot (" + ISL.plotCosts[n] + " gold). Esc to cancel.");
+  toast("Click grass on your land to lay a plot (" + ISL.plotCosts[n] + " gold). Esc to cancel.");
 }
 function openDepot() {
-  if (!atHome()) return;
+  if (!myLand()) { openClaim(); return; }
   const is = S.home, cap = ISL.depotCap[is.depotLevel];
   const rows = D.crops.map((c, i) => `<div class="row"><label>${c.name}</label><span class="val">${is.produce[i]}</span>${is.produce[i] ? `<button data-a="sell" data-c="${i}">sell all +${is.produce[i] * c.gold} ${RES_ICON[R.GOLD]}</button><button data-a="cook" data-c="${i}">cook all +${is.produce[i] * c.food} ${RES_ICON[R.FOOD]}</button>` : ""}</div>`).join("");
   const next = ISL.depotUpgrade[is.depotLevel + 1];
@@ -1181,6 +1228,40 @@ function drawIsoRuin(x, y, s, night, tMs) {
   ctx.fillText("📜", top[0], top[1] + bob);
   ctx.textAlign = "start";
 }
+// A camp: a canvas tent with its flap open, a small fire and the chest.
+function drawCamp(x, y, camp, night, tMs) {
+  const A = ISO.A, lit = night ? 0.6 : 1;
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  const mine = S.player && camp.owner === S.player.name;
+  const cloth = mine ? "#d9c7a0" : "#b9a98a", side = mulHex(cloth, 0.78 * lit), front = mulHex(cloth, lit);
+  const x0 = x - 0.15, x1 = x + 0.75, y0 = y - 0.1, y1 = y + 0.8, h = A * 1.5, my = (y0 + y1) / 2;
+  shadowTile(x, y);
+  // back slope, front slope, then the triangle face with a dark doorway
+  poly([P(x0, y0, 0), P(x1, y0, 0), P(x1, my, h), P(x0, my, h)], mulHex(cloth, 0.62 * lit));
+  poly([P(x0, y1, 0), P(x1, y1, 0), P(x1, my, h), P(x0, my, h)], side);
+  poly([P(x1, y0, 0), P(x1, y1, 0), P(x1, my, h)], front);
+  poly([P(x1, my - 0.2, 0), P(x1, my + 0.2, 0), P(x1, my, h * 0.62)], mulHex("#2a1c12", lit));
+  ctx.strokeStyle = mulHex("#8a6a3a", lit); ctx.lineWidth = 1;
+  for (const e of [[x0, y0], [x0, y1], [x1, y0], [x1, y1]]) { const q = P(e[0], e[1], 0); ctx.fillStyle = mulHex("#5a3820", lit); ctx.fillRect(Math.round(q[0]) - 1, Math.round(q[1]) - 1, 2, 2); }
+  ctx.strokeStyle = mulHex("#6b4426", lit); ctx.lineWidth = 1;
+  const t0 = P(x0 - 0.04, my, h + 2), t1 = P(x1 + 0.04, my, h + 2);
+  ctx.beginPath(); ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); ctx.stroke();
+  // fire in front of the tent
+  const f = P(x + 1.15, y + 0.55, 0), k = Math.floor(tMs / 120) % 3;
+  ctx.fillStyle = mulHex("#5a3820", lit); ctx.fillRect(Math.round(f[0] - 3), Math.round(f[1] - 1), 6, 2);
+  ctx.fillStyle = "#e8812e"; ctx.fillRect(Math.round(f[0] - 2), Math.round(f[1] - 4 - (k === 1 ? 1 : 0)), 4, 3);
+  ctx.fillStyle = "#ffd66b"; ctx.fillRect(Math.round(f[0] - 1), Math.round(f[1] - 5 - k), 2, 2);
+  // the chest beside it
+  const c = P(x - 0.1, y + 1.05, 0);
+  const ready = mine && chestState().ready;
+  ctx.drawImage(ready ? CHEST_IMG : CHEST_OPEN_IMG, Math.round(c[0] - 5), Math.round(c[1] - 8), 10, 10);
+  if (ready) sparkle(Math.round(c[0] - 8), Math.round(c[1] - 16), tMs, "#fff59d");
+}
+function shadowTile(x, y) {
+  const c = isoPt(x + 0.45, y + 0.5);
+  ctx.fillStyle = "rgba(0,0,0,.2)";
+  ctx.beginPath(); ctx.ellipse(c[0], c[1], ISO.A * 0.75, ISO.A * 0.37, 0, 0, 7); ctx.fill();
+}
 // The Ledger Stone in the square: a standing slab with glowing lines.
 function drawLedgerStone(x, y, night, tMs) {
   const A = ISO.A, lit = night ? 0.6 : 1, h = A * 1.4;
@@ -1355,6 +1436,14 @@ function renderScene(tMs) {
     }
   }
   screenXf();
+  const home = myLand();
+  if (home) {
+    const C = window.HSLand.CELL, ax = home.cx * C, ay = home.cy * C;
+    const pts = [isoPt(ax, ay), isoPt(ax + C, ay), isoPt(ax + C, ay + C), isoPt(ax, ay + C)];
+    ctx.strokeStyle = "rgba(255,236,160,.55)"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // earth cliffs where land meets water
   for (let y = y0; y <= y1; y++) {
@@ -1436,6 +1525,8 @@ function renderScene(tMs) {
       }
       if (window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
       const b = buildingAt(x, y);
+      const camp = campAt(x, y);
+      if (camp) drawCamp(x, y, camp, night, tMs);
       if (b && b.depot) { shadow(cx, cy, A * 0.55); ctx.drawImage(DEPOT_IMG, X, Y, ts, ts); }
       else if (b && b.chest) {
         const ready = atHome() && chestState().ready;
@@ -1527,7 +1618,8 @@ function renderScene(tMs) {
       ctx.globalAlpha = 1;
     } else if (placingPlot) {
       label = "Lay a plot here (" + ISL.plotCosts[S.home.plots.length] + " gold)";
-      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && isleChar(mouse.tx, mouse.ty) === "g" && !plotAt(mouse.tx, mouse.ty);
+      const lp = window.HSLand.parcelAt(mouse.tx, mouse.ty), tt = terrainAt(mouse.tx, mouse.ty);
+      ok = nearPlayer(mouse.tx, mouse.ty, RULES.buildReach) && !!lp && lp.owner === S.player.name && (tt === T.GRASS || tt === T.FLOWERS) && !plotAt(mouse.tx, mouse.ty) && !campAt(mouse.tx, mouse.ty);
     } else {
       if (window.HSBlocks && window.HSBlocks.drawGhost) {
         groundXf(0);
@@ -1663,15 +1755,23 @@ function snow(cw, ch, t) {
 
 // ---------------------------------------------------------------- HUD
 const mm = $("#minimap"), mmCtx = mm.getContext("2d");
+// The minimap shows all risen land, shrinking as the world grows.
 const mmBase = document.createElement("canvas");
-mmBase.width = W; mmBase.height = H;
-(() => {
+let mmVer = -1, mmK = 1;
+function mmRebuild() {
+  const v = window.HSLand.version();
+  if (v === mmVer) return;
+  mmVer = v;
+  const b = window.HSLand.bounds(), n = Math.max(b.w, b.h);
+  mmBase.width = n; mmBase.height = n; mmK = mm.width / n;
   const g = mmBase.getContext("2d");
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { g.fillStyle = MM_COLORS[terrainAt(x, y)]; g.fillRect(x, y, 1, 1); }
-})();
+  g.fillStyle = MM_COLORS[T.WATER]; g.fillRect(0, 0, n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const t = terrainAt(x, y); if (t !== T.WATER) { g.fillStyle = MM_COLORS[t]; g.fillRect(x, y, 1, 1); } }
+  for (const c of window.HSLand.camps()) { g.fillStyle = S.player && c.owner === S.player.name ? "#ffeb3b" : "#ff9e80"; g.fillRect(c.x - 1, c.y - 1, 3, 3); }
+}
 mm.addEventListener("click", (e) => {
   const r = mm.getBoundingClientRect();
-  walkTo(Math.floor((e.clientX - r.left) / r.width * W), Math.floor((e.clientY - r.top) / r.height * H));
+  walkTo(Math.floor((e.clientX - r.left) / r.width * mm.width / mmK), Math.floor((e.clientY - r.top) / r.height * mm.height / mmK));
 });
 let hudTick = 0;
 function updateHUD(tMs) {
@@ -1679,7 +1779,7 @@ function updateHUD(tMs) {
   hudTick = tMs;
   const p = S.player, now = Date.now();
   const e = energyLeft(now);
-  $("#res").innerHTML = RES_ICON.map((ic, i) => `<span class="r" title="${RES_NAMES[i]}">${ic} ${p.res[i]}</span>`).join("") + `<span class="r" title="iron">⚙️ ${p.iron}</span><span class="energy" title="energy for chopping, mining and foraging">${"⚡".repeat(e)}${"·".repeat(RULES.maxEnergy - e)}</span>`;
+  $("#res").innerHTML = RES_ICON.map((ic, i) => `<span class="r" title="${RES_NAMES[i]}">${ic} ${p.res[i]}</span>`).join("") + `<span class="r" title="iron">⚙️ ${p.iron}</span><span class="stamina" title="Stamina for chopping, mining and foraging. Eat or sleep at your camp to restore it."><i style="width:${Math.round(100 * e / staminaCap())}%"></i><b>⚡ ${e}/${staminaCap()}</b></span>`;
   const season = seasonAt(now), left = RULES.seasonSec * 1000 - (now % (RULES.seasonSec * 1000));
   const d = new Date(now);
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
@@ -1690,8 +1790,12 @@ function updateHUD(tMs) {
     $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;
     return;
   }
+  mmRebuild();
   mmCtx.imageSmoothingEnabled = false;
-  mmCtx.drawImage(mmBase, 0, 0);
+  mmCtx.setTransform(1, 0, 0, 1, 0, 0);
+  mmCtx.clearRect(0, 0, mm.width, mm.height);
+  mmCtx.drawImage(mmBase, 0, 0, mm.width, mm.height);
+  mmCtx.setTransform(mmK, 0, 0, mmK, 0, 0);
   if (S.vblocks) { mmCtx.fillStyle = "#e8c97a"; for (const b of S.vblocks) mmCtx.fillRect(b[0], b[1], 1, 1); }
   for (const b of S.buildings) { mmCtx.fillStyle = "#c0392b"; mmCtx.fillRect(b.x - 1, b.y - 1, 2, 2); }
   for (const s of S.sites) { mmCtx.fillStyle = "#f2c14e"; mmCtx.fillRect(s.x - 1, s.y - 1, 2, 2); }
@@ -1700,6 +1804,7 @@ function updateHUD(tMs) {
   const vw = canvas.width / (TILE * scale), vh = canvas.height / (TILE * scale);
   mmCtx.strokeStyle = "#ffeb3b"; mmCtx.lineWidth = 1;
   mmCtx.strokeRect(p.px - vw / 2, p.py - vh / 2, vw, vh);
+  mmCtx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 // placing a building: click handler wraps clickTile

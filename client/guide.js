@@ -123,13 +123,13 @@
   const homePlots = () => (S.home && S.home.plots) || [];
   const STEPS = [
     { id: "chop", text: "Chop a tree: click a tree in the forest, or walk next to one and press <kbd>E</kbd>.", done: () => G.flags.chop, at: "valley", target: nearestTree },
-    { id: "forage", text: "Press <kbd>F</kbd> to forage. You get 4 forages a day.", done: () => G.flags.forage, at: "valley" },
-    { id: "home", text: "Press <kbd>H</kbd> to sail to your own island.", done: () => G.flags.home || atHome(), target: null },
-    { id: "chest", text: "Open your daily chest by the house. Come back every day for a bigger streak gift.", done: () => G.flags.chest || !chestState().ready, at: "home", target: () => [4, 2] },
-    { id: "plot", text: "Press <kbd>L</kbd>, then click a grass tile to buy a plot of soil.", done: () => homePlots().length > 0, at: "home" },
+    { id: "forage", text: "Press <kbd>F</kbd> to forage. Work costs stamina: watch the ⚡ bar at the top.", done: () => G.flags.forage, at: "valley" },
+    { id: "home", text: "Press <kbd>H</kbd> to claim your own land. A new piece of the island rises from the sea, with your camp in the middle.", done: () => G.flags.home || atHome(), target: null },
+    { id: "chest", text: "Click your camp and open the daily chest. Come back every day for a bigger streak gift.", done: () => G.flags.chest || !chestState().ready, at: "home", target: () => { const l = myLand(); return l ? [l.x, l.y] : null; } },
+    { id: "plot", text: "Press <kbd>L</kbd>, then click grass on your land to buy a plot of soil.", done: () => homePlots().length > 0, at: "home" },
     { id: "plant", text: "Press <kbd>P</kbd>, choose turnip, then click your plot to plant it.", done: () => G.flags.plant || homePlots().some((q) => q.crop >= 0), at: "home", target: () => { const q = homePlots()[0]; return q ? [q.x, q.y] : null; } },
     { id: "tasks", text: "Press <kbd>Q</kbd> to see today's tasks. Finished tasks pay gold.", done: () => G.flags.tasks },
-    { id: "build", text: "Sail back (<kbd>H</kbd>) and help the village: click a building site to give wood or stone, or press <kbd>B</kbd> to start one.", done: () => G.flags.contribute || G.flags.propose, at: "valley", target: () => { const s = S.sites[0]; return s ? [s.x, s.y] : null; } },
+    { id: "build", text: "Walk back to the village in the old valley and help it: click a building site to give wood or stone, or press <kbd>B</kbd> to start one.", done: () => G.flags.contribute || G.flags.propose, at: "valley", target: () => { const s = S.sites[0]; return s ? [s.x, s.y] : null; } },
   ];
   const agentOn = () => LIVE && window.HSChain.agentPlaying();
   function step() { return G && !G.off && !agentOn() && G.step < STEPS.length ? STEPS[G.step] : null; }
@@ -147,7 +147,7 @@
     const s = step();
     if (!s) { el.classList.add("hidden"); return; }
     el.classList.remove("hidden");
-    const wrong = s.at === "home" && !atHome() ? " <small>(sail home first: <kbd>H</kbd>)</small>" : s.at === "valley" && ISLE ? " <small>(sail to the valley first: <kbd>H</kbd>)</small>" : "";
+    const wrong = s.at === "home" && !atHome() ? " <small>(go to your land first: <kbd>H</kbd>)</small>" : s.at === "valley" && ISLE ? " <small>(sail to the valley first: <kbd>H</kbd>)</small>" : "";
     el.innerHTML = `<div class="g-head">🧭 Step ${G.step + 1} of ${STEPS.length}<span><button id="g-skip" title="Hide the guide (G brings it back)">✕</button></span></div><div>${s.text}${wrong}</div>`;
     $("#g-skip").onclick = () => { G.off = true; saveGuide(); drawPanel(); toast("Guide hidden. Press G to show it again."); };
   }

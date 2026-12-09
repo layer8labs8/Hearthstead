@@ -247,6 +247,10 @@ func classifyElev(x, y, elev int) int {
 	if edge := coastDistance(x, y); edge < coastBand {
 		elev -= (coastBand - edge) * 60
 	}
+	// New land stands a little higher than the old coast, so most of it is dry.
+	if x >= WorldW || y >= WorldH {
+		elev += landRise
+	}
 	// Gently shape a habitable starter valley around the centre of the island
 	// so newcomers spawn on open grass with forest, river and hills nearby.
 	dx, dy := abs(x-WorldW/2), abs(y-WorldH/2)

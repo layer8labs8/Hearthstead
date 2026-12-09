@@ -1,5 +1,5 @@
 // Hearthstead sandbox blocks: 14 placeable blocks across BOTH the shared
-// 128x128 valley AND private islands (PlaceBlock / PlaceSign / BreakBlock on chain).
+// shared valley and on your own land (PlaceBlock / PlaceSign / BreakBlock on chain).
 // Provides a 1-9 hotbar, translucent ghost preview, auto-tiling pixel art,
 // dynamic night light pools, wooden bridges over valley water, and readable signs.
 (() => {
@@ -293,7 +293,7 @@
       return `<button class="blk" data-k="${k}"><span class="ico">${icon(k)}</span><b>${b.name}</b><small>${shortCost(b.cost)} · ${tag}</small></button>`;
     }).join("");
     openModal(`<h2>🧱 Hearthstead Blocks <small>${where} (${count})</small></h2>
-      <p>Build cabins, castles, torches, campfires, river bridges and readable signs — anywhere on your island or in the shared 128×128 valley! Breaking refunds 100%.</p>
+      <p>Build cabins, castles, torches, campfires, river bridges and readable signs — anywhere in the valley or on your own land! Breaking refunds 100%.</p>
       <div class="blocks">${rows}<button class="blk" data-k="break"><span class="ico">🔨</span><b>break</b><small>100% refund</small></button></div>
       <div class="actions"><button id="cancel">Close</button></div>`);
     $("#cancel").onclick = closeModal;

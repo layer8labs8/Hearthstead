@@ -482,10 +482,10 @@
     const mode = window.HSBlocks ? window.HSBlocks.activeMode() : null;
     if (mode !== null) return base;
 
-    // Island: offer Fertilize on watered growing crops
-    if (ISLE && atHome()) {
-      const pl = plotAt(x, y);
-      if (pl && pl.crop >= 0 && Date.now() < pl.readyAt && pl.watered && !pl.fertilized) {
+    // Your own plots: offer Fertilize on watered growing crops
+    const pl = plotAt(x, y);
+    if (pl && S.home && S.home.plots.includes(pl)) {
+      if (pl.crop >= 0 && Date.now() < pl.readyAt && pl.watered && !pl.fertilized) {
         return { label: "✨ Fertilize " + D.crops[pl.crop].name + " (" + FERTILIZE_COST + " gold, -60% time)", reach: RULES.buildReach, go: () => run("fertilize", x, y) };
       }
       return base;
