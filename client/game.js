@@ -135,9 +135,9 @@ async function weatherFor(ms) {
 // ---------------------------------------------------------------- demo world state
 // ?chain=<network> plays against a real chain (see chain.js); otherwise demo mode.
 const LIVE = new URLSearchParams(location.search).has("chain");
-const SAVE_KEY = "hearthstead-demo-v4";
+const SAVE_KEY = "hearthstead-demo-v5";
 const DEMO_LAYOUT = [
-  [K.HOUSE, 64, 63], [K.TAVERN, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63], [K.WINDMILL, 58, 69],
+  [K.HOUSE, 64, 63], [K.HOUSE, 62, 63], [K.MARKET, 66, 63], [K.HOUSE, 68, 63],
   [K.FIELD, 59, 70], [K.FIELD, 60, 70], [K.WELL, 64, 65], [K.HOUSE, 62, 65], [K.HOUSE, 66, 65],
   [K.HOUSE, 62, 67], [K.HOUSE, 66, 67], [K.SAWMILL, 68, 66],
 ];
@@ -167,6 +167,11 @@ function newWorld() {
   }
   s.sites.push({ id: 1, kind: K.HOUSE, x: 64, y: 67, need: D.kinds.costs[K.HOUSE].slice(), paid: [28, 6, 0, 0], by: "Mira" });
   taken.add(key(64, 67));
+  // the five ruins of the old village, each holding a page of the Ledger
+  D.story.ruins.forEach((r, i) => {
+    s.sites.push({ id: s.nextSite++, kind: r.kind, x: r.x, y: r.y, need: r.need.slice(), paid: [0, 0, 0, 0], by: "", ruin: i + 1 });
+    taken.add(key(r.x, r.y));
+  });
   // Starter showcase cabin on verified open grass (65..69, 60..62)
   // + glowing campfire + torches + readable welcome sign in the plaza
   const demoCabin = [
@@ -184,7 +189,7 @@ function newWorld() {
     }
   }
   NPC_NAMES.forEach((name, i) => {
-    const spots = [[63, 64], [65, 64], [63, 66], [65, 66], [61, 66], [67, 65], [61, 64], [67, 64]];
+    const spots = [[63, 64], [65, 64], [62, 66], [65, 66], [61, 66], [67, 65], [61, 64], [67, 64]];
     const [x, y] = spots[i];
     s.npcs.push({ name, x, y, px: x, py: y, path: [], look: { skin: i % 5, hair: i % 5, hairColor: (i * 2) % 6, shirt: i % 8, pants: (i + 3) % 8, hat: [0, 1, 2, 3, 0, 1, 5, 0][i], gloves: i % 2, tool: (i + 1) % 5 }, next: now + 1000 + i * 700, say: null });
   });
@@ -446,12 +451,14 @@ const Actions = {
     S.player.rep += amount * [1, 2, 1, 5][r];
     if (s.paid.every((v, i) => v >= s.need[i])) {
       S.sites = S.sites.filter((q) => q !== s);
-      S.buildings.push({ kind: s.kind, x: s.x, y: s.y });
+      S.buildings.push({ kind: s.kind, x: s.x, y: s.y, ruin: s.ruin || 0 });
       celebrate(s.x, s.y);
-      toast("🎉 " + D.kinds.names[s.kind] + " finished at " + s.x + "," + s.y + "!");
+      if (s.ruin && window.HSStory) { toast("🎉 " + window.HSStory.ruinPlace(s.ruin - 1) + " is restored!"); window.HSStory.unlock(s.ruin - 1, S.player.name); }
+      else toast("🎉 " + D.kinds.names[s.kind] + " finished at " + s.x + "," + s.y + "!");
     }
     return [[r, -amount]];
   },
+  chooseFate(choice) { return window.HSStory.chooseFate(choice); },
   propose(k, x, y) {
     valleyOnly();
     const t = terrainAt(x, y);
@@ -609,6 +616,8 @@ const isNightNow = () => { const h = new Date().getUTCHours(); return h >= 18 ||
 function intentFor(x, y) {
   const now = Date.now();
   if (ISLE) return isleIntent(x, y, now);
+  const told = window.HSStory && window.HSStory.intent(x, y);
+  if (told) return told;
   const t = terrainAt(x, y);
   const site = siteAt(x, y), plot = plotAt(x, y);
   if (site) return { label: "Help build " + D.kinds.names[site.kind], reach: 99, go: () => openSite(site) };
@@ -867,7 +876,8 @@ function openDepot() {
 }
 function openSite(site) {
   const lines = site.need.map((need, r) => need ? `<div class="row"><label>${RES_ICON[r]} ${RES_NAMES[r]}</label><span class="val">${site.paid[r]}/${need}</span>${site.paid[r] < need ? `<button data-r="${r}" data-n="10">give 10</button><button data-r="${r}" data-n="9999">give all</button>` : "✅"}</div>` : "").join("");
-  openModal(`<h2>🏗️ ${D.kinds.names[site.kind]} at ${site.x},${site.y}</h2><p>Started by ${site.by}. Anyone can chip in from anywhere; the top builders get their names carved on it.</p>${lines}<div class="actions"><button id="cancel">Close</button></div>`);
+  const head = site.ruin ? `<h2>🏚️ The ruin of ${window.HSStory.ruinPlace(site.ruin - 1)}</h2><p>A page of the Ledger is buried in this ruin. Restore it together and the page comes home, with the names of the top restorers written beside it forever. Anyone can chip in from anywhere.</p>` : `<h2>🏗️ ${D.kinds.names[site.kind]} at ${site.x},${site.y}</h2><p>Started by ${site.by}. Anyone can chip in from anywhere; the top builders get their names carved on it.</p>`;
+  openModal(`${head}${lines}<div class="actions"><button id="cancel">Close</button></div>`);
   $("#cancel").onclick = closeModal;
   document.querySelectorAll(".card button[data-r]").forEach((b) => b.addEventListener("click", () => {
     if (run("contribute", site.id, Number(b.dataset.r), Number(b.dataset.n))) {
@@ -1085,6 +1095,58 @@ function drawIsoProp(x, y, b, night, tMs, pal, palKey) {
   }
   return false;
 }
+// A ruin of the old village: roofless broken walls, rubble and moss, rising back as people restore it.
+function drawIsoRuin(x, y, s, night, tMs) {
+  const A = ISO.A, lit = night ? 0.55 : 1;
+  const need = s.need.reduce((a, b) => a + b, 0), paid = s.paid.reduce((a, b) => a + b, 0);
+  const prog = need ? Math.min(1, paid / need) : 0;
+  const spec = ISO_HOUSES[s.kind] || (s.kind === K.WINDMILL ? ["#e3d5b3", "#9a4430", 1.7, 0.8] : ["#d8c8a8", "#8a5a32", 1.0, 0.6]);
+  const zb = spec[2] * A, i = 0.06, x0 = x + i, x1 = x + 1 - i, y0 = y + i, y1 = y + 1 - i;
+  const old = "#9a9480", h = zb * (0.7 + 0.3 * prog), base = h * (0.35 + 0.65 * prog);
+  isoBox(x + 0.02, y + 0.72, x + 0.24, y + 0.94, 0, A * 0.14, "#7d8288", lit);
+  isoBox(x + 0.8, y + 0.02, x + 0.97, y + 0.2, 0, A * 0.1, "#7d8288", lit);
+  isoBox(x0, y0, x1, y1, 0, base, old, lit, mulHex("#3b2f25", lit));
+  for (let k = 0; k < 4; k++) {
+    const f = (hash(x * 7 + k, y, 31) % 100) / 100;
+    const a0 = x0 + k * (x1 - x0) / 4, a1 = a0 + (x1 - x0) / 4;
+    if (f > 0.2 || k === 0) isoBox(a0, y1 - 0.12, a1, y1, base, base + (h - base) * Math.max(f, 0.6), old, lit * 0.95);
+    const g = (hash(x, y * 7 + k, 37) % 100) / 100, b0 = y0 + k * (y1 - y0) / 4;
+    if (g > 0.2 || k === 3) isoBox(x1 - 0.12, b0, x1, b0 + (y1 - y0) / 4, base, base + (h - base) * Math.max(g, 0.6), old, lit * 0.9);
+  }
+  // a fallen roof beam and a broken window
+  if (prog < 1) {
+    ctx.strokeStyle = mulHex("#4a3322", lit); ctx.lineWidth = Math.max(3, A * 0.09);
+    const b0 = isoPt(x0 + 0.1, y0 + 0.5), b1 = isoPt(x1 - 0.05, y0 + 0.3);
+    ctx.beginPath(); ctx.moveTo(b0[0], b0[1] - base * 0.6); ctx.lineTo(b1[0], b1[1] - h * 1.05); ctx.stroke();
+  }
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  for (const [vx, vz] of [[0.2, 0.5], [0.55, 0.2], [0.75, 0.6]]) poly([P(x0 + vx, y1, base * vz), P(x0 + vx + 0.09, y1, base * vz), P(x0 + vx + 0.09, y1, base * vz + A * 0.3), P(x0 + vx, y1, base * vz + A * 0.3)], mulHex("#4f7a3a", lit));
+  if (prog > 0) {
+    ctx.strokeStyle = mulHex("#8a5a32", lit); ctx.lineWidth = Math.max(2, A * 0.05);
+    for (const [wx, wy] of [[x0, y1], [x1, y1], [x1, y0]]) { const a = P(wx, wy, 0), c = P(wx, wy, zb * 1.05); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
+  }
+  const top = P(x + 0.5, y + 0.5, Math.max(h, zb * 0.5) + A * 0.45);
+  if (prog > 0) {
+    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(top[0] - A * 0.45, top[1] + A * 0.2, A * 0.9, Math.max(4, A * 0.1));
+    ctx.fillStyle = "#f2c14e"; ctx.fillRect(top[0] - A * 0.45, top[1] + A * 0.2, Math.floor(A * 0.9 * prog), Math.max(4, A * 0.1));
+  }
+  const bob = Math.sin(tMs / 500 + x) * 3;
+  ctx.font = Math.round(A * 0.5) + "px serif"; ctx.textAlign = "center";
+  ctx.fillText("📜", top[0], top[1] + bob);
+  ctx.textAlign = "start";
+}
+// The Ledger Stone in the square: a standing slab with glowing lines.
+function drawLedgerStone(x, y, night, tMs) {
+  const A = ISO.A, lit = night ? 0.6 : 1, h = A * 1.4;
+  isoBox(x + 0.18, y + 0.28, x + 0.82, y + 0.72, 0, A * 0.2, "#7d8288", lit);
+  isoBox(x + 0.3, y + 0.42, x + 0.7, y + 0.58, A * 0.2, h, "#9aa0a8", lit);
+  const k = 0.55 + 0.35 * Math.sin(tMs / 500);
+  const P = (wx, wy, z) => { const q = isoPt(wx, wy); return [q[0], q[1] - z]; };
+  for (let r = 0; r < 4; r++) {
+    const z = A * 0.45 + r * A * 0.22;
+    poly([P(x + 0.36, y + 0.58, z), P(x + 0.64, y + 0.58, z), P(x + 0.64, y + 0.58, z + A * 0.06), P(x + 0.36, y + 0.58, z + A * 0.06)], "rgba(255,214,107," + k + ")");
+  }
+}
 // A building site: scaffolding posts with the walls rising as people chip in.
 function drawIsoSite(x, y, s, night) {
   const A = ISO.A, lit = night ? 0.55 : 1;
@@ -1115,6 +1177,7 @@ function standHeight(x, y) {
     return h ? (h[2] + h[3]) * A : b.kind === K.WINDMILL ? 2.5 * A : ts * 0.9;
   }
   if (site) return ((ISO_HOUSES[site.kind] || [0, 0, 1])[2] * 1.1 + 0.3) * A;
+  if (window.HSStory && !ISLE && x === window.HSStory.LEDGER_TILE[0] && y === window.HSStory.LEDGER_TILE[1]) return A * 1.4;
   if (t === T.MOUNTAIN) return ts * 0.8 + A * 0.6;
   if (t === T.FOREST) return treeStage(x, y, Date.now()) === 2 ? ts * 0.9 : ts * 0.5;
   if (window.HSBlocks && window.HSBlocks.solid && window.HSBlocks.solid(x, y)) return A;
@@ -1306,7 +1369,13 @@ function render(tMs) {
 
       }
       const s = siteAt(x, y);
-      if (s) { shadow(cx, cy, A * 0.6); drawIsoSite(x, y, s, night); }
+      if (s) { shadow(cx, cy, A * 0.6); if (s.ruin) drawIsoRuin(x, y, s, night, tMs); else drawIsoSite(x, y, s, night); }
+      if (window.HSStory && !b && !s && x === window.HSStory.LEDGER_TILE[0] && y === window.HSStory.LEDGER_TILE[1] && !ISLE) { shadow(cx, cy, A * 0.5); drawLedgerStone(x, y, night, tMs); }
+      if (b && b.ruin && window.HSStory && window.HSStory.unread(b.ruin - 1)) {
+        ctx.font = Math.round(A * 0.6) + "px serif"; ctx.textAlign = "center";
+        ctx.fillText("📜", cx, cy - standHeight(x, y) - A * 0.3 + Math.sin(tMs / 400) * 4);
+        ctx.textAlign = "start";
+      }
     }
     const here = byDepth.get(d);
     if (!here) continue;
@@ -1450,11 +1519,19 @@ function outlined(text, x, y, size, color) {
 }
 function nameTag(name, x, y, mine) { outlined(name, x, y, 11 + scale, mine ? "#fff59d" : "#ffffff"); }
 function bubble(text, x, y) {
+  // wrap long lines (a Keeper remembering something) into a few short rows
   ctx.font = "bold " + (10 + scale) + "px ui-monospace, Consolas, monospace";
-  const w = ctx.measureText(text).width + 12;
+  const lines = [];
+  for (const word of text.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last && ctx.measureText(last + " " + word).width < 260) lines[lines.length - 1] = last + " " + word; else lines.push(word);
+  }
+  const lh = 12 + scale, w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12, h = lines.length * lh + 6;
   ctx.fillStyle = "#fffdf5"; ctx.strokeStyle = "#2b2b2b"; ctx.lineWidth = 2;
-  ctx.fillRect(x - w / 2, y - 24, w, 20); ctx.strokeRect(x - w / 2, y - 24, w, 20);
-  ctx.fillStyle = "#2b2b2b"; ctx.textAlign = "center"; ctx.fillText(text, x, y - 9);
+  ctx.fillRect(x - w / 2, y - 4 - h, w, h); ctx.strokeRect(x - w / 2, y - 4 - h, w, h);
+  ctx.fillStyle = "#2b2b2b"; ctx.textAlign = "center";
+  lines.forEach((l, i) => ctx.fillText(l, x, y - 4 - h + lh * (i + 1)));
+  ctx.textAlign = "start";
 }
 function rain(cw, ch, t) {
   ctx.fillStyle = "rgba(29,53,80,.15)"; ctx.fillRect(0, 0, cw, ch);

@@ -105,6 +105,7 @@ type Building struct {
 	X, Y  int
 	Built time.Time
 	Top   []address // up to 3 biggest contributors
+	Ruin  int       // 1..5 when this was a restored ruin of the old village
 }
 
 type Site struct {
@@ -118,6 +119,7 @@ type Site struct {
 	LastPay time.Time
 	Rep     map[address]int64 // reputation earned on this site, per villager
 	Order   []address         // first-contribution order, for stable plaques
+	Ruin    int               // 1..5: a ruin of the old village, never abandoned
 }
 
 const (
@@ -255,7 +257,7 @@ func openSitesBy(a address) int {
 func sweep(now time.Time) {
 	keep := sites[:0]
 	for _, s := range sites {
-		if now.Sub(s.LastPay) >= AbandonAfter {
+		if s.Ruin == 0 && now.Sub(s.LastPay) >= AbandonAfter {
 			for r := 0; r < numRes; r++ {
 				treasury[r] += s.Paid[r]
 			}
@@ -458,13 +460,16 @@ func ContributeBundle(cur realm, site int, wood, stone, food, gold int64) {
 }
 
 func complete(s *Site, now time.Time) {
-	b := &Building{ID: len(buildings) + 1, Kind: s.Kind, X: s.X, Y: s.Y, Built: now, Top: topContributors(s, 3)}
+	b := &Building{ID: len(buildings) + 1, Kind: s.Kind, X: s.X, Y: s.Y, Built: now, Top: topContributors(s, 3), Ruin: s.Ruin}
 	indexBuilding(b)
 	delete(siteAt, key(s.X, s.Y))
 	_, i := findSite(s.ID)
 	sites = append(sites[:i], sites[i+1:]...)
 	logEvent("The " + kinds[s.Kind].Name + " at " + coordName(s.X, s.Y) + " is finished!")
 	chain.Emit("Built", "kind", kinds[s.Kind].Name, "x", strconv.Itoa(s.X), "y", strconv.Itoa(s.Y))
+	if s.Ruin > 0 {
+		unlockPage(s.Ruin-1, topContributors(s, 3), now)
+	}
 	checkLevel()
 }
 

@@ -161,6 +161,18 @@ func TestExportClient(t *testing.T) {
 
 	// Avatars: option names, colour tables and the assembled bitmap of every
 	// hair x hat x tool combination (colours are applied by letter).
+	// The story: letter, Ledger pages, ruins and camps, so the client tells the same tale.
+	var pageList, ruinList, campList []string
+	for _, p := range pages {
+		pageList = append(pageList, `{"title":`+jsonStr(p.Title)+`,"place":`+jsonStr(p.Place)+`,"text":`+jsonStr(p.Text)+`,"keeper":`+jsonStr(p.Keeper)+`}`)
+	}
+	for _, r := range ruinSpecs {
+		ruinList = append(ruinList, `{"kind":`+itoa(r.Kind)+`,"x":`+itoa(r.X)+`,"y":`+itoa(r.Y)+`,"need":[`+i64(r.Need[0])+`,`+i64(r.Need[1])+`,`+i64(r.Need[2])+`,`+i64(r.Need[3])+`]}`)
+	}
+	for _, c := range campSpecs {
+		campList = append(campList, `{"x":`+itoa(c.X)+`,"floor":`+itoa(c.Floor)+`,"half":`+itoa(c.Half)+`,"height":`+itoa(c.Height)+`}`)
+	}
+	sb.WriteString(`,"story":{"letter":`+jsonStr(ilseLetter)+`,"lastEntry":`+jsonStr(lastEntry)+`,"pages":[`+strings.Join(pageList, ",")+`],"ruins":[`+strings.Join(ruinList, ",")+`],"camps":[`+strings.Join(campList, ",")+`],"fates":`+jsonStrList(fateText[:])+`,"voteHours":`+i64(int64(VoteWindow.Hours()))+`}`)
 	sb.WriteString(`,"avatar":{"options":[`)
 	for slot := 0; slot <= 6; slot++ {
 		if slot > 0 {

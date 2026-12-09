@@ -55,12 +55,13 @@ func renderAPILive(name string, now time.Time) string {
 	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)) +
 		`,"announce":` + strconv.Quote(announce) + `,"paused":` + jsonBool(paused) + `,"admin":"` + admin.String() + `"`)
 
+	sb.WriteString(`,"story":` + storyJSON(now))
 	sb.WriteString(`,"buildings":[`)
 	for i, b := range buildings {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y), int64(b.Tier)))
+		sb.WriteString(jsonInts(int64(b.ID), int64(b.Kind), int64(b.X), int64(b.Y), int64(b.Tier), int64(b.Ruin)))
 	}
 	sb.WriteString(`],"sites":[`)
 	for i, s := range sites {
@@ -69,7 +70,7 @@ func renderAPILive(name string, now time.Time) string {
 		}
 		sb.WriteString(`{"id":` + itoa(s.ID) + `,"kind":` + itoa(s.Kind) + `,"x":` + itoa(s.X) + `,"y":` + itoa(s.Y) +
 			`,"need":` + jsonInts(s.Need[0], s.Need[1], s.Need[2], s.Need[3]) + `,"paid":` + jsonInts(s.Paid[0], s.Paid[1], s.Paid[2], s.Paid[3]) +
-			`,"by":` + strconv.Quote(nameOf(s.By)) + `}`)
+			`,"by":` + strconv.Quote(nameOf(s.By)) + `,"ruin":` + itoa(s.Ruin) + `}`)
 	}
 	sb.WriteString(`],"stumps":[`)
 	first := true

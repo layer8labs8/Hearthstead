@@ -46,7 +46,7 @@ func villagerLink(a address) string {
 }
 
 func navBar() string {
-	return "[🏡 Home](" + realmPath() + ") · [🌍 World](" + page("world") + ") · [🌱 Farm](" + page("farm") + ") · [⚒️ Craft](" + page("craft") + ") · [🪙 Bank](" + page("bank") + ") · [💬 Chat](" + page("chat") + ") · [📐 Build](" + page("build") + ") · [👗 Wardrobe](" + page("wardrobe") + ") · [🏛️ Town Hall](" + page("town") + ")\n\n"
+	return "[🏡 Home](" + realmPath() + ") · [📜 Ledger](" + page("ledger") + ") · [🌍 World](" + page("world") + ") · [🌱 Farm](" + page("farm") + ") · [⚒️ Craft](" + page("craft") + ") · [🪙 Bank](" + page("bank") + ") · [💬 Chat](" + page("chat") + ") · [📐 Build](" + page("build") + ") · [👗 Wardrobe](" + page("wardrobe") + ") · [🏛️ Town Hall](" + page("town") + ")\n\n"
 }
 
 // Render serves:
@@ -100,6 +100,8 @@ func Render(path string) string {
 		return renderWardrobe()
 	case len(parts) == 1 && parts[0] == "town":
 		return renderTown(now)
+	case len(parts) == 1 && parts[0] == "ledger":
+		return renderLedger(now)
 	case len(parts) == 1 && parts[0] == "admin":
 		return renderAdmin()
 	case parts[0] == "api":

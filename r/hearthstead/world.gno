@@ -44,6 +44,17 @@ func (b Bundle) Covers(c Bundle) bool {
 	return true
 }
 
+// Minus is what is left of b after taking c away, never below zero.
+func (b Bundle) Minus(c Bundle) Bundle {
+	var out Bundle
+	for r := 0; r < numRes; r++ {
+		if b[r] > c[r] {
+			out[r] = b[r] - c[r]
+		}
+	}
+	return out
+}
+
 func (b Bundle) IsZero() bool {
 	for i := 0; i < numRes; i++ {
 		if b[i] != 0 {

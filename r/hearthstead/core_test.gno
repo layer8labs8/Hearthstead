@@ -68,6 +68,7 @@ func reset() {
 	events = nil
 	sessions = map[address]*Session{}
 	sessionOf = map[address]address{}
+	resetStory()
 }
 
 func skip(d time.Duration) { testing.SkipHeights(int64(d/(5*time.Second)) + 1) }

@@ -157,6 +157,9 @@ func deepGenTile(x, y int) int {
 	if y >= DeepH-2 {
 		return DeepBedrock
 	}
+	if k, ok := campTile(x, y); ok {
+		return k
+	}
 	// Cozy starter shelter right at spawn (x=76..84, ground y=26)
 	if x >= 76 && x <= 84 && y >= 21 && y <= 26 {
 		if y == 26 {
@@ -333,6 +336,7 @@ func DeepEdit(cur realm, edits string) int {
 			}
 			applyDeepMineReward(v, old)
 			setDeepTile(x, y, DeepAir)
+			campFound(x, y, v, now)
 			applied++
 		} else {
 			// Place block

@@ -123,8 +123,9 @@
   function apply(live, force) {
     if (!force && (busy || queue.length)) return;
     S.level = live.level;
-    S.buildings = live.buildings.map(([id, kind, x, y, tier]) => ({ id, kind, x, y, tier: tier || 0 }));
+    S.buildings = live.buildings.map(([id, kind, x, y, tier, ruin]) => ({ id, kind, x, y, tier: tier || 0, ruin: ruin || 0 }));
     S.sites = live.sites;
+    if (live.story && window.HSStory) window.HSStory.sync(live.story);
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
     S.vblocks = live.vblocks || [];
@@ -322,11 +323,12 @@
       case "expandFarm": return call("ExpandFarm", []);
       case "upgradeEnergy": return call("UpgradeEnergy", []);
       case "fertilize": return call("Fertilize", [args[0], args[1]]);
+      case "chooseFate": return call("ChooseFate", [args[0]]);
     }
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay", "ChooseFate"]);
   // Where a call leaves you: on the jetty, or somewhere in the valley (null:
   // unknown, so the next action reports where you are).
   const ARRIVE = { GoHome: () => ISL.jetty.slice(), Visit: () => ISL.jetty.slice(), GoValley: () => null };

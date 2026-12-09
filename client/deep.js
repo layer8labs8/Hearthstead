@@ -82,6 +82,8 @@
   function deepGenTile(x, y) {
     if (x < 0 || x >= DW || y < 0 || y >= DH) return B.BEDROCK;
     if (y >= DH - 2) return B.BEDROCK;
+    const camp = window.HSStory ? window.HSStory.campTile(x, y, B) : -1;
+    if (camp >= 0) return camp;
     if (x >= 76 && x <= 84 && y >= 21 && y <= 26) {
       if (y === 26 || y === 21) return B.PLANKS;
       if ((x === 76 || x === 84) && y >= 22 && y <= 25) return (y === 25 || y === 24) ? B.DOOR : B.LOG;
@@ -630,6 +632,7 @@
         if (mining.prog >= mining.need) {
           applyMineRewardLocal(k, tx, ty);
           setTileLocal(tx, ty, B.AIR);
+          if (window.HSStory) window.HSStory.dug(tx, ty);
           addParticles(tx + 0.5, ty + 0.5, CHIP_COL[k], 14);
           if (window.HSSfx) window.HSSfx.play("break");
           mining.tx = -1; mining.prog = 0;
@@ -774,7 +777,7 @@
         const sx = Math.round(x * TS - cam.x), sy = Math.round(y * TS - cam.y);
         const k = tiles[y * DW + x];
         const surf = deepSurfaceY(x);
-        const inCabin = x >= 76 && x <= 84 && y >= 22 && y <= 25;
+        const inCabin = (x >= 76 && x <= 84 && y >= 22 && y <= 25) || (window.HSStory && window.HSStory.campTile(x, y, B) >= 0 && y > surf);
 
         // Recessed background wall inside caves or cabin
         if (k === B.AIR || !SOLID.has(k) || k === B.GLASS) {
@@ -896,6 +899,9 @@
       }
       ctx.restore();
     }
+
+    // 3b. The lost camps: notes, and the sleepers and the Heartseed in the root halls
+    if (window.HSStory) window.HSStory.drawCamps(ctx, TS, cam, tMs, pl);
 
     // 4. Draw Player Avatar + Swinging Tool/Sword
     const px = Math.round(pl.x * TS - cam.x), py = Math.round(pl.y * TS - cam.y);
@@ -1132,6 +1138,7 @@
 
   window.HSDeep = {
     isActive: () => active,
+    player: () => pl,
     enter,
     exit,
     toggle,

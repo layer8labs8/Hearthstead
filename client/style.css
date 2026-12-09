@@ -152,3 +152,28 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
   #deep-hotbar .slot img { width: 22px; height: 22px; }
   #deep-hearts { font-size: 11px; gap: 8px; padding: 3px 8px; }
 }
+
+/* The Ledger of the Lost */
+.letter { background: #f3e6c4; color: #3b2a18; border-radius: 6px; padding: 14px 18px; font-family: Georgia, serif; line-height: 1.55; box-shadow: inset 0 0 24px rgba(120, 80, 30, .35); }
+.letter-head { font-weight: bold; margin-bottom: 6px; }
+.letter .sign { text-align: right; font-style: italic; }
+.card blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #f2c14e; background: rgba(242, 193, 78, .08); font-style: italic; }
+.lpage { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.lpage p { margin: 4px 0; line-height: 1.5; }
+.lnum { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #f2c14e; color: #3b2a18; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+.lpage.locked .lnum { background: #555; color: #bbb; }
+.ltitle { font-weight: bold; color: #ffe082; }
+.lpage.locked .ltitle { color: #888; letter-spacing: 1px; }
+.lhint { font-size: 12px; opacity: .7; }
+.keeper { color: #9fd3ff; font-style: italic; }
+.fates { display: flex; gap: 10px; margin: 8px 0; }
+.fates button { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 10px; text-align: left; }
+.fates small { opacity: .75; font-size: 12px; }
+.fates b { font-size: 18px; }
+.ending { padding: 16px; border-radius: 8px; line-height: 1.6; }
+.ending.wake { background: linear-gradient(#3a1d0c, #6b3415); }
+.ending.free { background: linear-gradient(#0c2233, #164a5e); }
+#room { width: 100%; border-radius: 6px; display: block; image-rendering: pixelated; }
+.letter p, .letter .letter-head { color: #3b2a18; opacity: 1; }
+.card { overflow-x: hidden; }
+.lpage > div { min-width: 0; overflow-wrap: anywhere; }
