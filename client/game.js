@@ -1348,9 +1348,9 @@ function renderScene(tMs) {
         }
       }
       const fb = buildingAt(x, y);
-      if (fb && fb.kind === K.FIELD) ctx.drawImage(sprite("field", pal, palKey), X, Y, ts, ts);
+      if (fb && fb.kind === K.FIELD) ctx.drawImage(window.HSArt.soil(false, night), X, Y, ts, ts);
       const plot = plotAt(x, y);
-      if (plot) ctx.drawImage(sprite(plot.watered && plot.crop >= 0 ? "soil_wet" : "soil", pal, palKey), X, Y, ts, ts);
+      if (plot) ctx.drawImage(window.HSArt.soil(plot.watered && plot.crop >= 0, night), X, Y, ts, ts);
       if (window.HSBlocks) window.HSBlocks.drawFloor(x, y, X, Y, ts, px, tMs, night);
     }
   }
@@ -1426,8 +1426,12 @@ function renderScene(tMs) {
       const plot = plotAt(x, y);
       if (plot && plot.crop >= 0) {
         const total = plot.readyAt - plot.planted, el = now - plot.planted;
-        const name = now >= plot.readyAt ? D.crops[plot.crop].sprite : el * 2 >= total ? "growing" : "sprout";
-        ctx.drawImage(sprite(name, pal, palKey), X, Y, ts, ts);
+        const stage = now >= plot.readyAt ? 2 : el * 2 >= total ? 1 : 0;
+        const im = window.HSArt.plant(stage, D.crops[plot.crop].sprite, night);
+        for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) {
+          const q = isoPt(x + fx, y + fy);
+          ctx.drawImage(im, Math.round(q[0] - im.width / 2), Math.round(q[1] - im.height + 1));
+        }
         if (now >= plot.readyAt) sparkle(X, Y, tMs, "#fff59d");
       }
       if (window.HSBlocks) window.HSBlocks.drawTile(x, y, X, Y, ts, px, tMs, night);
@@ -1439,7 +1443,10 @@ function renderScene(tMs) {
         if (ready) { sparkle(X, Y, tMs, "#fff59d"); sparkle(X + 4 * px, Y + 3 * px, tMs + 700, "#f2c14e"); }
       } else if (b && b.kind !== K.BRIDGE) {
         if (b.kind !== K.FIELD) shadow(cx, cy, A * 0.7);
-        if (b.kind === K.FIELD) { /* drawn flat with the ground */ } else if (drawIsoProp(x, y, b, night, tMs, pal, palKey)) { /* drawn */ } else if (ISO_HOUSES[b.kind]) {
+        if (b.kind === K.FIELD) {
+          const im = window.HSArt.plant(season === 3 ? 0 : season === 2 ? 2 : 1, "wheat", night);
+          for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) { const q = isoPt(x + fx, y + fy); ctx.drawImage(im, Math.round(q[0] - im.width / 2), Math.round(q[1] - im.height + 1)); }
+        } else if (drawIsoProp(x, y, b, night, tMs, pal, palKey)) { /* drawn */ } else if (ISO_HOUSES[b.kind]) {
           const chim = drawIsoHouse(x, y, b, night, tMs);
           if (chim) smoke(chim[0], chim[1], tMs + hash(x, y, 1) % 3000);
         } else ctx.drawImage(sprite(b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);

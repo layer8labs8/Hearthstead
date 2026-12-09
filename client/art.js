@@ -129,5 +129,49 @@
     return cache.get(k);
   }
 
-  window.HSArt = { tree, pix, tone, outline, dim, rng };
+  // Tilled soil, drawn flat through the ground projection: furrows run across the plot.
+  function soil(wet, night) {
+    const k = "soil:" + wet + ":" + night;
+    if (cache.has(k)) return cache.get(k);
+    const p = pix(16, 16), base = wet ? ["#4a2f1c", "#5c3b23", "#6b4529"] : ["#6e4a2c", "#8a5e38", "#a87445"];
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const row = y % 4, edge = x === 0 || y === 0 || x === 15 || y === 15;
+      let c = row === 0 ? base[0] : row === 3 ? base[2] : base[1];
+      if (edge) c = "#3e2716";
+      if (!edge && ((x * 7 + y * 3) % 11 === 0)) c = base[0];
+      p.set(x, y, night ? dim(c, 0.55) : c);
+    }
+    cache.set(k, p.done());
+    return cache.get(k);
+  }
+  // A small standing plant for one spot of a plot: sprout, growing, or ripe crop.
+  const RIPE = {
+    turnip: ["#f2f2f2", "#c95c9a"], wheat: ["#e8c25a", "#b8902e"], pumpkin: ["#e8812e", "#b85a1c"], sunberry: ["#e8414e", "#f7d046"],
+  };
+  function plant(stage, crop, night) {
+    const k = "plant:" + stage + ":" + crop + ":" + night;
+    if (cache.has(k)) return cache.get(k);
+    const p = pix(9, 11), G = ["#2f6a2f", "#4c8c36", "#7fb848"], d = (c) => night ? dim(c, 0.55) : c;
+    if (stage === 0) { p.set(4, 10, d(G[0])); p.set(4, 9, d(G[1])); p.set(3, 8, d(G[2])); p.set(5, 8, d(G[2])); p.set(2, 7, d(G[1])); p.set(6, 7, d(G[1])); }
+    else if (crop === "wheat") {
+      for (const sx of [2, 4, 6]) {
+        for (let y = 3; y <= 10; y++) p.set(sx, y, d(stage === 2 ? (y < 6 ? "#e0b850" : "#b89040") : (y < 6 ? G[2] : G[1])));
+        if (stage === 2) { p.set(sx, 1, d(RIPE.wheat[0])); p.set(sx, 2, d(RIPE.wheat[0])); p.set(sx - 1, 3, d(RIPE.wheat[1])); p.set(sx + 1, 3, d(RIPE.wheat[1])); }
+      }
+    } else {
+      for (let y = 5; y <= 10; y++) p.set(4, y, d(G[0]));
+      for (const [x, y] of [[2, 5], [3, 4], [5, 4], [6, 5], [1, 6], [7, 6], [3, 6], [5, 6]]) p.set(x, y, d(G[y < 5 ? 2 : 1]));
+      if (stage === 2) {
+        const [a, b] = RIPE[crop] || RIPE.turnip;
+        if (crop === "pumpkin") { for (let y = 7; y <= 10; y++) for (let x = 1; x <= 7; x++) if ((x - 4) ** 2 / 10 + (y - 8.5) ** 2 / 3 <= 1) p.set(x, y, d(x < 4 ? a : b)); }
+        else if (crop === "sunberry") { for (const [x, y] of [[2, 3], [6, 3], [4, 2], [3, 6], [5, 7]]) { p.set(x, y, d(a)); p.set(x + 1, y, d(b)); } }
+        else { for (let y = 8; y <= 10; y++) for (let x = 2; x <= 6; x++) if ((x - 4) ** 2 / 5 + (y - 9) ** 2 / 2 <= 1) p.set(x, y, d(y < 9 ? b : a)); }
+      }
+    }
+    if (crop !== "wheat" || stage === 0) outline(p, d("#1b2a14"));
+    cache.set(k, p.done());
+    return cache.get(k);
+  }
+
+  window.HSArt = { tree, soil, plant, pix, tone, outline, dim, rng };
 })();
