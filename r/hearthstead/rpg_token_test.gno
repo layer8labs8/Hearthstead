@@ -39,23 +39,24 @@ func TestHearthTokenAndUpgrades(cur realm, t *testing.T) {
 	// UpgradeEnergy twice: 4 -> 5 -> 6 daily energy.
 	UpgradeEnergy(cross(cur))
 	UpgradeEnergy(cross(cur))
-	eq(t, "max daily energy", int64(villagers[alice].maxEnergy()), 6)
+	eq(t, "max stamina", int64(villagers[alice].maxEnergy()), staminaMax+50)
 	mustAbort(t, "at maximum", func() { UpgradeEnergy(cross(cur)) })
 	eq(t, "supply conserved after treasury upgrades", TotalSupply(), supplyBefore)
 
 	// Fertilize a growing crop: costs 6 HEARTH, slashes grow time 60%, boosts yield +35%.
-	GoHome(cross(cur))
+	settle(alice)
+	fx, fy := farmTile(alice, 0)
 	give(alice, Bundle{Gold: 10, Food: 10})
 	supplyBefore = TotalSupply()
-	BuyPlot(cross(cur), 6, 7)
-	Plant(cross(cur), "wheat", 6, 7)
-	p := islands[alice].plotAt(6, 7)
+	BuyPlot(cross(cur), fx, fy)
+	Plant(cross(cur), "wheat", fx, fy)
+	p := islands[alice].plotAt(fx, fy)
 	readyBefore := p.ReadyAt
-	Fertilize(cross(cur), 6, 7)
+	Fertilize(cross(cur), fx, fy)
 	if !p.Fertilized || !p.ReadyAt.Before(readyBefore) {
 		t.Fatal("Fertilize did not mark crop fertilized or shorten grow time")
 	}
-	mustAbort(t, "already fertilized", func() { Fertilize(cross(cur), 6, 7) })
+	mustAbort(t, "already fertilized", func() { Fertilize(cross(cur), fx, fy) })
 	eq(t, "supply conserved after fertilize", TotalSupply(), supplyBefore)
 	noNegatives(t)
 }

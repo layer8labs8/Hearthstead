@@ -6,18 +6,21 @@ import (
 )
 
 func goToChest(cur realm, t *testing.T) {
+	if parcelOf(alice) == nil {
+		settle(alice)
+	}
 	GoHome(cross(cur))
-	villagers[alice].IX, villagers[alice].IY = isleChestX+1, isleChestY+1
 }
 
 func TestDailyChestOncePerDayAtHome(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
-	mustAbort(t, "go home to your island", func() { OpenChest(cross(cur)) })
-	GoHome(cross(cur)) // the jetty is too far from the chest
-	mustAbort(t, "walk up to your chest", func() { OpenChest(cross(cur)) })
-	villagers[alice].IX, villagers[alice].IY = isleChestX+1, isleChestY+1
+	mustAbort(t, "ClaimLand first", func() { OpenChest(cross(cur)) })
+	settle(alice)
+	place(alice, 64, 64)
+	mustAbort(t, "go to your camp", func() { OpenChest(cross(cur)) })
+	GoHome(cross(cur))
 
 	before := villagers[alice].Res
 	out := OpenChest(cross(cur))
@@ -71,7 +74,7 @@ func TestChestProduceFallsBackToFoodWhenDepotIsFull(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
 	goToChest(cur, t)
-	is := islands[alice]
+	is := islandOf(alice)
 	is.Produce[CropWheat] = depotCap[is.DepotLevel] // full
 	// Find a day whose chest gives produce.
 	day := dayOf(time.Now())

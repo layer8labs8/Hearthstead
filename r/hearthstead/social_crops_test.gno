@@ -100,12 +100,14 @@ func TestFarmChatPagesAndAnimatedSVG(cur realm, t *testing.T) {
 	Join(cross(cur), "Alice")
 	place(alice, hx, hy)
 	give(alice, Bundle{Food: 100, Gold: 50})
-	GoHome(cross(cur))
-	BuyPlot(cross(cur), 5, 7)
-	BuyPlot(cross(cur), 7, 7)
-	Plant(cross(cur), "turnip", 5, 7)
-	Plant(cross(cur), "wheat", 7, 7)
-	GoValley(cross(cur))
+	settle(alice)
+	ax, ay := farmTile(alice, 0)
+	bx, by := farmTile(alice, 1)
+	BuyPlot(cross(cur), ax, ay)
+	BuyPlot(cross(cur), bx, by)
+	Plant(cross(cur), "turnip", ax, ay)
+	Plant(cross(cur), "wheat", bx, by)
+	place(alice, hx, hy)
 	Say(cross(cur), "Planting turnips in the valley!")
 	testing.SetRealm(testing.NewUserRealm(bob))
 	Join(cross(cur), "Bob")
@@ -121,11 +123,11 @@ func TestFarmChatPagesAndAnimatedSVG(cur realm, t *testing.T) {
 
 	// Verify :farm, :chat, :v/alice, Home, and api/world render cleanly.
 	farmPage := Render("farm")
-	mustHave(t, farmPage, "# 🏝️ Hearthstead Islands", "Turnip", "Sunberry", `<gno-form exec="Plant">`, `<gno-form exec="BuyPlot">`, "HarvestAll", "1 islands settled, 2 crops growing")
+	mustHave(t, farmPage, "# 🌾 Hearthstead Farms", "Turnip", "Sunberry", `<gno-form exec="Plant">`, `<gno-form exec="BuyPlot">`, "HarvestAll", "1 farms settled, 2 crops growing")
 	chatPage := Render("chat")
 	mustHave(t, chatPage, "# 💬 Hearthstead Town Square & Mail", "Planting turnips in the valley!", `<gno-form exec="Say">`, `<gno-form exec="Whisper">`, `<gno-form exec="SetMotto">`)
 	vPage := Render("v/alice")
-	mustHave(t, vPage, "Island (2/8 plots, 2 growing)", "Direct Mail (1)", "On my way to water!")
+	mustHave(t, vPage, "Farm (2/8 plots, 2 growing)", "Direct Mail (1)", "On my way to water!")
 	wJSON := Render("api/world")
 	mustHave(t, wJSON, `"plots":2`, `"chat":[`, `"Planting turnips in the valley!"`)
 }
@@ -135,9 +137,10 @@ func TestTxGas_Plant(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
-	GoHome(cross(cur))
-	BuyPlot(cross(cur), 6, 7)
-	Plant(cross(cur), "turnip", 6, 7)
+	settle(alice)
+	px, py := farmTile(alice, 0)
+	BuyPlot(cross(cur), px, py)
+	Plant(cross(cur), "turnip", px, py)
 }
 
 func TestTxGas_Say(cur realm, t *testing.T) {

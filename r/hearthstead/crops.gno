@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// Farming happens on each villager's own island. The shared valley is for
-// gathering and building together; at home you buy plots of soil with gold,
-// place them where you like, plant seeds on them and harvest the crops into
-// your depot. From the depot you sell produce for gold or cook it into food.
-// Friends can sail over and water your crops.
+// Farming happens on each villager's own land (see land.gno). You buy plots
+// of soil with gold, lay them where you like on your land, plant seeds on
+// them and harvest the crops into the chest at your camp. From there you sell
+// produce for gold or cook it into food. Friends can walk over and water
+// your crops.
 
 const (
 	CropTurnip = iota
@@ -59,24 +59,6 @@ const (
 	MaxDepotLevel     = 4
 )
 
-// Island tiles: '~' sea, 's' sand, 'g' grass, 'H' house, 'C' daily chest,
-// 'D' depot, 'J' jetty.
-// Plots go on grass; you walk on sand, grass and the jetty.
-var isleMap = [IsleH]string{
-	"~~ssssssssss~~",
-	"~ssggggggggss~",
-	"ssgHCgggggDgss",
-	"sggggggggggggs",
-	"sggggggggggggs",
-	"sggggggggggggs",
-	"sggggggggggggs",
-	"~ssggggggggss~",
-	"~~sssssssss~~~",
-	"~~~~~~J~~~~~~~",
-}
-
-const isleJettyX, isleJettyY = 6, 9
-
 // plotCosts is the gold price of your 1st, 2nd, ... plot.
 var plotCosts = [BasePlots + 2*MaxExtraPlots]int64{3, 8, 15, 25, 40, 60, 85, 115, 150, 190, 240, 300}
 
@@ -122,18 +104,6 @@ func peekIsland(a address) *Island {
 	return &Island{Owner: a, DepotLevel: 1}
 }
 
-func isleTile(x, y int) byte {
-	if x < 0 || y < 0 || x >= IsleW || y >= IsleH {
-		return '~'
-	}
-	return isleMap[y][x]
-}
-
-func isleWalkable(x, y int) bool {
-	t := isleTile(x, y)
-	return t == 's' || t == 'g' || t == 'J'
-}
-
 func (is *Island) plotAt(x, y int) *Plot {
 	for _, p := range is.Plots {
 		if p.X == x && p.Y == y {
@@ -153,25 +123,27 @@ func (is *Island) stored() int64 {
 
 func (v *Villager) maxPlots() int { return BasePlots + 2*v.ExtraPlots }
 
-func (v *Villager) onIsland() bool { return v.OnIsle != "" }
+func (v *Villager) onIsland() bool { return false }
 
-// mustBeHome returns your island and panics unless you stand on it.
+// mustBeInValley is kept for the actions that once had to happen off the
+// islands; everyone now lives in the one valley.
+func mustBeInValley(v *Villager) {}
+
+// mustBeHome returns your homestead (plots, produce, depot) and panics
+// unless you stand on your own land.
 func mustBeHome(v *Villager) *Island {
-	if v.OnIsle != v.Addr {
-		panic("go home to your island first")
+	p := parcelOf(v.Addr)
+	if p == nil {
+		panic("you have no land yet: ClaimLand first")
+	}
+	if q := parcelAt(v.X, v.Y); q != p {
+		panic("go to your own land first")
 	}
 	return islandOf(v.Addr)
 }
 
-// mustBeInValley panics if you are on an island.
-func mustBeInValley(v *Villager) {
-	if v.onIsland() {
-		panic("you are on an island; sail back to the valley first")
-	}
-}
-
 func mustReachOnIsle(v *Villager, x, y int, verb string) {
-	if dist(v.IX, v.IY, x, y) > BuildReach {
+	if dist(v.X, v.Y, x, y) > BuildReach {
 		panic("stand within " + strconv.Itoa(BuildReach) + " tiles to " + verb)
 	}
 }
@@ -191,59 +163,6 @@ func plotStage(p *Plot, now time.Time) int {
 	return 0
 }
 
-// ---------------------------------------------------------------- travel
-
-func sailTo(v *Villager, isle address, now time.Time) {
-	if v.Job != noJob {
-		panic("you are at work; collect first")
-	}
-	if v.walking(now) {
-		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
-	}
-	v.OnIsle = isle
-	v.IX, v.IY = isleJettyX, isleJettyY
-	v.LastMove = now
-}
-
-// GoHome sails to your own island.
-func GoHome(cur realm) {
-	v := mustVillager(caller())
-	now := time.Now()
-	if v.OnIsle == v.Addr {
-		panic("you are already home")
-	}
-	islandOf(v.Addr)
-	sailTo(v, v.Addr, now)
-	chain.Emit("GoHome", "villager", v.Addr.String())
-}
-
-// Visit sails to another villager's island, where you can water their crops.
-func Visit(cur realm, name string) {
-	v := mustVillager(caller())
-	now := time.Now()
-	a, ok := byName[lowerStr(name)]
-	if !ok {
-		panic("no villager is called " + name)
-	}
-	if a == v.Addr {
-		panic("that is your own island: use GoHome")
-	}
-	islandOf(a)
-	sailTo(v, a, now)
-	chain.Emit("Visit", "villager", v.Addr.String(), "island", a.String())
-}
-
-// GoValley sails back to the shared valley, where you left it.
-func GoValley(cur realm) {
-	v := mustVillager(caller())
-	if !v.onIsland() {
-		panic("you are already in the valley")
-	}
-	v.OnIsle = ""
-	v.LastMove = time.Now()
-	chain.Emit("GoValley", "villager", v.Addr.String())
-}
-
 // ---------------------------------------------------------------- plots
 
 // nextPlotPrice is the gold your next plot costs, or 0 at your limit.
@@ -261,14 +180,18 @@ func BuyPlot(cur realm, x, y int) {
 	v := mustVillager(caller())
 	is := mustBeHome(v)
 	mustReachOnIsle(v, x, y, "lay soil")
-	if isleTile(x, y) != 'g' {
+	mustOwnTile(v, x, y, "lay soil")
+	if t := terrainAt(x, y); t != TGrass && t != TFlowers {
 		panic("plots go on grass")
+	}
+	if p := parcelOf(v.Addr); x == p.CampX && y == p.CampY {
+		panic("your camp stands there")
+	}
+	if worldSolidAt(x, y) {
+		panic("there is a block there; break it first")
 	}
 	if is.plotAt(x, y) != nil {
 		panic("there is already a plot there")
-	}
-	if is.blockAt(x, y) >= 0 {
-		panic("there is a block there; break it first")
 	}
 	if len(is.Plots) >= v.maxPlots() {
 		panic("you have " + strconv.Itoa(v.maxPlots()) + " plots, your limit; ExpandFarm for more")
@@ -325,11 +248,12 @@ func Water(cur realm, x, y int) {
 	v := mustVillager(caller())
 	now := time.Now()
 	rollDay(now)
-	if !v.onIsland() {
-		panic("crops grow on islands: GoHome or Visit someone")
+	land := parcelAt(x, y)
+	if land == nil {
+		panic("nothing is growing there")
 	}
 	mustReachOnIsle(v, x, y, "water")
-	p := islandOf(v.OnIsle).plotAt(x, y)
+	p := islandOf(land.Owner).plotAt(x, y)
 	if p == nil || p.Crop < 0 {
 		panic("nothing is growing there")
 	}
@@ -342,7 +266,7 @@ func Water(cur realm, x, y int) {
 	p.ReadyAt = now.Add(p.ReadyAt.Sub(now) * 60 / 100)
 	p.Watered = true
 	p.WaterBy = v.Addr
-	if v.OnIsle != v.Addr {
+	if land.Owner != v.Addr {
 		taskTick(v, TaskWater, 1, now)
 		today := dayOf(now)
 		if v.WaterDay != today {
@@ -355,7 +279,7 @@ func Water(cur realm, x, y int) {
 			addRep(v, NeighborWaterRep)
 		}
 	}
-	chain.Emit("Water", "villager", v.Addr.String(), "island", v.OnIsle.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y))
+	chain.Emit("Water", "villager", v.Addr.String(), "owner", land.Owner.String(), "x", strconv.Itoa(x), "y", strconv.Itoa(y))
 }
 
 // harvestUnits is how much a ripe plot gives: the crop's units plus one for
@@ -402,7 +326,7 @@ func harvestPlot(v *Villager, is *Island, p *Plot, now time.Time) int64 {
 	return n
 }
 
-// Harvest reaps a ripe crop on your island into your depot.
+// Harvest reaps a ripe crop on your land into the chest at your camp.
 func Harvest(cur realm, x, y int) int64 {
 	v := mustVillager(caller())
 	now := time.Now()
@@ -422,7 +346,7 @@ func Harvest(cur realm, x, y int) int64 {
 	return n
 }
 
-// HarvestAll reaps every ripe crop on your island in one transaction.
+// HarvestAll reaps every ripe crop on your land in one transaction.
 func HarvestAll(cur realm) int {
 	v := mustVillager(caller())
 	now := time.Now()

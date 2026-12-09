@@ -57,17 +57,12 @@ func rockMined(x, y int, now time.Time) bool {
 	return ok && now.Before(until)
 }
 
-func spendEnergy(v *Villager, now time.Time) {
-	if v.energyLeft(now) <= 0 {
-		panic("you are out of daily energy (" + strconv.Itoa(v.maxEnergy()) + "/day); rest until 00:00 UTC or UpgradeEnergy")
-	}
-	today := dayOf(now)
-	if v.EnergyDay != today {
-		v.EnergyDay = today
-		v.EnergyUsed = 0
-	}
-	v.EnergyUsed++
-}
+// Stamina each kind of work costs.
+const (
+	ChopStamina   = 5
+	MineStamina   = 6
+	ForageStamina = 4
+)
 
 // Chop fells a forest tree at (x, y) within GatherReach, placing wood into
 // your inventory (boosted by your Axe tier, Sawmills, and Ancient Oaks) and
@@ -97,7 +92,7 @@ func Chop(cur realm, x, y int) int64 {
 		until := stumps[key(x, y)]
 		panic("this tree is regrowing (" + dur(until.Sub(now)) + " left)")
 	}
-	spendEnergy(v, now)
+	spendStamina(v, ChopStamina, now)
 
 	bp := int64(25*minInt(countNear(Sawmill, v.X, v.Y, BoostRadius), 2)) + toolBoostPct(v.Tools[ToolAxe])
 	if landmarkOnTile(x, y, TForest) == LAncientOak {
@@ -149,7 +144,7 @@ func Mine(cur realm, x, y int) (int64, int64) {
 		until := minedRocks[key(x, y)]
 		panic("this vein is regenerating (" + dur(until.Sub(now)) + " left)")
 	}
-	spendEnergy(v, now)
+	spendStamina(v, MineStamina, now)
 
 	isGoldVein := landmarkOnTile(x, y, TMountain) == LGoldVein
 	bp := int64(25*minInt(countNear(Quarry, v.X, v.Y, BoostRadius), 2)) + toolBoostPct(v.Tools[ToolPickaxe])

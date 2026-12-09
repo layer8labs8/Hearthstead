@@ -121,11 +121,7 @@ func TestExportClient(t *testing.T) {
 	}
 	sb.WriteString(`,"crops":[` + strings.Join(cropList, ",") + `]`)
 
-	// Islands: the tile map every island shares, plot prices and depot sizes.
-	isleRows := make([]string, IsleH)
-	for i := range isleMap {
-		isleRows[i] = isleMap[i]
-	}
+	// Farms: plot prices, depot sizes and how land rises from the sea.
 	var plotPrices, caps, upgrades []string
 	for _, c := range plotCosts {
 		plotPrices = append(plotPrices, i64(c))
@@ -135,8 +131,8 @@ func TestExportClient(t *testing.T) {
 		u := depotUpgrade[l]
 		upgrades = append(upgrades, "["+i64(u[0])+","+i64(u[1])+","+i64(u[2])+","+i64(u[3])+"]")
 	}
-	sb.WriteString(`,"island":{"w":` + itoa(IsleW) + `,"h":` + itoa(IsleH) + `,"map":` + jsonStrList(isleRows) + `,"jetty":[` + itoa(isleJettyX) + `,` + itoa(isleJettyY) +
-		`],"plotCosts":[` + strings.Join(plotPrices, ",") + `],"depotCap":[` + strings.Join(caps, ",") + `],"depotUpgrade":[` + strings.Join(upgrades, ",") + `],"basePlots":` + itoa(BasePlots) + `}`)
+	sb.WriteString(`,"island":{"cell":` + itoa(CellSize) + `,"span":` + itoa(Span) + `,"price":` + i64(LandPrice) + `,"coast":` + itoa(coastBand) + `,"order":` + jsonIntList(cellOrderList()) + `,"stamina":` + itoa(staminaMax) +
+		`,"plotCosts":[` + strings.Join(plotPrices, ",") + `],"depotCap":[` + strings.Join(caps, ",") + `],"depotUpgrade":[` + strings.Join(upgrades, ",") + `],"basePlots":` + itoa(BasePlots) + `}`)
 	var blocks []string
 	for _, b := range blockSpecs {
 		blocks = append(blocks, `{"name":`+strconv.Quote(b.Name)+`,"cost":[`+i64(b.Cost[0])+","+i64(b.Cost[1])+","+i64(b.Cost[2])+","+i64(b.Cost[3])+`],"solid":`+jsonBool(b.Solid)+`,"light":`+jsonBool(b.Light)+`,"bridge":`+jsonBool(b.Bridge)+`}`)
@@ -220,4 +216,20 @@ func TestExportClient(t *testing.T) {
 		t.Fatal("export looks too small")
 	}
 	println("CLIENT|" + out)
+}
+
+func cellOrderList() []int {
+	buildCellOrder()
+	return cellOrder
+}
+
+func jsonIntList(l []int) string {
+	out := "["
+	for i, n := range l {
+		if i > 0 {
+			out += ","
+		}
+		out += itoa(n)
+	}
+	return out + "]"
 }

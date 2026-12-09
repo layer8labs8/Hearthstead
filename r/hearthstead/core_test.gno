@@ -69,6 +69,7 @@ func reset() {
 	sessions = map[address]*Session{}
 	sessionOf = map[address]address{}
 	resetStory()
+	resetLand()
 }
 
 func skip(d time.Duration) { testing.SkipHeights(int64(d/(5*time.Second)) + 1) }
@@ -343,3 +344,33 @@ func TestBuyGold(t *testing.T) {
 	mustAbort(t, "at most", func() { buyGold(v, chain.Coins{{"ugnot", (MaxGoldBuy + 1) * UgnotPerGold}}) })
 	eq(t, "unchanged after failures", v.Res[Gold], 50)
 }
+
+// settle claims land for a villager (as if they paid 1 GNOT) and stands them
+// by their camp.
+func settle(a address) *Parcel {
+	p := claimLand(villagers[a], chain.Coins{{"ugnot", LandPrice}}, time.Now())
+	place(a, p.CampX, p.CampY+1)
+	return p
+}
+
+// farmTile returns the i-th open grass tile within reach of a villager's camp.
+func farmTile(a address, i int) (int, int) {
+	p := parcelOf(a)
+	n := 0
+	for dy := -2; dy <= 2; dy++ {
+		for dx := -2; dx <= 2; dx++ {
+			x, y := p.CampX+dx, p.CampY+1+dy
+			if (x == p.CampX && y == p.CampY) || (dx == 0 && dy == 0) {
+				continue
+			}
+			if t := terrainAt(x, y); (t == TGrass || t == TFlowers) && parcelAt(x, y) == p && !worldSolidAt(x, y) {
+				if n == i {
+					return x, y
+				}
+				n++
+			}
+		}
+	}
+	panic("not enough grass near the camp")
+}
+

@@ -20,13 +20,13 @@ func TestForageAndDailyEnergy(cur realm, t *testing.T) {
 		t.Fatalf("expected wood from forest forage, got %s %d", res, amt)
 	}
 	eq(t, "wood increased", villagers[alice].Res[Wood], woodBefore+amt)
-	eq(t, "energy left", int64(villagers[alice].energyLeft(time.Now())), int64(MaxEnergy-1))
+	eq(t, "stamina left", int64(villagers[alice].energyLeft(time.Now())), int64(MaxEnergy-ForageStamina))
 
-	// Spend remaining daily energy, then 5th forage must abort.
-	for i := 1; i < MaxEnergy; i++ {
+	// Work until too tired, then foraging must abort.
+	for villagers[alice].energyLeft(time.Now()) >= ForageStamina {
 		Forage(cross(cur))
 	}
-	mustAbort(t, "out of daily energy", func() { Forage(cross(cur)) })
+	mustAbort(t, "too tired", func() { Forage(cross(cur)) })
 
 	// Next UTC day refreshes energy.
 	skip(24 * time.Hour)
@@ -289,7 +289,7 @@ func TestInterRealmAndJSONAPI(cur realm, t *testing.T) {
 	wJSON := Render("api/world")
 	mustHave(t, wJSON, `"level":1`, `"levelName":"Hamlet"`, `"market":{"open":true`, `"merchant":{`, `"sites":[`, `"leaders":[`)
 	vJSON := Render("api/v/alice")
-	mustHave(t, vJSON, `"name":"Alice"`, `"energyLeft":4`, `"nearby":{`, `"market":{`, `"merchant":{`)
+	mustHave(t, vJSON, `"name":"Alice"`, `"energyLeft":100`, `"nearby":{`, `"market":{`, `"merchant":{`)
 	tJSON := Render("api/tile/" + itoa(hx+2) + "/" + itoa(hy))
 	mustHave(t, tJSON, `"building":{"id":1,"kind":"Market"}`, `"boosts":{`)
 	mustHave(t, Render("api/v/<script>"), `"error":"invalid name"`)

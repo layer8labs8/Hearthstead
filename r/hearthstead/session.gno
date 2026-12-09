@@ -154,18 +154,6 @@ func Walk(cur realm, x, y int) {
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}
-	if v.onIsland() {
-		if !isleWalkable(x, y) || peekIsland(v.OnIsle).solidAt(x, y) {
-			panic("you cannot stand there on the island")
-		}
-		d := dist(v.IX, v.IY, x, y)
-		if d > walkBudget(v, now) {
-			panic("too far to walk so quickly")
-		}
-		v.IX, v.IY = x, y
-		v.LastMove = now
-		return
-	}
 	if !inWorld(x, y) {
 		panic("that is outside the world")
 	}

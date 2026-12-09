@@ -8,7 +8,7 @@ import (
 
 // ---------------------------------------------------------------- coordinates
 
-func key(x, y int) int { return y*WorldW + x }
+func key(x, y int) int { return y*Span + x }
 
 func coordName(x, y int) string { return strconv.Itoa(x) + "," + strconv.Itoa(y) }
 
@@ -307,6 +307,7 @@ func checkPlacement(k Kind, x, y int) {
 // you stand. It costs ProposeFee gold.
 func Propose(cur realm, building string, x, y int) int {
 	v := mustVillager(caller())
+	mustNotTrespass(v, x, y)
 	mustBeInValley(v)
 	now := time.Now()
 	rollDay(now)

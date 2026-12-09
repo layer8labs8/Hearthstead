@@ -15,7 +15,7 @@ const (
 	MaxGoldBuy    int64 = 5000
 	TravelPerTile       = 2 * time.Minute
 	MaxTravel           = 40 // tiles per trip
-	MaxEnergy           = 4  // instant Forage actions per UTC day
+	MaxEnergy           = staminaMax // stamina before upgrades
 )
 
 type Villager struct {
@@ -58,6 +58,9 @@ type Villager struct {
 	ChestDay      int64     // UTC day the daily chest was last opened
 	ChestStreak   int       // consecutive days opened (1..7, then again)
 	LastChest     string    // what the last chest gave
+	Stamina       int       // stamina at StaminaAt
+	StaminaAt     time.Time // zero means full
+	SleptAt       time.Time // last Sleep at camp
 	MerchantSeen  int64     // season index of last Wandering Merchant deal (-1 = none)
 	Jobs          int64     // jobs completed
 	TavernDays    int64
@@ -73,8 +76,8 @@ const noJob = -1
 const (
 	chunkShift = 4
 	chunkSize  = 1 << chunkShift
-	chunkCols  = WorldW >> chunkShift
-	numChunks  = chunkCols * (WorldH >> chunkShift)
+	chunkCols  = Span >> chunkShift
+	numChunks  = chunkCols * (Span >> chunkShift)
 	maxLeaders = 10
 )
 
@@ -192,18 +195,9 @@ func mustVillager(a address) *Villager {
 
 func (v *Villager) walking(now time.Time) bool { return now.Before(v.ArriveAt) }
 
-func (v *Villager) maxEnergy() int { return MaxEnergy + v.ExtraEnergy }
+func (v *Villager) maxEnergy() int { return v.staminaCap() }
 
-func (v *Villager) energyLeft(now time.Time) int {
-	if v.EnergyDay != dayOf(now) {
-		return v.maxEnergy()
-	}
-	left := v.maxEnergy() - v.EnergyUsed
-	if left < 0 {
-		return 0
-	}
-	return left
-}
+func (v *Villager) energyLeft(now time.Time) int { return v.staminaNow(now) }
 
 // Ranks by reputation.
 var rankNames = []string{"Peasant", "Builder", "Mason", "Elder"}
@@ -442,16 +436,8 @@ func Forage(cur realm) (string, int64) {
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}
-	if v.energyLeft(now) <= 0 {
-		panic("you are out of daily energy; rest until 00:00 UTC or start a full job")
-	}
-	today := dayOf(now)
-	if v.EnergyDay != today {
-		v.EnergyDay = today
-		v.EnergyUsed = 0
-	}
+	spendStamina(v, ForageStamina, now)
 	jid, r, n, lm := forageInfo(v.X, v.Y, now, isHungry(now))
-	v.EnergyUsed++
 	v.Res[r] += n
 	if jid == Quarrying && lm&(1<<uint(LGoldVein)) != 0 {
 		v.Res[Gold]++

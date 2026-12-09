@@ -56,6 +56,7 @@ func renderAPILive(name string, now time.Time) string {
 		`,"announce":` + strconv.Quote(announce) + `,"paused":` + jsonBool(paused) + `,"admin":"` + admin.String() + `"`)
 
 	sb.WriteString(`,"story":` + storyJSON(now))
+	sb.WriteString(`,"land":` + landJSON() + `,"farms":` + farmsJSON())
 	sb.WriteString(`,"buildings":[`)
 	for i, b := range buildings {
 		if i > 0 {
@@ -82,7 +83,7 @@ func renderAPILive(name string, now time.Time) string {
 			sb.WriteString(",")
 		}
 		first = false
-		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
+		sb.WriteString("[" + itoa(k%Span) + "," + itoa(k/Span) + "," + ms(until) + "]")
 	}
 	sb.WriteString(`],"mined":[`)
 	first = true
@@ -94,7 +95,7 @@ func renderAPILive(name string, now time.Time) string {
 			sb.WriteString(",")
 		}
 		first = false
-		sb.WriteString("[" + itoa(k%WorldW) + "," + itoa(k/WorldW) + "," + ms(until) + "]")
+		sb.WriteString("[" + itoa(k%Span) + "," + itoa(k/Span) + "," + ms(until) + "]")
 	}
 	sb.WriteString(`],"vblocks":[`)
 	first = true
@@ -214,7 +215,7 @@ func renderAPILive(name string, now time.Time) string {
 			`,"parts":` + jsonInts(v.Parts[0], v.Parts[1], v.Parts[2]) + `,"tools":` + jsonInts(int64(v.Tools[0]), int64(v.Tools[1]), int64(v.Tools[2]), int64(v.Tools[3])) +
 			`,"job":` + itoa(v.Job) + `,"jobEnd":` + ms(v.JobEnd) +
 			`,"energy":` + itoa(v.energyLeft(now)) + `,"maxEnergy":` + itoa(v.maxEnergy()) + `,"maxPlots":` + itoa(v.maxPlots()) +
-			`,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
+			`,"sleptAt":` + ms(v.SleptAt) + `,"lastMove":` + ms(v.LastMove) + `,"session":"` + sess.String() + `","sessionUntil":` + ms(until) +
 			`,"nextPlot":` + i64(nextPlotPrice(v)) + `,"chestReady":` + jsonBool(v.chestReady(now)) +
 			`,"chestStreak":` + itoa(chestShown(v, now)) + `,"lastChest":` + strconv.Quote(v.LastChest) + `,"at":` + strconv.Quote(nameOf(v.OnIsle)) + `,"ix":` + itoa(v.IX) + `,"iy":` + itoa(v.IY) +
 			`,"taskGot":[` + prog + `],"taskDone":[` + done + `],"deepKills":` + itoa(deepKillsOn(a, now)) + `,"ai":` + jsonBool(v.Agent) + `,"agentLive":` + jsonBool(AgentPlaying(a)) + `}`)
@@ -252,5 +253,27 @@ func jsonIsland(is *Island, now time.Time) string {
 		}
 	}
 	sb.WriteString(`]}`)
+	return sb.String()
+}
+
+// farmsJSON lists every plot on everyone's land, so walkers see each other's crops.
+func farmsJSON() string {
+	var sb strings.Builder
+	sb.WriteString("[")
+	n := 0
+	for _, p := range parcels {
+		is, ok := islands[p.Owner]
+		if !ok {
+			continue
+		}
+		for _, q := range is.Plots {
+			if n > 0 {
+				sb.WriteString(",")
+			}
+			n++
+			sb.WriteString("[" + itoa(q.X) + "," + itoa(q.Y) + "," + itoa(q.Crop) + "," + ms(q.Planted) + "," + ms(q.ReadyAt) + "," + jsonBool(q.Watered) + "]")
+		}
+	}
+	sb.WriteString("]")
 	return sb.String()
 }

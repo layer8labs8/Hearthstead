@@ -312,8 +312,8 @@ func renderHome(now time.Time) string {
 	sb.WriteString("<gno-form exec=\"Say\">\n  <gno-input name=\"message\" type=\"text\" placeholder=\"Say something to the village...\" />\n</gno-form>\n\n[Open full chat & mail →](" + page("chat") + ")\n\n")
 	sb.WriteString("<gno-columns-sep />\n\n")
 	sb.WriteString("### 🏝️ Island Farms (" + strconv.Itoa(growingCrops()) + " crops growing)\n\n")
-	sb.WriteString("Every villager has an **island of their own**: buy plots with gold, plant **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)** or **Sunberries (6h)**, and fill your depot. Sail to a friend's island and water their crops for **+2 🪙 & +8 rep**!\n\n")
-	sb.WriteString("[🏝️ Your island →](" + page("farm") + ") · [⛵ Go Home](" + action("GoHome") + ")\n\n")
+	sb.WriteString("Claim **land of your own** (it rises from the sea when you arrive): buy plots with gold, plant **Turnips (10m)**, **Wheat (1h)**, **Pumpkins (3h)** or **Sunberries (6h)**, and fill your depot. Walk to a friend's farm and water their crops for **+2 🪙 & +8 rep**!\n\n")
+	sb.WriteString("[🌾 Your farm →](" + page("farm") + ") · [🏕️ Go Home](" + action("GoHome") + ")\n\n")
 	sb.WriteString("</gno-columns>\n\n")
 
 	// ---- Quick-Start / Join + Wallet & HEARTH Token onboarding
@@ -690,7 +690,7 @@ func renderVillager(name string, now time.Time) string {
 	inbox := mailboxes[v.Addr]
 	{
 		sb.WriteString("<gno-columns>\n\n")
-		sb.WriteString("#### 🏝️ Island (" + strconv.Itoa(len(is.Plots)) + "/" + strconv.Itoa(v.maxPlots()) + " plots, " + strconv.Itoa(growing) + " growing)\n\n")
+		sb.WriteString("#### 🌾 Farm (" + strconv.Itoa(len(is.Plots)) + "/" + strconv.Itoa(v.maxPlots()) + " plots, " + strconv.Itoa(growing) + " growing)\n\n")
 		sb.WriteString("Depot " + i64(is.stored()) + "/" + i64(depotCap[is.DepotLevel]) + ":")
 		for _, c := range crops {
 			sb.WriteString(" " + c.Emoji + " " + i64(is.Produce[c.ID]))
@@ -704,7 +704,7 @@ func renderVillager(name string, now time.Time) string {
 		} else if v.LastChest != "" {
 			sb.WriteString("🎁 Today's chest (day " + itoa(v.ChestStreak) + "): " + v.LastChest + "\n\n")
 		}
-		sb.WriteString("[Open your island →](" + page("farm") + ")\n\n")
+		sb.WriteString("[Open your farm →](" + page("farm") + ")\n\n")
 		sb.WriteString(renderTasks(v, now))
 		sb.WriteString("<gno-columns-sep />\n\n")
 		sb.WriteString("#### 📬 Direct Mail (" + strconv.Itoa(len(inbox)) + ")\n\n")
@@ -1024,14 +1024,14 @@ func renderBank() string {
 
 func renderFarm(now time.Time) string {
 	var sb strings.Builder
-	sb.WriteString("# 🏝️ Hearthstead Islands\n\n" + navBar())
-	sb.WriteString("Every villager has a " + itoa(IsleW) + "x" + itoa(IsleH) + " island of their own. The valley is for gathering and building together; farming happens at home.\n\n")
-	sb.WriteString("1. [⛵ GoHome](" + action("GoHome") + ") sails you to your island; [GoValley](" + action("GoValley") + ") sails back to where you left the valley.\n")
+	sb.WriteString("# 🌾 Hearthstead Farms\n\n" + navBar())
+	sb.WriteString("The island grows with its people. **ClaimLand** (send 1 GNOT) and the next " + itoa(CellSize) + "x" + itoa(CellSize) + " cell of land rises out of the sea as yours. " + itoa(len(parcels)) + " villagers have land so far. Your camp stands in the middle: sleep there and keep your chest.\n\n")
+	sb.WriteString("1. [🏕️ GoHome](" + action("GoHome") + ") takes you back to your camp; **Visit** takes you to a friend's.\n")
 	sb.WriteString("2. **BuyPlot** lays a plot of soil on grass. Your first plot costs " + i64(plotCosts[0]) + " 🪙, then " + i64(plotCosts[1]) + ", " + i64(plotCosts[2]) + ", " + i64(plotCosts[3]) + "... up to " + itoa(BasePlots) + " plots (" + itoa(BasePlots+2*MaxExtraPlots) + " with ExpandFarm).\n")
 	sb.WriteString("3. **Plant** seeds on your plots, **Water** them (40% faster, +1 crop) and **Harvest** into your depot.\n")
 	sb.WriteString("4. At the depot, **Sell** produce for gold or **Cook** it into food. **UpgradeDepot** stores more.\n")
-	sb.WriteString("5. **OpenChest** once a day by your house for a gift. Open it on consecutive days for a streak: every day gives more, and day " + itoa(ChestStreakCycle) + " is a big one.\n")
-	sb.WriteString("6. **Visit** a friend's island to water their crops: +" + i64(NeighborWaterGold) + " 🪙 and +" + i64(NeighborWaterRep) + " rep, up to " + itoa(MaxNeighborWaters) + " a day.\n\n")
+	sb.WriteString("5. **OpenChest** once a day at your camp for a gift. Open it on consecutive days for a streak: every day gives more, and day " + itoa(ChestStreakCycle) + " is a big one.\n")
+	sb.WriteString("6. **Visit** a friend's land to water their crops: +" + i64(NeighborWaterGold) + " 🪙 and +" + i64(NeighborWaterRep) + " rep, up to " + itoa(MaxNeighborWaters) + " a day.\n\n")
 	sb.WriteString("| Crop | Seed | Grows | Harvest | Cook | Sell |\n|---|---|---|---|---|---|\n")
 	for _, c := range crops {
 		sb.WriteString("| " + c.Emoji + " **" + capFirst(c.Name) + "** | " + i64(c.SeedCost) + " " + resEmoji[c.SeedRes] + " | " + dur(c.GrowTime) + " | " + i64(c.Units) + " | " + i64(c.FoodValue) + " 🌾 each | " + i64(c.GoldValue) + " 🪙 each |\n")
@@ -1056,7 +1056,7 @@ func renderFarm(now time.Time) string {
 	sb.WriteString("<gno-form exec=\"Sell\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"Sell qty\" />\n</gno-form>\n\n")
 	sb.WriteString("<gno-form exec=\"Cook\">\n" + selectBlock("crop", cropNames, 0) + "  <gno-input name=\"qty\" type=\"number\" placeholder=\"Cook qty\" />\n</gno-form>\n\n")
 	sb.WriteString("<gno-form exec=\"Visit\">\n  <gno-input name=\"name\" type=\"text\" placeholder=\"Visit a villager\" />\n</gno-form>\n\n</gno-columns>\n\n")
-	sb.WriteString("**" + strconv.Itoa(len(islands)) + " islands settled, " + strconv.Itoa(growingCrops()) + " crops growing.**\n")
+	sb.WriteString("**" + strconv.Itoa(len(islands)) + " farms settled, " + strconv.Itoa(growingCrops()) + " crops growing.**\n")
 	return sb.String()
 }
 

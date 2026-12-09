@@ -232,7 +232,9 @@ func floorDiv(a, b int) int {
 	return q
 }
 
-func inWorld(x, y int) bool { return x >= 0 && y >= 0 && x < WorldW && y < WorldH }
+func inWorld(x, y int) bool {
+	return x >= 0 && y >= 0 && x < Span && y < Span && cellLand(x>>cellShift, y>>cellShift)
+}
 
 func abs(n int) int {
 	if n < 0 {
@@ -242,8 +244,8 @@ func abs(n int) int {
 }
 
 func classifyElev(x, y, elev int) int {
-	if edge := minInt(minInt(x, y), minInt(WorldW-1-x, WorldH-1-y)); edge < 6 {
-		elev -= (6 - edge) * 60
+	if edge := coastDistance(x, y); edge < coastBand {
+		elev -= (coastBand - edge) * 60
 	}
 	// Gently shape a habitable starter valley around the centre of the island
 	// so newcomers spawn on open grass with forest, river and hills nearby.
@@ -261,7 +263,7 @@ func classifyElev(x, y, elev int) int {
 
 // terrainAt is the natural terrain of a tile; outside the world is sea.
 func terrainAt(x, y int) int {
-	if x < 0 || y < 0 || x >= WorldW || y >= WorldH {
+	if !inWorld(x, y) {
 		return TWater
 	}
 	elev := (2*noiseP2(x, y, 4, worldSeed) + noiseP2(x, y, 3, worldSeed+1)) / 3

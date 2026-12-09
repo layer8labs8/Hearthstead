@@ -176,36 +176,12 @@ func placeBlockWithText(v *Villager, k int, text string, x, y int) {
 	now := time.Now()
 	rollDay(now)
 	spec := blockSpecs[k]
-	if v.onIsland() {
-		is := mustBeHome(v)
-		mustReachOnIsle(v, x, y, "place a block")
-		t := isleTile(x, y)
-		if t != 'g' && t != 's' {
-			panic("blocks go on grass or sand")
-		}
-		if x == isleJettyX && (y == isleJettyY || y == isleJettyY-1) {
-			panic("keep the jetty clear")
-		}
-		if is.plotAt(x, y) != nil {
-			panic("there is a plot there")
-		}
-		if is.blockAt(x, y) >= 0 {
-			panic("there is already a block there; break it first")
-		}
-		if spec.Solid && x == v.IX && y == v.IY {
-			panic("you are standing there")
-		}
-		if len(is.Blocks) >= MaxBlocks {
-			panic("your island holds at most " + strconv.Itoa(MaxBlocks) + " blocks")
-		}
-		payBlockCost(v, spec)
-		is.Blocks = append(is.Blocks, Block{X: x, Y: y, Kind: k, Text: text})
-		taskTick(v, TaskPlace, 1, now)
-		chain.Emit("PlaceBlock", "villager", v.Addr.String(), "where", "island", "block", spec.Name, "x", strconv.Itoa(x), "y", strconv.Itoa(y))
-		return
-	}
 
-	// Shared 128x128 valley sandbox placement
+	// Blocks go anywhere in the shared world except on other people's land.
+	mustNotTrespass(v, x, y)
+	if p := parcelOf(v.Addr); p != nil && islandOf(v.Addr).plotAt(x, y) != nil {
+		panic("there is a plot there")
+	}
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}
@@ -260,21 +236,6 @@ func payBlockCost(v *Villager, spec BlockSpec) {
 func BreakBlock(cur realm, x, y int) {
 	v := mustVillager(caller())
 	now := time.Now()
-	if v.onIsland() {
-		is := mustBeHome(v)
-		mustReachOnIsle(v, x, y, "break a block")
-		i := is.blockAt(x, y)
-		if i < 0 {
-			panic("there is no block there")
-		}
-		k := is.Blocks[i].Kind
-		for r := 0; r < numRes; r++ {
-			v.Res[r] += blockSpecs[k].Cost[r]
-		}
-		is.Blocks = append(is.Blocks[:i], is.Blocks[i+1:]...)
-		chain.Emit("BreakBlock", "villager", v.Addr.String(), "where", "island", "block", blockSpecs[k].Name, "x", strconv.Itoa(x), "y", strconv.Itoa(y))
-		return
-	}
 
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))

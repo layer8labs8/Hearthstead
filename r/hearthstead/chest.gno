@@ -101,10 +101,8 @@ func OpenChest(cur realm) string {
 	v := mustVillager(caller())
 	now := time.Now()
 	rollDay(now)
-	is := mustBeHome(v)
-	if dist(v.IX, v.IY, isleChestX, isleChestY) > BuildReach {
-		panic("walk up to your chest by the house")
-	}
+	mustBeAtCamp(v)
+	is := islandOf(v.Addr)
 	today := dayOf(now)
 	if v.ChestDay == today {
 		panic("you already opened today's chest; it refills at 00:00 UTC")
