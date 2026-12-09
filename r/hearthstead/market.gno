@@ -53,6 +53,7 @@ func Swap(cur realm, giveRes, wantRes string, amount int64) int64 {
 	if !hasBuilt(Market) {
 		panic("Hearthstead has no market yet")
 	}
+	mustNotOweLate(v, now)
 	if v.walking(now) {
 		panic("you are still walking: you arrive in " + dur(v.ArriveAt.Sub(now)))
 	}

@@ -169,6 +169,7 @@
     const p = S.player, t = ensureTown();
     if (!S.buildings.some((b) => b.kind === K.MARKET)) throw new Error("Hearthstead has no Market yet.");
     if (countNear(K.MARKET, Math.round(p.px), Math.round(p.py), BOOST_RADIUS) === 0) throw new Error("Stand within " + BOOST_RADIUS + " tiles of a Market to swap.");
+    if (lateLoan()) throw new Error("Your loan is overdue: repay it at the bank first.");
     amount = Math.floor(amount || 0);
     if (give === want || amount <= 0) throw new Error("Pick two different resources and a positive amount.");
     if (p.res[give] < amount) throw new Error("You only have " + p.res[give] + " " + RES_NAMES[give] + ".");
@@ -181,6 +182,98 @@
     toast("⚖️ Swapped " + amount + " " + RES_NAMES[give] + " → +" + out + " " + RES_NAMES[want] + "!");
     return [[want, out]];
   };
+
+  // ------------------------------------------------------------ Hearth Bank (mirrors r/hearthstead/bank.gno)
+  const LOAN_DAYS = 7, LOAN_FEE = 10, LATE_FEE = 2, LATE_CAP = 30;
+  const DAY = 86400000;
+  function bank() {
+    // in demo mode the founders already keep 300 gold in the vault
+    if (!S.bank) S.bank = { cash: 300, lent: 0, shares: 300, fees: 0, mine: 0, loan: null };
+    const b = S.bank;
+    if (!LIVE) {
+      b.worth = b.shares ? Math.floor((b.mine * (b.cash + b.lent)) / b.shares) : 0;
+      b.limit = Math.min(500, 20 + Math.floor((S.player ? S.player.rep : 0) / 5));
+      if (b.loan) { b.owed = loanOwed(b.loan, Date.now()); b.due = b.loan.due; } else { delete b.owed; delete b.due; }
+    }
+    return b;
+  }
+  function loanOwed(l, now) {
+    const late = now > l.due ? Math.floor((now - l.due) / DAY) + 1 : 0;
+    const pct = Math.min(LATE_CAP, late * LATE_FEE);
+    return l.p + l.fee + Math.floor((l.p * pct) / 100) - l.paid;
+  }
+  const lateLoan = () => { const b = bank(); return !!(b.due && Date.now() > b.due); };
+  Actions.deposit = (amount) => {
+    const p = S.player, b = bank();
+    amount = Math.floor(amount || 0);
+    if (lateLoan()) throw new Error("Your loan is overdue: repay it at the bank first.");
+    if (amount < 1) throw new Error("Deposit at least 1 gold.");
+    if (p.res[R.GOLD] < amount) throw new Error("You only have " + p.res[R.GOLD] + " gold.");
+    const sh = b.shares && b.cash + b.lent ? Math.floor((amount * b.shares) / (b.cash + b.lent)) : amount;
+    if (sh <= 0) throw new Error("Deposit too small to buy a share.");
+    p.res[R.GOLD] -= amount; b.cash += amount; b.shares += sh; b.mine += sh;
+    toast("🏦 Put " + amount + " gold in the Hearth Bank.");
+    return [[R.GOLD, -amount]];
+  };
+  Actions.withdraw = (amount) => {
+    const p = S.player, b = bank();
+    amount = Math.floor(amount || 0);
+    if (amount <= 0) throw new Error("Amount must be positive.");
+    if (b.worth < amount) throw new Error("Your shares are worth " + b.worth + " gold.");
+    if (b.cash < amount) throw new Error("Only " + b.cash + " gold is in the vault; the rest is lent out.");
+    const value = b.cash + b.lent;
+    const sh = Math.min(b.mine, Math.ceil((amount * b.shares) / value));
+    b.mine -= sh; b.shares -= sh; b.cash -= amount; p.res[R.GOLD] += amount;
+    toast("🏦 Took " + amount + " gold out of the bank.");
+    return [[R.GOLD, amount]];
+  };
+  Actions.borrow = (amount) => {
+    const p = S.player, b = bank();
+    amount = Math.floor(amount || 0);
+    if (b.loan || b.owed) throw new Error("Repay your loan before taking another.");
+    if (amount <= 0) throw new Error("Amount must be positive.");
+    if (amount > b.limit) throw new Error("You may borrow up to " + b.limit + " gold (reputation raises the limit).");
+    if (amount > b.cash) throw new Error("The bank only has " + b.cash + " gold to lend.");
+    b.loan = { p: amount, fee: Math.ceil((amount * LOAN_FEE) / 100), paid: 0, due: Date.now() + LOAN_DAYS * DAY };
+    b.cash -= amount; b.lent += amount; p.res[R.GOLD] += amount;
+    toast("🏦 Borrowed " + amount + " gold. Repay " + (amount + b.loan.fee) + " within " + LOAN_DAYS + " days.");
+    return [[R.GOLD, amount]];
+  };
+  Actions.repay = (amount) => {
+    const p = S.player, b = bank(), l = b.loan;
+    if (!l) throw new Error("You have no loan.");
+    const left = loanOwed(l, Date.now());
+    amount = Math.floor(amount || 0);
+    if (amount <= 0 || amount > left) amount = left;
+    if (p.res[R.GOLD] < amount) throw new Error("You only have " + p.res[R.GOLD] + " gold.");
+    const back = Math.min(amount, Math.max(0, l.p - l.paid));
+    p.res[R.GOLD] -= amount; b.lent -= back; b.cash += amount; b.fees += amount - back; l.paid += amount;
+    if (amount === left) { b.loan = null; p.rep += Math.floor(l.p / 10); toast("🏦 Loan paid in full. The town trusts you a little more."); }
+    else toast("🏦 Paid " + amount + " gold. " + (left - amount) + " left.");
+    return [[R.GOLD, -amount]];
+  };
+  function bankHtml() {
+    const b = bank(), now = Date.now();
+    const late = b.due && now > b.due;
+    return `<h3>🏦 Hearth Bank <small>(vault ${b.cash} · lent ${b.lent} · fees earned ${b.fees || 0})</small></h3>
+      <p><small>Put gold in and share every loan fee. Borrow for ${LOAN_DAYS} days for a ${LOAN_FEE}% fee. Late loans cost ${LATE_FEE}% more a day, keep you out of the market, and your name goes in the Ledger.</small></p>
+      <div class="row">
+        <span class="val" style="width:auto">Your shares: ${b.mine || 0} (worth ${b.worth || 0} ${RES_ICON[R.GOLD]})</span>
+        <input id="bk-amt" type="number" min="1" value="10" style="width:70px">
+        <button id="bk-dep">Deposit</button><button id="bk-wd">Withdraw</button>
+      </div>
+      <div class="row">
+        ${b.owed ? `<span class="${late ? "err" : "val"}" style="width:auto">Loan: ${b.owed} ${RES_ICON[R.GOLD]} due ${late ? "<b>overdue</b>" : "in " + fmtDur(b.due - now)}</span><button id="bk-repay">Repay all</button>`
+          : `<span class="val" style="width:auto">You may borrow up to ${b.limit || 20} ${RES_ICON[R.GOLD]}</span><button id="bk-borrow">Borrow</button>`}
+      </div>`;
+  }
+  function bankWire(reopen) {
+    const amt = () => Math.max(1, Number($("#bk-amt").value) || 1);
+    $("#bk-dep").onclick = () => { if (run("deposit", amt())) reopen(); };
+    $("#bk-wd").onclick = () => { if (run("withdraw", amt())) reopen(); };
+    if ($("#bk-borrow")) $("#bk-borrow").onclick = () => { if (run("borrow", amt())) reopen(); };
+    if ($("#bk-repay")) $("#bk-repay").onclick = () => { if (run("repay", 0)) reopen(); };
+  }
 
   Actions.startFestival = () => {
     const p = S.player, t = ensureTown(), now = Date.now();
@@ -376,6 +469,8 @@
         ${LIVE ? `<button id="buy-hearth">💎 Buy 50 HEARTH (1 GNOT)</button>` : ""}
       </div>
 
+      ${bankHtml()}
+
       ${m ? `<h3>🧭 Seasonal Wandering Merchant <small>at (${m[0]}, ${m[1]})</small></h3>
         <div class="row">
           <span class="val" style="width:auto">Deal: ${m[3]} ${RES_ICON[m[2]]} ${RES_NAMES[m[2]]} → <b>+${m[4]} ${RES_ICON[R.GOLD]}</b> + 15 rep</span>
@@ -407,6 +502,7 @@
     if ($("#exp-farm")) $("#exp-farm").onclick = () => { if (run("expandFarm")) openTown(); };
     if ($("#up-en")) $("#up-en").onclick = () => { if (run("upgradeEnergy")) openTown(); };
     if ($("#buy-hearth")) $("#buy-hearth").onclick = () => { window.HSChain.buyToken(1); };
+    bankWire(() => openTown());
     if ($("#do-merch")) $("#do-merch").onclick = () => { if (run("visitMerchant")) openTown(); };
     if ($("#walk-merch")) $("#walk-merch").onclick = () => { closeModal(); walkTo(m[0], m[1]); toast("Walking to the Wandering Merchant at (" + m[0] + "," + m[1] + ")…"); };
     void focusTab;

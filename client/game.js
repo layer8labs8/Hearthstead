@@ -1115,6 +1115,7 @@ function update(dt) {
         continue;
       }
       if (now > n.next) {
+        if (window.npcWork && window.npcWork(n, now)) continue; // the founders have work to do (bots.js)
         n.next = now + 3000 + Math.random() * 6000;
         const gx = 63 + Math.floor(Math.random() * 7) - 3, gy = 65 + Math.floor(Math.random() * 7) - 3;
         if (walkable(gx, gy)) n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 400) || [];

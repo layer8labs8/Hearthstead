@@ -87,7 +87,7 @@ func Render(path string) string {
 	case len(parts) == 1 && parts[0] == "craft":
 		return renderCraft()
 	case len(parts) == 1 && parts[0] == "bank":
-		return renderBank()
+		return renderBank() + renderLoans(now)
 	case len(parts) == 1 && parts[0] == "chat":
 		return renderChat(now)
 	case len(parts) == 2 && parts[0] == "v":

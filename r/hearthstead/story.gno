@@ -365,6 +365,10 @@ func renderLedger(now time.Time) string {
 		sb.WriteString("- 🔥 [**Wake the sleepers**](" + action("ChooseFate", "choice", "wake") + "): the people of Hearthstead come home, and the Keepers go dark. Votes: " + itoa(fateTally[FateWake]) + "\n")
 		sb.WriteString("- 🤖 [**Free the Keepers**](" + action("ChooseFate", "choice", "free") + "): the sleepers dream on, and the Keepers live as villagers. Votes: " + itoa(fateTally[FateFree]) + "\n\n")
 	}
+	sb.WriteString(renderChronicle(30))
+	if d := renderDebts(now); d != "" {
+		sb.WriteString("---\n\n## ⚖️ What is owed\n\n*Every gift is written down, and so is every debt.*\n\n" + d)
+	}
 	return sb.String()
 }
 

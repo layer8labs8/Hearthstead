@@ -507,7 +507,7 @@
       const sword = SLOTS[slot].type === "sword";
       const now = performance.now();
       // a swing is short; keep the strike playing long enough to be seen
-      if (pl.swing > 0 && !(p.act3d && p.act3d.until > now)) p.act3d = { anim: sword ? "Sword_Regular_A" : "TreeChopping_Loop", tool: sword ? "sword" : "axe", until: now + 600 };
+      if (pl.swing > 0 && !(p.act3d && p.act3d.until > now)) p.act3d = { anim: sword ? "Sword_Regular_A" : "TreeChopping_Loop", tool: sword ? "sword" : "pickaxe", until: now + 600 };
       const a = p.act3d && p.act3d.until > now ? p.act3d : null;
       top = window.HS3D.draw(ctx, p, c[0], c[1] + 1, ts, { face: pl.face, anim: a ? a.anim : pl.moving ? "Jog_Fwd_Loop" : "Idle_Loop", tool: a ? a.tool : null });
     }

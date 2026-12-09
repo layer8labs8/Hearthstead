@@ -71,6 +71,8 @@ func reset() {
 	sessionOf = map[address]address{}
 	resetStory()
 	resetLand()
+	resetBank()
+	resetChronicle()
 }
 
 func skip(d time.Duration) { testing.SkipHeights(int64(d/(5*time.Second)) + 1) }

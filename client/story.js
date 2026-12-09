@@ -89,12 +89,51 @@
         <p class="keeper">🤖 A Keeper remembers: "${esc(p.keeper)}"</p><div class="lhint">${esc(p.place)} · ${i < NR ? "restored" : "found"} by ${by}</div></div></div>`;
     });
     html += `<h3>🌱 The Heartseed</h3>` + heartseedHtml();
+    html += chronicleHtml();
     html += `<div class="actions"><button id="l-letter">✉️ Ilse's letter</button><button id="l-close">Close</button></div>`;
     openModal(html);
     $("#l-close").onclick = closeModal;
     $("#l-letter").onclick = showLetter;
+    if ($("#c-carve")) $("#c-carve").onclick = () => {
+      const line = $("#c-line").value.trim();
+      if (run("carve", line)) openLedger();
+    };
     document.querySelectorAll("[data-fate]").forEach((b) => b.addEventListener("click", () => vote(b.dataset.fate)));
   }
+
+  // ------------------------------------------------------------ chapter II: the living write the story
+  const CARVE_COST = 2, DAY = 86400000;
+  // demo mode: the founders have already carved a few lines
+  const SEED_LINES = [
+    ["Mira", "Found the hatch under the old mill. Warm to the touch. We left it shut."],
+    ["Tobin", "Three new faces came over the pass today. The square felt alive again."],
+    ["Hale", "Something with a lantern walked the tree line after dark. It did not come closer."],
+  ];
+  function chronicle() {
+    if (!S.chronicle) S.chronicle = { ever: SEED_LINES.length, lines: SEED_LINES.map((l, i) => ({ name: l[0], at: Date.now() - (i + 1) * DAY, text: l[1] })) };
+    return S.chronicle;
+  }
+  function chronicleHtml() {
+    const c = chronicle();
+    const lines = c.lines.slice(0, 20).map((l) => `<blockquote class="carved">${esc(l.text)}<div class="lhint">— ${esc(l.name)}, ${new Date(l.at).toISOString().slice(0, 10)}</div></blockquote>`).join("");
+    return `<h3>✍️ Chapter II · Written by the living</h3>
+      <p><small>The stone below the last page is for you. Once a day, carve one line of what happened in Hearthstead (${CARVE_COST} gold to the treasury). Nothing carved is ever erased. ${c.ever} lines so far.</small></p>
+      <div class="row"><input id="c-line" type="text" maxlength="140" placeholder="What happened today?" style="flex:1"><button id="c-carve">Carve</button></div>
+      ${lines}`;
+  }
+  Actions.carve = (line) => {
+    const p = S.player, c = chronicle();
+    line = String(line || "").trim();
+    if (line.length < 3 || line.length > 140 || /[^\x20-\x7e]|[<>"\\`\[\]|]/.test(line)) throw new Error("A line is 3-140 plain characters, without < > \" \\ ` [ ] |.");
+    if (p.carveDay === Math.floor(Date.now() / DAY)) throw new Error("One line a day: the stone is hard.");
+    if (p.res[R.GOLD] < CARVE_COST) throw new Error("Carving costs " + CARVE_COST + " gold.");
+    p.res[R.GOLD] -= CARVE_COST;
+    p.carveDay = Math.floor(Date.now() / DAY);
+    c.lines.unshift({ name: p.name, at: Date.now(), text: line });
+    c.ever++;
+    toast("✍️ Your words are in the Ledger now. They will outlast us all.");
+    return [[R.GOLD, -CARVE_COST]];
+  };
 
   function voteEnd() { const st = state(); return st.fateAt || (st.seed ? st.seed + ST.voteHours * 3600000 : 0); }
   function heartseedHtml() {

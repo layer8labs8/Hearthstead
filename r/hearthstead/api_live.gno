@@ -55,7 +55,9 @@ func renderAPILive(name string, now time.Time) string {
 	sb.WriteString(`{"now":` + ms(now) + `,"level":` + itoa(level) + `,"season":` + itoa(seasonAt(now)) + `,"weather":` + itoa(weatherFor(now)) +
 		`,"announce":` + strconv.Quote(announce) + `,"paused":` + jsonBool(paused) + `,"admin":"` + admin.String() + `"`)
 
-	sb.WriteString(`,"story":` + storyJSON(now))
+	sb.WriteString(`,"story":` + storyJSON(now) + `,"chronicle":` + chronicleJSON(20))
+	who, _ := lookupVillager(name)
+	sb.WriteString(`,"bank":` + bankJSON(now, who))
 	sb.WriteString(`,"planted":` + plantedJSON() + `,"land":` + landJSON() + `,"farms":` + farmsJSON())
 	sb.WriteString(`,"buildings":[`)
 	for i, b := range buildings {

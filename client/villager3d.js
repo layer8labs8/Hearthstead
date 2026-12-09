@@ -20,6 +20,69 @@ const SKINS = ["#ffffff", "#ecc8a6", "#c8946c", "#8e5c3e", "#fff2ea"];
 // shirt colour tints the outfit a little
 const SHIRTS = ["#3f7fbf", "#c0392b", "#27ae60", "#8e44ad", "#e67e22", "#2c3e50", "#f1c40f", "#ecf0f1"];
 const HOOD = 3; // the green hood is the ranger's outfit
+const HAT_W = { 5: 0.1, 6: 0.095 }; // crowns sit a little lower and tighter
+// gloves: none, leather, golden
+const GLOVES = [null, "#6b4528", "#e8b84a"];
+
+// Simple low-poly gear built in code, in the same units as the KayKit props
+// (grip at the origin, handle up +Y, head toward -X).
+const mat = (c, metal) => new THREE.MeshStandardMaterial({ color: c, roughness: metal ? 0.4 : 0.85, metalness: metal ? 0.3 : 0, emissive: metal ? c : "#000000", emissiveIntensity: metal ? 0.12 : 0 });
+const WOOD = mat("#7a5232"), IRON = mat("#9aa3ab", true);
+function mesh(geo, m, x, y, z, rx, ry, rz) { const o = new THREE.Mesh(geo, m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); return o; }
+function handle(len) { return mesh(new THREE.CylinderGeometry(0.045, 0.05, len, 8), WOOD, 0, len / 2 - 0.25); }
+function makeTool(kind) {
+  const g = new THREE.Group();
+  if (kind === "pickaxe") {
+    g.add(handle(1.2));
+    // a curved iron head: two tapering points out from a collar
+    g.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.14), IRON, 0, 0.88));
+    g.add(mesh(new THREE.ConeGeometry(0.07, 0.55, 6), IRON, -0.32, 0.83, 0, 0, 0, Math.PI / 2 - 0.25));
+    g.add(mesh(new THREE.ConeGeometry(0.07, 0.55, 6), IRON, 0.32, 0.83, 0, 0, 0, -Math.PI / 2 + 0.25));
+  } else if (kind === "hoe") {
+    g.add(handle(1.3));
+    g.add(mesh(new THREE.BoxGeometry(0.3, 0.05, 0.22), IRON, -0.14, 0.98, 0, 0, 0, -0.35));
+  } else if (kind === "rod") {
+    g.add(mesh(new THREE.CylinderGeometry(0.018, 0.04, 1.9, 6), WOOD, 0, 0.7));
+    g.add(mesh(new THREE.TorusGeometry(0.06, 0.02, 6, 12), IRON, 0, 0.05, 0.05, 0, Math.PI / 2));
+  }
+  return g;
+}
+
+// Hats are built to fit the head they sit on (w = head width).
+function makeHat(kind, w) {
+  const g = new THREE.Group(), r = w * 0.55;
+  if (kind === 1) { // straw hat
+    const straw = mat("#d9b45a");
+    g.add(mesh(new THREE.CylinderGeometry(r * 2, r * 2.05, r * 0.08, 20), straw, 0, r * 0.05));
+    g.add(mesh(new THREE.CylinderGeometry(r * 0.85, r * 1.05, r * 0.7, 16), straw, 0, r * 0.4));
+    g.add(mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.06, r * 0.16, 16), mat("#8e3a24"), 0, r * 0.15));
+  } else if (kind === 2) { // red cap
+    const red = mat("#b8352a");
+    g.add(mesh(new THREE.SphereGeometry(r * 1.08, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), red, 0, -r * 0.15));
+    g.add(mesh(new THREE.CylinderGeometry(r * 0.9, r * 0.9, r * 0.06, 16, 1, false, -Math.PI / 2, Math.PI), red, 0, -r * 0.12, r * 0.5));
+  } else if (kind === 4) { // wizard hat
+    const blue = mat("#3e3486");
+    g.add(mesh(new THREE.CylinderGeometry(r * 1.9, r * 1.9, r * 0.07, 20), blue, 0, 0));
+    g.add(mesh(new THREE.ConeGeometry(r * 1.05, r * 3.2, 16), blue, 0, r * 1.55, -r * 0.1, -0.12));
+    g.add(mesh(new THREE.CylinderGeometry(r * 1.07, r * 1.07, r * 0.2, 16), mat("#e2b93b"), 0, r * 0.15));
+  } else if (kind === 5) { // flower crown
+    g.add(mesh(new THREE.TorusGeometry(r * 1.0, r * 0.14, 6, 24), mat("#4f8a35"), 0, r * 0.05, 0, Math.PI / 2));
+    const cols = ["#f06292", "#fff176", "#ffffff", "#ba68c8"];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.add(mesh(new THREE.SphereGeometry(r * 0.3, 8, 6), mat(cols[i % 4]), Math.cos(a) * r, r * 0.12, Math.sin(a) * r));
+    }
+  } else if (kind === 6) { // golden crown
+    const gold = mat("#e8b84a", true);
+    g.add(mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.95, r * 0.4, 16, 1, true), gold, 0, r * 0.2));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      g.add(mesh(new THREE.ConeGeometry(r * 0.18, r * 0.45, 4), gold, Math.cos(a) * r * 0.9, r * 0.6, Math.sin(a) * r * 0.9));
+    }
+    g.add(mesh(new THREE.SphereGeometry(r * 0.14, 8, 6), mat("#c62828", true), 0, r * 0.22, r * 0.96));
+  }
+  return g;
+}
 const PITCH = Math.atan(0.5), YAW = Math.PI / 4; // the game's 2:1 isometric view
 const HEIGHT = 0.47; // a villager (1 unit tall) stands HEIGHT * cos(PITCH) = 0.42 tiles: two thirds of a house wall
 
@@ -47,7 +110,7 @@ const FEET = [(feet.x + 1) / 2, (1 - feet.y) / 2]; // where the feet land in the
 
 let parts = null, K = 1;
 const clips = new Map(), props = {}, insts = new WeakMap();
-const PROP_LEN = { axe: 0.42, sword: 0.5 }; // in villager heights
+const PROP_LEN = { axe: 0.42, sword: 0.5, pickaxe: 0.44, hoe: 0.5, rod: 0.75 }; // in villager heights
 const PROP_ROT = [0, 0, 0];
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
@@ -62,7 +125,7 @@ async function boot() {
     load("./models/kaykit/props/axe_1handed.gltf"), load("./models/kaykit/props/sword_1handed.gltf"),
   ]);
   for (const c of [...a1.animations, ...a2.animations]) clips.set(c.name, c);
-  for (const [k, s] of Object.entries({ axe: axe.scene, sword: sword.scene })) {
+  for (const [k, s] of Object.entries({ axe: axe.scene, sword: sword.scene, pickaxe: makeTool("pickaxe"), hoe: makeTool("hoe"), rod: makeTool("rod") })) {
     const size = new THREE.Box3().setFromObject(s).getSize(new THREE.Vector3());
     props[k] = { scene: s, len: Math.max(size.x, size.y, size.z) };
   }
@@ -85,21 +148,23 @@ function wear(root, part, tint) {
 }
 
 function instFor(who) {
-  let it = insts.get(who);
-  if (it) return it;
   const key = (who.look ? JSON.stringify(who.look) : "") + (who.name || "");
+  let it = insts.get(who);
+  if (it && it.key === key) return it; // a new look gets a new body
   const h = hash(key), lk = who.look || {};
   const [sex, style] = HAIR_STYLE[(lk.hair ?? h >>> 1) % HAIR_STYLE.length];
   const female = sex === "f", ranger = lk.hat === HOOD;
   const root = cloneRig(parts[(female ? "Female_" : "Male_") + (ranger ? "Ranger" : "Peasant")]);
   const hair = new THREE.Color(HAIR_COLORS[(lk.hairColor ?? h >>> 3) % HAIR_COLORS.length]);
   const skin = new THREE.Color(SKINS[(lk.skin ?? h >>> 5) % SKINS.length]);
-  const cloth = new THREE.Color("#ffffff").lerp(new THREE.Color(SHIRTS[(lk.shirt ?? h >>> 7) % SHIRTS.length]), 0.35);
+  const tint = (list, i) => new THREE.Color("#ffffff").lerp(new THREE.Color(list[i % list.length]), 0.4);
+  const shirt = tint(SHIRTS, lk.shirt ?? h >>> 7), pants = tint(SHIRTS, lk.pants ?? h >>> 13);
   const isSkin = (m) => /Superhero|Regular|Skin|Body/i.test(m.name) && !/Hair|Eye/i.test(m.name);
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.frustumCulled = false; o.material = o.material.clone();
-    o.material.color.copy(isSkin(o.material) ? skin : cloth);
+    // shirt colour on the body and sleeves, trouser colour on the legs, boots left as they are
+    o.material.color.copy(isSkin(o.material) ? skin : /_Legs/.test(o.name) ? pants : /_Feet/.test(o.name) ? new THREE.Color("#ffffff") : shirt);
   });
   wear(root, parts[female ? "Head_Female" : "Head_Male"], (m) => { if (/Hair/i.test(m.name)) m.color.copy(hair); else if (isSkin(m)) m.color.copy(skin); });
   if (style && !ranger) wear(root, parts[style], (m) => m.color.copy(hair));
@@ -107,6 +172,32 @@ function instFor(who) {
   if (!female && (!style || (h >>> 9) % 3 === 0)) wear(root, parts.Hair_Beard, (m) => m.color.copy(hair));
   root.scale.setScalar(K);
   root.updateMatrixWorld(true);
+  // a hat sits on top of the head and hair and follows the head bone
+  if (lk.hat && lk.hat !== HOOD) {
+    // (skinned bounds are not posed before the first render, so go by the head bone:
+    // the skull sits about 0.1 villager heights above it)
+    const hb = root.getObjectByName("Head"), p = hb.getWorldPosition(new THREE.Vector3());
+    const hat = makeHat(lk.hat, HAT_W[lk.hat] || 0.105);
+    hat.position.set(p.x, p.y + 0.105, p.z + 0.008);
+    hat.updateMatrixWorld(true); // placed in world units, then handed to the bone
+    hb.attach(hat);
+  }
+  // gloves: mitts over both hands
+  const glove = GLOVES[lk.gloves || 0];
+  if (glove) {
+    for (const side of ["l", "r"]) {
+      const hb = root.getObjectByName("hand_" + side), mb = root.getObjectByName("middle_01_" + side);
+      if (!hb || !mb) continue;
+      const a = hb.getWorldPosition(new THREE.Vector3()), b = mb.getWorldPosition(new THREE.Vector3());
+      const m = mesh(new THREE.SphereGeometry(1, 10, 8), mat(glove, lk.gloves === 2));
+      const len = a.distanceTo(b);
+      m.scale.set(len * 0.5, len * 0.95, len * 0.62);
+      m.position.copy(a).lerp(b, 0.55);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      m.updateMatrixWorld(true);
+      hb.attach(m);
+    }
+  }
   // tools ride in the right hand
   const hand = root.getObjectByName("hand_r"), tools = {};
   const ws = hand.getWorldScale(new THREE.Vector3()).x;
@@ -117,7 +208,7 @@ function instFor(who) {
     t.visible = false; hand.add(t); tools[k] = t;
   }
   const IDLES = ["Idle_Loop", "Idle_Loop", "Idle_Talking_Loop", "Idle_FoldArms_Loop"];
-  it = { root, mixer: new THREE.AnimationMixer(root), tools, action: null, name: "", last: 0, px: who.px, py: who.py, dir: [0, 1], phase: (h % 1000) / 1000, idle: IDLES[(h >>> 11) % IDLES.length] };
+  it = { key, root, mixer: new THREE.AnimationMixer(root), tools, action: null, name: "", last: 0, px: who.px, py: who.py, dir: [0, 1], phase: (h % 1000) / 1000, idle: IDLES[(h >>> 11) % IDLES.length] };
   insts.set(who, it);
   return it;
 }
@@ -140,7 +231,8 @@ function setAnim(it, name, speed) {
 
 // What a game action looks like, for how long, and what is in the hand.
 const ACTS = {
-  chop: ["TreeChopping_Loop", 1.8, "axe"], mine: ["TreeChopping_Loop", 1.8, "axe"], breakBlock: ["TreeChopping_Loop", 1, "axe"],
+  chop: ["TreeChopping_Loop", 1.8, "axe"], mine: ["TreeChopping_Loop", 1.8, "pickaxe"], breakBlock: ["TreeChopping_Loop", 1, "pickaxe"],
+  fish: ["Idle_Lantern_Loop", 2.5, "rod"], till: ["Farm_Harvest", 1.4, "hoe"],
   forage: ["Farm_Harvest", 1.6], harvest: ["Farm_Harvest", 1.6], plant: ["Farm_PlantSeed", 1.6], plantTree: ["Farm_PlantSeed", 1.6],
   water: ["Farm_Watering", 1.6], fertilize: ["Farm_Watering", 1.4], buyPlot: ["Interact", 1.1], placeBlock: ["Interact", 0.9],
   eat: ["Consume", 1.6], drink: ["Consume", 1.6], sleep: ["Sitting_Idle_Loop", 2.5], cook: ["Fixing_Kneeling", 1.6],
@@ -151,7 +243,16 @@ const ACTS = {
 const TRAIN = [["Walk_Carry_Loop"], ["Push_Loop"], ["Jump_Loop"], ["Sword_Regular_Combo", "sword"]];
 
 function act(who, name, args) {
-  const a = ACTS[name];
+  let a = ACTS[name];
+  if (name === "breakBlock" && args && /tree|log|wood/i.test(String(args[0]))) a = ACTS.chop;
+  if (name === "forage") { // what the ground around says: fish by water, dig on rock, chop in the woods
+    try {
+      const x = Math.round(who.px), y = Math.round(who.py), near = new Set();
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near.add(terrainAt(x + dx, y + dy));
+      /* global terrainAt, T */
+      if (near.has(T.MOUNTAIN)) a = ACTS.mine; else if (near.has(T.FOREST)) a = ACTS.chop; else if (near.has(T.WATER)) a = ACTS.fish;
+    } catch (e) { /* keep the plain gathering pose */ }
+  }
   if (!a || !who) return;
   who.act3d = { anim: a[0], tool: a[2], until: performance.now() + a[1] * 1000 };
   const tx = args && args.length >= 2 && typeof args[args.length - 2] === "number" ? args[args.length - 2] : null;
@@ -173,7 +274,8 @@ function draw(g, who, cx, cy, ts, opt) {
   const mx = who.px - it.px, my = who.py - it.py;
   if (Math.abs(mx) + Math.abs(my) > 0.002) it.dir = [mx, my];
   it.px = who.px; it.py = who.py;
-  const f = opt.face || it.dir;
+  const busy = who.act3d && who.act3d.until > now && !who.moving;
+  const f = opt.face || (busy && who.face) || it.dir; // face the work while working
   const v = window.rotDir ? window.rotDir(f[0], f[1]) : f;
   if (v[0] || v[1]) it.root.rotation.y = Math.atan2(v[0], v[1]);
 

@@ -208,3 +208,13 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
 .btab td { padding: 2px 4px; border-bottom: 1px solid rgba(107,80,48,.35); }
 .btab button { padding: 1px 8px; font-size: 11px; }
 @media (max-width: 640px) { .skills { grid-template-columns: 1fr; } }
+
+/* Copper the narrator */
+#narrator { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; margin-bottom: 6px; max-width: 300px; cursor: pointer; animation: nIn .25s ease-out; }
+#narrator.hidden { display: none; }
+#narrator .n-face { flex: none; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f0b27a, #b8682f 55%, #6e3a17); border: 2px solid #3a2210; display: flex; gap: 6px; align-items: center; justify-content: center; box-shadow: inset 0 -3px 4px rgba(0,0,0,.35); }
+#narrator .n-face i { width: 6px; height: 6px; border-radius: 50%; background: #9ff3ff; box-shadow: 0 0 6px #7de9ff; animation: nBlink 5s infinite; }
+#narrator .n-name { color: #e8a060; font-weight: bold; font-size: 11px; margin-bottom: 2px; }
+#narrator .n-text { color: #f4ecd8; font-size: 12px; line-height: 1.35; min-height: 16px; }
+@keyframes nIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes nBlink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.15); } }

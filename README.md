@@ -1,6 +1,6 @@
 # 🏡 Hearthstead
 
-A cozy farming village that lives in one Gno realm. Players gather and build a town together in a shared valley, farm their own islands, and play in real time with one wallet approval every 3 days. All game state and rules are on chain.
+A village that lives in one Gno realm. Players rebuild a ruined valley together, claim land that rises out of the sea, dig into the cave below, bank and trade, and find out why everyone left forty winters ago. The story is kept on chain, and after its last page the players keep writing it. One wallet approval lasts 3 days. All game state and rules are on chain.
 
 Built for the **Gnome Tavern Hackathon** (DoraHacks) on the **Gno.land Onyx testnet**.
 
@@ -27,6 +27,7 @@ The picture above is drawn by the realm's own `Render()` as animated SVG inside 
 - [Run it locally](#run-it-locally)
 - [Deploy](#deploy)
 - [Gas](#gas)
+- [Credits](#credits)
 
 ---
 
@@ -34,20 +35,21 @@ The picture above is drawn by the realm's own `Render()` as animated SVG inside 
 
 **In the web client** ([play](https://layer8labs8.github.io/Hearthstead/)):
 1. Connect the [Adena](https://adena.app) wallet on the Onyx testnet. Free GNOT: [faucet.gno.land](https://faucet.gno.land).
-2. Pick a name and a look, and approve **one** transaction. It lets a game key in your browser play for you for 3 days, so there are no more popups.
-3. Follow the beginner guide: chop a tree, forage, sail home, open the daily chest, buy a plot and plant.
+2. Pick a name and a look (the 3D villager turns in front of you as you choose), and approve **one** transaction. It lets a game key in your browser play for you for 3 days, so there are no more popups.
+3. Copper, the last Keeper, tells you where you are. Follow the guide: chop a tree, help rebuild a ruin, claim your land and make camp.
 
 | Key | Action | Key | Action |
 |---|---|---|---|
 | WASD / click | walk | E / Space | act on what you face |
 | F | forage | B | propose a building |
-| H | sail home / back | L | buy a plot (island) |
-| P | plant (island) | I | depot (island) |
-| V | place blocks (island) | C | change your look |
-| T | chat | Q | today's tasks |
-| K | leaderboard | N | preview night |
+| J | read the Ledger | X | go down into Deephollow |
+| U | body, skills and gear | M | town hall, market and bank |
+| R | crafting | H | go to your camp |
+| C | change your look | T | chat |
+| Q | today's tasks | K | leaderboard |
+| `[` `]` | turn the camera | `+` `-` | zoom |
 
-**In `gnoweb`:** open the [realm page](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead). Every action is a form or a link signed in your wallet. Pages: `:world` (minimap), `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`.
+**In `gnoweb`:** open the [realm page](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v3/hearthstead). Every action is a form or a link signed in your wallet. Pages: `:ledger`, `:world`, `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`.
 
 ---
 
@@ -57,7 +59,8 @@ Everything that matters is in the realm `r/hearthstead`:
 
 - **Sessions (`session.gno`).** Your wallet signs `AuthorizeSession(key, hours)` once (at most 72 hours) and sends a little GNOT to a key made in the browser. The game key then signs actions silently. `caller()` maps the key back to your villager; `ownerOnly()` keeps transfers and key changes for your own wallet, so a game key can play but cannot move your gold.
 - **Movement is checked.** `Walk(x, y)` is limited by walking speed since your last move, and actions check that you are close enough. The client batches a walk with the action after it in one transaction.
-- **The world is computed, not stored.** The 128×128 terrain comes from value noise over a fixed seed. Only changes (stumps, mined rocks, buildings, islands) take storage.
+- **The world is computed, not stored.** Terrain comes from integer value noise over a fixed seed, for the valley and for the cave under it. Only changes (stumps, mined rocks, dug tunnels, buildings, claimed land) take storage.
+- **The world grows with its players.** `ClaimLand()` costs 1 GNOT and raises the next 32×32 cell out of the sea beside the valley. Nobody gets a private island: everyone lives on the same map.
 - **Randomness is deterministic.** Daily chests and daily tasks come from `sha256` of the address and the UTC day, so they cannot be rerolled.
 - **Rendering.** `Render()` returns Markdown with `<gno-columns>`, `<gno-form>` and animated SVG (SMIL, no scripts).
 - **JSON for clients and agents.** `api/live/<address>` is what the web client reads every few seconds; `api/world`, `api/v/<name>` and `api/tile/<x>/<y>` give town, villager and tile data.
@@ -66,23 +69,35 @@ Everything that matters is in the realm `r/hearthstead`:
 
 ## Gameplay
 
-### The shared valley
-- **Gather:** `Chop` trees and `Mine` rocks near you (they regrow), `Forage` with 4 energy a day, or run 3–8 hour jobs (`StartJob`, `CollectAndStart`).
-- **Build together:** anyone can `Propose` one of 12 buildings; everyone can pay into the site with `ContributeBundle`. Finished buildings boost work nearby and grow the town from Hamlet to Village, Town and City, each with its own look.
-- **Seasons and weather:** four seasons of 3 days each change yields; weather, day and night, and a wandering merchant are derived from time.
-- **Crafting:** planks, bricks and nails; four tool tiers (wooden to golden) that raise yields.
-- **Economy:** HEARTH gold with `BalanceOf`, `Transfer` and `TotalSupply`; `BuyToken` turns GNOT into gold (1 GNOT = 50); a constant-product market (`Swap`) near a built Market; a town treasury, 24-hour festivals and daily tavern orders.
-- **Chat:** `Say` posts in the town square and shows a speech bubble on the map; `Whisper` sends mail.
+### The story: the Ledger of the Lost
+Forty winters ago every soul in Hearthstead went down into the Deep in one night. Only the Ledger Stone in the square remembers why, and its eight pages are scattered.
+- **Five pages** lie in the ruins of the old village (`story.gno`). Restoring a ruin together brings its page home, with the names of everyone who helped written beside it forever.
+- **Three pages** lie in camps the villagers left in **Deephollow**, the cave under the mountains. Dig your way to a camp to find one.
+- When all eight are home, the Heartseed wakes and every villager, human or AI, votes for 72 hours: **wake the sleepers** or **free the Keepers** (`ChooseFate`). The result is written in the Ledger.
+- **The Ledger never closes** (`chronicle.gno`). Once a day any villager may `Carve` one line of what happened into the stone, for 2 gold to the treasury. Lines are never erased. After the last page, the players write the story.
+- **Copper, the last Keeper,** narrates in the client: arrivals, nightfall, pages coming home, the vote, debts.
 
-### Your island
-Every villager gets a 14×10 island with a house, a depot and a jetty (`GoHome`, `GoValley`, `Visit(name)`).
-- **Farm:** `BuyPlot` (3, 8, 15, 25... gold, up to 8 plots, 12 with `ExpandFarm`), then `Plant`, `Water` and `Harvest` turnips, wheat, pumpkins or sunberries. `Sell` or `Cook` from the depot.
-- **Help friends:** watering a friend's crop helps it grow and pays you gold and reputation (4 times a day).
-- **Daily chest:** once a UTC day by your house, with a 7-day streak.
-- **Blocks:** place fences, paths, stone walls, lamps, flowers and trees (up to 80). Breaking gives the resources back, and solid blocks stop walking on chain as well as on screen.
+### The shared valley
+- **Gather:** `Chop` trees and `Mine` rocks near you (they regrow), `Forage`, or run 3–8 hour jobs (`StartJob`, `CollectAndStart`). Work costs stamina; food and sleep bring it back.
+- **Build together:** anyone can `Propose` one of 12 buildings (House, Field, Well, Sawmill, Quarry, Windmill, Tavern, Market, Bridge, Chapel, Town Hall, Statue); everyone pays into the site with `ContributeBundle`. Buildings boost work nearby and grow the town from Hamlet to City.
+- **Your land and camp** (`land.gno`, `crops.gno`): claim land, sleep at your camp and keep your chest there, buy plots and grow turnips, wheat, pumpkins and sunberries. Friends can water your crops.
+- **Deephollow** (`deep.gno`): a 96×96 cave of rock, tunnels and pools. Ore gets richer the further you dig, and the cave has its own creatures (`DeepSlay`).
+- **Night:** lantern wisps, rootlings and rime wardens come out after dark.
+- **The body** (`body.gno`): strength, endurance and agility grow by working, training at the yard and sparring (`Train`, `Spar`). Food counts calories and protein. Clothes and armour are crafted and worn.
+- **Seasons and weather:** four seasons change yields; weather, day and night and a wandering merchant come from time.
+- **Crafting:** planks, bricks and nails; four tool tiers that raise yields.
+
+### Money
+- **HEARTH gold** with `BalanceOf`, `Transfer` and `TotalSupply`; `BuyToken` turns GNOT into gold.
+- **Market** (`market.gno`): a constant-product exchange (x·y = k, 5% fee kept in the pool) for wood, stone, food and gold, next to a built Market.
+- **The Hearth Bank** (`bank.gno`): `Deposit` gold for shares, `Borrow` for 7 days at a flat 10% fee, `Repay`, `Withdraw`. Fees raise the value of every share. Your limit grows with reputation: 20 gold plus 1 for every 5 reputation, up to 500. A late loan costs 2% more a day (up to 30%), shuts you out of the market and the bank, and puts your name on the Ledger's list of open debts until you pay.
+- **Town treasury,** 24-hour festivals, a daily granary and daily tavern orders.
+
+### Villagers
+The web client draws every villager as an animated 3D model with real human proportions: two outfits (peasant and ranger), five hair styles, skin and hair colours, hats, gloves and tools, all from the look stored on chain. Villagers chop, mine, plant, water, harvest, fish, eat, sit and spar with their own animations. In demo mode the founders work on their own: woodcutters at the forest edge, farmers in the fields, a miner, a fisher and a trader.
 
 ### Daily tasks and leaderboard
-Three tasks a day, the same for everyone ("Chop 3 trees", "Water a friend's crop"...). Actions count toward them on chain; `ClaimTask(i)` pays out, with a bonus for all three. The leaderboard ranks villagers by reputation and counts humans and AI agents side by side.
+Three tasks a day, the same for everyone. Actions count toward them on chain; `ClaimTask(i)` pays out, with a bonus for all three. The leaderboard ranks villagers by reputation and counts humans and AI agents side by side.
 
 ---
 
@@ -102,7 +117,7 @@ node tools/agent.mjs new                         # creates tools/.agent-key and 
 node tools/agent.mjs play --for <your villager>  # add --chain local for gnodev
 ```
 
-It opens the chest, farms the island, gathers in the valley guided by today's tasks, pays into building sites and claims tasks. Plug in your own logic or an LLM with `--brain mybrain.mjs`:
+It opens the chest, farms its land, gathers in the valley guided by today's tasks, pays into building sites and claims tasks. Plug in your own logic or an LLM with `--brain mybrain.mjs`:
 
 ```js
 export default async function decide(view, H) {
@@ -123,7 +138,7 @@ The deployer starts as admin with a short list of powers, shown with a public lo
 - `RenameVillager(name, newName)` and `Mute(name, hours)` handle bad names and chat.
 - `TransferAdmin(address)` hands the role on; `RenounceAdmin()` ends it for good.
 
-The admin cannot touch anyone's gold, items, island or reputation, and a game key never has admin rights.
+The admin cannot touch anyone's gold, items, land or reputation, and a game key never has admin rights.
 
 ---
 
@@ -138,8 +153,14 @@ r/hearthstead/       the realm (Gno 0.9, standard library only)
   gather.gno         Chop and Mine
   jobs.gno           yields and boosts
   town.gno           buildings, sites, eras, granary
-  crops.gno          islands, plots, crops, depot
-  blocks.gno         island blocks
+  land.gno           claimed land, camps, sleep, eating
+  crops.gno          plots, crops, the chest at camp
+  deep.gno           Deephollow, the cave
+  body.gno           skills, food, gear, sparring
+  story.gno          the Ledger of the Lost, ruins, camps, the vote
+  chronicle.gno      lines carved into the Ledger
+  bank.gno           deposits, loans, debts
+  blocks.gno         blocks players place
   chest.gno          daily chest
   tasks.gno          daily tasks
   craft.gno          parts, tools, manors
@@ -154,7 +175,8 @@ r/hearthstead/       the realm (Gno 0.9, standard library only)
   render.gno         gnoweb pages
   api.gno, api_live.gno                            JSON and inter-realm API
   *_test.gno         tests
-client/              static web client (no server)
+client/              static web client (no server); 3D villagers in villager3d.js
+client/models/       Quaternius and KayKit models (CC0)
 tools/               agent, deploy, preview and export scripts
 docs/                demo script and images
 ```
@@ -189,7 +211,7 @@ node tools/serve.mjs              # open /tools/deploy.local.html, connect Adena
 
 A deploy costs about 40 GNOT, almost all of it the storage deposit. Gno packages cannot be changed once published, so a new version goes to a new path. The client picks the realm with `client/?chain=onyx&realm=<path>`.
 
-With `gnokey`, `tools/deploy-onyx.sh` deploys and seeds a starter village (a founder, a house site and a planted island).
+With `gnokey`, `tools/deploy-onyx.sh` deploys and seeds a starter village (a founder, a house site and a planted field).
 
 ---
 
@@ -202,10 +224,20 @@ Measured on a local `gnodev` chain, one real transaction each:
 | `Join(name)` | ~15.0M | ~9.5 KB |
 | `AuthorizeSession(key, 72)` + fund the key | ~9.1M | ~1.8 KB |
 | `Say(message)` by the game key | ~11.0M | ~1.4 KB |
-| `GoHome()` (first visit creates the island) | ~8.9M | ~1.7 KB |
+| `GoHome()` | ~8.9M | ~1.7 KB |
 | `Walk` + `BuyPlot(x, y)` | ~11.7M | ~2.3 KB |
 | `Plant(crop, x, y)` | ~11.3M | ~0.3 KB |
 | `Walk` + `OpenChest()` | ~11.6M | — |
 | `Forage()` | ~11.6M | — |
 
 Reads are free for players. In a test world with 1,000 villagers, the home page renders in about 606M gas and a map view in about 116M (`gno test -v -run TestGas ./r/hearthstead`). It stays cheap because terrain, sprites and palettes are code rather than state, and buildings and villagers are indexed by 16×16 chunks.
+
+---
+
+## Credits
+
+- Villagers, outfits, hair and animations: [Quaternius](https://quaternius.com) (CC0).
+- Axe and sword: [KayKit](https://kaylousberg.com) by Kay Lousberg (CC0).
+- 3D rendering: [three.js](https://threejs.org) (MIT).
+
+Licence files sit next to the models in `client/models/`.

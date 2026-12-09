@@ -126,6 +126,8 @@
     S.buildings = live.buildings.map(([id, kind, x, y, tier, ruin]) => ({ id, kind, x, y, tier: tier || 0, ruin: ruin || 0 }));
     S.sites = live.sites;
     if (live.story && window.HSStory) window.HSStory.sync(live.story);
+    if (live.bank) S.bank = live.bank;
+    if (live.chronicle) S.chronicle = live.chronicle;
     S.stumps = {}; for (const [x, y, u] of live.stumps) S.stumps[key(x, y)] = u;
     S.planted = {}; for (const [x, y] of live.planted || []) S.planted[key(x, y)] = true;
     S.mined = {}; for (const [x, y, u] of live.mined) S.mined[key(x, y)] = u;
@@ -341,11 +343,16 @@
       case "upgradeEnergy": return call("UpgradeEnergy", []);
       case "fertilize": return call("Fertilize", [args[0], args[1]]);
       case "chooseFate": return call("ChooseFate", [args[0]]);
+      case "deposit": return call("Deposit", [args[0]]);
+      case "withdraw": return call("Withdraw", [args[0]]);
+      case "borrow": return call("Borrow", [args[0]]);
+      case "repay": return call("Repay", [args[0] || 0]);
+      case "carve": return call("Carve", [args[0]]);
     }
     return null;
   }
   // Calls that don't need you standing anywhere in particular.
-  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay", "ChooseFate", "Eat", "EatProduce", "CraftGear", "Wear"]);
+  const STAY_PUT = new Set(["Contribute", "SetLook", "Sell", "Cook", "UpgradeDepot", "GoValley", "Say", "ClaimTask", "Craft", "CraftTool", "DeliverPart", "UpgradeHouse", "Feed", "StartFestival", "ExpandFarm", "UpgradeEnergy", "DeepEdit", "DeepSlay", "ChooseFate", "Deposit", "Withdraw", "Borrow", "Repay", "Carve", "Eat", "EatProduce", "CraftGear", "Wear"]);
   // Where a call leaves you: at a camp (null:
   // unknown, so the next action reports where you are).
   const campOf = (name) => { const l = window.HSLand.camps().find((q) => q.owner.toLowerCase() === String(name).toLowerCase()); return l ? [l.x, l.y + 1] : null; };
