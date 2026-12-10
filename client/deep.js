@@ -338,6 +338,7 @@
           pl.hp = pl.maxHp; pl.x = SX; pl.y = SY; pl.path = []; job = null; mobs = []; fade = 1;
           toast("You blacked out and woke at the foot of the ladder.", true);
         }
+        if (!mobs.length) break; // blacked out: the list was just emptied
       }
     }
     // story camps: stepping inside one whose page is home shows it

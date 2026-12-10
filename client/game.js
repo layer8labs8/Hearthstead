@@ -2099,7 +2099,17 @@ async function refreshWeather() { currentWeather = await weatherFor(Date.now());
 refreshWeather();
 setInterval(refreshWeather, 60000);
 setInterval(save, 5000);
+// One bad frame must never stop the game: the next frame is always asked for,
+// and the error is logged once per kind instead of every frame.
+const frameErrors = new Set();
 function frame(tMs) {
+  requestAnimationFrame(frame);
+  try { stepFrame(tMs); } catch (e) {
+    const k = String(e && e.message);
+    if (!frameErrors.has(k)) { frameErrors.add(k); console.error(e); }
+  }
+}
+function stepFrame(tMs) {
   // Fixed small steps keep movement correct even when frames arrive slowly.
   let dt = Math.min(1, (tMs - last) / 1000);
   last = tMs;
@@ -2112,7 +2122,20 @@ function frame(tMs) {
     render(tMs);
     updateHUD(tMs);
   }
-  requestAnimationFrame(frame);
+  hideLoading();
+}
+// The loading screen stays until the 3D models are in and every sprite on screen
+// has been drawn once (or 20 s pass, in case WebGL is missing).
+const loadStart = performance.now();
+function hideLoading() {
+  const el = $("#loading");
+  if (!el || el.classList.contains("done")) return;
+  const W = window.HSWorld3D, V = window.HS3D;
+  const ok = W && V && W.ready() && V.ready() && W.settled();
+  if (!ok && performance.now() - loadStart < 20000) return;
+  if (W && W.loaded) W.loaded();
+  el.classList.add("done");
+  setTimeout(() => el.remove(), 500);
 }
 setScene();
 if (LIVE) window.HSChain.start();

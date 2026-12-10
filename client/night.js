@@ -108,6 +108,7 @@
             toast(home ? "You blacked out and woke at your camp." : "You blacked out and woke in the village square.", true);
           }
         }
+        if (!mobs.length) break; // blacked out: the list was just emptied
       }
     }
     const now = performance.now();

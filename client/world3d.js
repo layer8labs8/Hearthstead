@@ -196,15 +196,21 @@ function model(key) {
 }
 
 const sprites = new Map();
-let spent = 0;
+// the newest sprite of each model and turn, at any zoom or light: shown scaled
+// while the right one waits its turn, so old pixel art never flashes up
+const latest = new Map();
+let spent = 0, missed = false, lastMissed = true, loading = true;
 const BUDGET = 14; // ms of new sprites per frame; the rest wait for the next frames
+function stand(key, rot, night) {
+  return latest.get(key + "|" + rot + "|" + (night ? 1 : 0)) || latest.get(key + "|" + rot + "|" + (night ? 0 : 1)) || latest.get(key);
+}
 // Render the model under `key` turned for camera turn `rot`, at A px per half tile.
 function sprite(key, rot, A, night) {
   const id = key + "|" + rot + "|" + A + "|" + (night ? 1 : 0);
   let s = sprites.get(id);
   if (s !== undefined) return s;
   const t0 = performance.now();
-  if (spent > BUDGET) return undefined;
+  if (spent > (loading ? 400 : BUDGET)) { missed = true; return stand(key, rot, night); }
   const o = model(key);
   if (!o) { sprites.set(id, null); return null; }
   o.rotation.y = -rot * Math.PI / 2;
@@ -244,12 +250,14 @@ function sprite(key, rot, A, night) {
   c.getContext("2d").drawImage(gl, 0, 0);
   // where the ground point under the model lands in the sprite
   const org = new THREE.Vector3(0, 0, 0).applyMatrix4(inv);
-  s = { c, ax: (org.x - x0) * ppu, ay: (y1 - org.y) * ppu };
+  s = { c, A, ax: (org.x - x0) * ppu, ay: (y1 - org.y) * ppu };
   if (o.userData.smoke) {
     const p = o.userData.smoke.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y).applyMatrix4(inv);
     s.smoke = [(p.x - x0) * ppu - s.ax, (y1 - p.y) * ppu - s.ay];
   }
   sprites.set(id, s);
+  latest.set(key + "|" + rot + "|" + (night ? 1 : 0), s);
+  latest.set(key, s);
   if (window.createImageBitmap) createImageBitmap(c).then((b) => { s.c = b; }, () => {}); // faster to draw than a canvas
   spent += performance.now() - t0;
   if (sprites.size > 4000) sprites.clear(); // zooming around a lot
@@ -259,24 +267,31 @@ function sprite(key, rot, A, night) {
 function hash(x, y, k) { let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
 
 // Draw helpers for game.js: (cx, cy) is the screen point of the tile centre.
-function drawSprite(g, s, cx, cy) { g.drawImage(s.c, Math.round(cx - s.ax), Math.round(cy - s.ay)); }
+function drawSprite(g, s, cx, cy, A) {
+  const k = A / s.A;
+  if (k === 1) g.drawImage(s.c, Math.round(cx - s.ax), Math.round(cy - s.ay));
+  else g.drawImage(s.c, Math.round(cx - s.ax * k), Math.round(cy - s.ay * k), Math.round(s.c.width * k), Math.round(s.c.height * k));
+  return k;
+}
 function tree(g, x, y, stage, cx, cy, rot, A, night) {
   if (!pieces) return false;
   const h = hash(x, y, 3);
   const key = stage >= 2 ? "t:" + (h % TREES.length) + ":" + ((h >>> 8) % 4) : stage === 1 ? "s:" + (h % 2) : null;
   if (!key) return false;
   const s = sprite(key, rot, A, night);
+  if (s === undefined) return true; // not drawn yet: skip a frame, never show old pixel art
   if (!s) return false;
-  drawSprite(g, s, cx, cy);
+  drawSprite(g, s, cx, cy, A);
   return true;
 }
 // Returns the chimney top on screen ([x, y]), true, or false if not drawn.
 function house(g, kind, tier, cx, cy, rot, A, night) {
   if (!pieces) return false;
   const s = sprite("b:" + kind + ":" + (tier || 0), rot, A, night);
+  if (s === undefined) return true; // not drawn yet: skip a frame, never show old pixel art
   if (!s) return false;
-  drawSprite(g, s, cx, cy);
-  return s.smoke ? [cx + s.smoke[0], cy + s.smoke[1]] : true;
+  const k = drawSprite(g, s, cx, cy, A);
+  return s.smoke ? [cx + s.smoke[0] * k, cy + s.smoke[1] * k] : true;
 }
 
 // A ruin or a building site; returns the sprite's top on screen, or false.
@@ -284,19 +299,24 @@ function site(g, ruin, prog, x, y, cx, cy, rot, A, night) {
   if (!pieces) return false;
   const stage = Math.min(4, Math.floor(prog * 4.999));
   const s = sprite((ruin ? "u:" : "c:") + stage + ":" + (1 + hash(x, y, 9) % 997), rot, A, night);
+  if (s === undefined) return [cx, cy - A]; // not drawn yet: skip a frame, never show old pixel art
   if (!s) return false;
-  drawSprite(g, s, cx, cy);
-  return [cx, cy - Math.min(s.ay, A * (ruin ? 1.05 : 1.3))];
+  const k = drawSprite(g, s, cx, cy, A);
+  return [cx, cy - Math.min(s.ay * k, A * (ruin ? 1.05 : 1.3))];
 }
 
 // A small 3D thing on a tile: "r" a rock, "f" flowers. n picks the variant.
 function deco(g, what, n, cx, cy, rot, A, night) {
   if (!pieces) return false;
   const s = sprite(what + ":" + n, rot, A, night);
+  if (s === undefined) return true; // not drawn yet: skip a frame, never show old pixel art
   if (!s) return false;
-  drawSprite(g, s, cx, cy);
+  drawSprite(g, s, cx, cy, A);
   return true;
 }
 
-window.HSWorld3D = { frame: () => { spent = 0; }, site, deco, ready: () => !!pieces, tree, house, has: (kind) => !!kindStyle(kind, 0), sprite };
+window.HSWorld3D = {
+  frame: () => { lastMissed = missed; missed = false; spent = 0; },
+  settled: () => !!pieces && !lastMissed, // every sprite on screen is the right one
+  loaded: () => { loading = false; }, site, deco, ready: () => !!pieces, tree, house, has: (kind) => !!kindStyle(kind, 0), sprite };
 boot().catch((e) => console.error("3D world failed to load", e));
