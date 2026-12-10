@@ -265,12 +265,17 @@ function act(who, name, args) {
 // Draw villager `who` standing at screen point (cx, cy) on canvas context g,
 // with ts = pixels per tile. Returns the screen y just above the head,
 // or null while the models are still loading.
+// Other villagers keep their last picture and are re-rendered at a few frames a
+// second, at most BUDGET of them per game frame, so a crowded valley costs about
+// the same as an empty one. The player (and previews, which pass opt) always
+// render fresh.
+const BUDGET = 4;
+let budget = BUDGET;
 function draw(g, who, cx, cy, ts, opt) {
   if (!parts) return null;
+  const hot = !!opt;
   opt = opt || {};
   const it = instFor(who), now = performance.now();
-  const dt = it.last ? Math.min(0.1, (now - it.last) / 1000) : 0;
-  it.last = now;
   const mx = who.px - it.px, my = who.py - it.py;
   if (Math.abs(mx) + Math.abs(my) > 0.002) it.dir = [mx, my];
   it.px = who.px; it.py = who.py;
@@ -285,18 +290,31 @@ function draw(g, who, cx, cy, ts, opt) {
   else if (opt.train != null) [anim, tool] = TRAIN[opt.train] || TRAIN[0];
   else if (a && !who.moving) { anim = a.anim; tool = a.tool || null; }
   else if (who.moving) { anim = opt.run ? "Jog_Fwd_Loop" : "Walk_Loop"; speed = opt.run ? 1.1 : 1.15; }
-  setAnim(it, anim, speed);
-  for (const [k, t] of Object.entries(it.tools)) t.visible = k === tool;
-  it.mixer.update(dt);
-
   const px = Math.round(ts * HEIGHT * FRAME);
-  if (gl.width !== px) renderer.setSize(px, px, false);
-  scene.add(it.root);
-  renderer.render(scene, camera);
-  scene.remove(it.root);
-  g.drawImage(gl, Math.round(cx - FEET[0] * px), Math.round(cy - FEET[1] * px));
+  const sig = anim + "|" + tool + "|" + it.root.rotation.y.toFixed(2) + "|" + px;
+  const due = !it.c || it.sig !== sig || now - it.lastR > (anim === it.idle ? 140 : 66);
+  if (hot || (due && (budget > 0 || !it.c))) {
+    if (!hot) budget--;
+    setAnim(it, anim, speed);
+    for (const [k, t] of Object.entries(it.tools)) t.visible = k === tool;
+    it.mixer.update(it.lastR ? Math.min(0.2, (now - it.lastR) / 1000) : 0);
+    it.lastR = now;
+    if (gl.width !== px) renderer.setSize(px, px, false);
+    scene.add(it.root);
+    renderer.render(scene, camera);
+    scene.remove(it.root);
+    if (hot) it.c = null;
+    else {
+      if (!it.c || it.c.width !== px) { it.c = document.createElement("canvas"); it.c.width = it.c.height = px; }
+      const c2 = it.c.getContext("2d");
+      c2.clearRect(0, 0, px, px);
+      c2.drawImage(gl, 0, 0);
+      it.sig = sig;
+    }
+  }
+  g.drawImage(hot ? gl : it.c, Math.round(cx - FEET[0] * px), Math.round(cy - FEET[1] * px));
   return Math.round(cy - Math.cos(PITCH) * ts * HEIGHT) - 3;
 }
 
-window.HS3D = { draw, act, ready: () => !!parts };
+window.HS3D = { draw, act, ready: () => !!parts, frame: () => { budget = BUDGET; } };
 boot().catch((e) => console.error("3D villagers failed to load", e));

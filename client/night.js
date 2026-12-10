@@ -96,11 +96,17 @@
         fx.push({ x: p.px + 0.5, y: p.py, text: hit ? "-" + hit + " ❤️" : "dodged!", color: hit ? "#ff5252" : "#b3e5fc", t0: performance.now() });
         sfx("err");
         if (H.hp <= 0) {
-          H.hp = H.max; mobs = [];
-          const home = window.HSLand.camps().find((c) => c.owner === p.name);
-          const [hx, hy] = home ? [home.x, home.y + 1] : [64, 66];
-          p.px = hx; p.py = hy; p.path = [];
-          toast(home ? "You blacked out and woke at your camp." : "You blacked out and woke in the village square.", true);
+          H.hp = H.max; H.invuln = 3; mobs = [];
+          p.path = [];
+          if (LIVE) {
+            // on chain the realm knows where you stand, so you wake up where you fell
+            toast("You blacked out. The night things lost interest; you wake where you fell.", true);
+          } else {
+            const home = window.HSLand.camps().find((c) => c.owner === p.name);
+            const [hx, hy] = home ? [home.x, home.y + 1] : [64, 66];
+            p.px = hx; p.py = hy;
+            toast(home ? "You blacked out and woke at your camp." : "You blacked out and woke in the village square.", true);
+          }
         }
       }
     }

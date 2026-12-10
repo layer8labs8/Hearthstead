@@ -354,19 +354,58 @@
   function drawTile(x, y, X, Y, ts, px, tMs, night) {
     const b = blockAt(x, y);
     if (!b || FLOOR_KINDS.has(b.k)) return;
-    if (WALL_KINDS.has(b.k) && b.k !== 9 && window.HSIso) {
-      // Walls stand up as cubes on the isometric grid.
-      const I = window.HSIso, h = Math.round(I.A() * 0.95);
-      I.ground(-h);
-      paint(ctx, b.k, x * ts, y * ts, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
-      I.screen();
-      const open = (dx, dy) => { const o = blockAt(x + dx, y + dy); return !(o && WALL_KINDS.has(o.k) && o.k !== 9); };
-      const c = BREAK_COLORS[b.k], f = night ? 0.55 : 1;
-      const F = I.front();
-      I.faces(x, y, h, h, tint(c, 0.78 * f), tint(c, 0.58 * f), open(F.L[0], F.L[1]), open(F.R[0], F.R[1]));
+    if (WALL_KINDS.has(b.k) && window.HSIso && typeof isoBox === "function") {
+      drawWall(x, y, b.k, night);
       return;
     }
     paint(ctx, b.k, X, Y, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
+  }
+
+  // A tile is about five metres across, so a wall is drawn as a thin wall (about a
+  // metre thick, as tall as a house wall) running through the middle of its tile
+  // and joining the walls next to it, not as a five-metre cube. Doors are the
+  // same wall line, lower and in door wood.
+  const WALL_T = 0.11; // half thickness, in tiles
+  // a piece of wall in horizontal courses: planks for wood, rows for stone and brick
+  function courses(q, z0, z1, color, lit, n) {
+    const h = (z1 - z0) / n;
+    for (let i = 0; i < n; i++) isoBox(q[0], q[1], q[2], q[3], Math.round(z0 + i * h), Math.round(z0 + (i + 1) * h), color, lit * (i % 2 ? 0.9 : 1));
+  }
+  function drawWall(x, y, k, night) {
+    const A = window.HSIso.A(), lit = night ? 0.55 : 1, zh = Math.round(A * 0.78);
+    const isWall = (dx, dy) => { const o = blockAt(x + dx, y + dy); return o && WALL_KINDS.has(o.k) ? o : null; };
+    let arms = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isWall(dx, dy));
+    if (arms.length === 1) arms.push([-arms[0][0], -arms[0][1]]); // a wall end runs to the tile edge
+    if (!arms.length) arms = (x + y) % 2 ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]];
+    const m0 = 0.5 - WALL_T, m1 = 0.5 + WALL_T;
+    const depth = (q) => { const v = rotP((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); return v[0] + v[1]; };
+    if (k === 9) {
+      // a doorway: two posts in the colour of the wall it sits in, a lintel and a plank door
+      const nb = arms.map(([dx, dy]) => isWall(dx, dy)).find((o) => o && o.k !== 9);
+      const wallC = nb ? BREAK_COLORS[nb.k] : BREAK_COLORS[6];
+      const alongX = arms.some(([dx]) => dx);
+      const span = (a0, a1) => (alongX ? [x + a0, y + m0, x + a1, y + m1] : [x + m0, y + a0, x + m1, y + a1]);
+      const zd = Math.round(A * 0.6);
+      const parts = [
+        [span(0, 0.22), 0, zh, wallC, 4],
+        [span(0.78, 1), 0, zh, wallC, 4],
+        [span(0.22, 0.78), 0, zd, "#6b4226", 5],
+        [span(0.22, 0.78), zd, zh, "#4a3020", 1],
+      ].sort((p, q) => depth(p[0]) - depth(q[0]));
+      for (const [q, z0, z1, c, n] of parts) courses(q, z0, z1, c, lit, n);
+      return;
+    }
+    const color = BREAK_COLORS[k], n = k === 6 ? 5 : 4;
+    const post = [x + m0, y + m0, x + m1, y + m1];
+    const boxes = [post];
+    for (const [dx, dy] of arms) {
+      if (dx) boxes.push(dx > 0 ? [x + m1, y + m0, x + 1, y + m1] : [x, y + m0, x + m0, y + m1]);
+      else boxes.push(dy > 0 ? [x + m0, y + m1, x + m1, y + 1] : [x + m0, y, x + m1, y + m0]);
+    }
+    boxes.sort((p, q) => depth(p) - depth(q)); // far pieces first, in the current camera turn
+    const straight = arms.length === 2 && arms[0][0] === -arms[1][0] && arms[0][1] === -arms[1][1];
+    // where wooden walls meet or turn, a darker post
+    for (const q of boxes) courses(q, 0, zh, q === post && k === 6 && !straight ? "#6b4a2a" : color, lit, n);
   }
 
   function drawGhost(g, tx, ty, X, Y, ts, px, tMs, night) {
@@ -568,9 +607,10 @@
 
   function drawNightLight(g, cw, ch, sx, sy, ts, px, x0, y0, x1, y1, tMs, night) {
     if (!night) return;
-    if (lightCanvas.width !== cw || lightCanvas.height !== ch) {
-      lightCanvas.width = cw;
-      lightCanvas.height = ch;
+    // the darkness mask is soft, so it is drawn at half size and scaled up
+    if (lightCanvas.width !== Math.ceil(cw / 2) || lightCanvas.height !== Math.ceil(ch / 2)) {
+      lightCanvas.width = Math.ceil(cw / 2);
+      lightCanvas.height = Math.ceil(ch / 2);
     }
     ensureIndex();
     const lights = [];
@@ -619,6 +659,7 @@
     }
 
     // Punch light holes out of the midnight darkness overlay
+    lightCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
     lightCtx.globalCompositeOperation = "source-over";
     lightCtx.clearRect(0, 0, cw, ch);
     lightCtx.fillStyle = "rgba(10, 11, 22, 0.5)";
@@ -635,7 +676,10 @@
       lightCtx.arc(l.cx, l.cy, l.rad, 0, Math.PI * 2);
       lightCtx.fill();
     }
-    g.drawImage(lightCanvas, 0, 0);
+    const sm = g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(lightCanvas, 0, 0, cw, ch);
+    g.imageSmoothingEnabled = sm;
 
     // Warm golden additive glow around torches, campfires & lamps
     g.save();

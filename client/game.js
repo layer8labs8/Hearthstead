@@ -1206,11 +1206,13 @@ function rockFace(x, y, top, h, left, ROCK, night) {
   const [a, b] = P;
   poly([[a[0], a[1] - top], [b[0], b[1] - top], [b[0], b[1] - top + h], [a[0], a[1] - top + h]], left ? ROCK[1] : ROCK[2]);
   ctx.fillStyle = left ? ROCK[2] : (night ? "#33373c" : "#4f545b");
+  const cracks = new Path2D(); // one fill for all the cracks on this face
   for (let z = 3; z < h - 1; z += 4) {
     const f = ((hash(x, y, z) % 5) + 2) / 10, w = 3 + hash(x, y, z + 7) % 4;
     const px0 = a[0] + (b[0] - a[0]) * f, py0 = a[1] + (b[1] - a[1]) * f - top + z;
-    for (let i = 0; i < w; i++) ctx.fillRect(Math.round(px0 + i), Math.round(py0 + i * (b[1] - a[1]) / (b[0] - a[0])), 1, 1);
+    for (let i = 0; i < w; i++) cracks.rect(Math.round(px0 + i), Math.round(py0 + i * (b[1] - a[1]) / (b[0] - a[0])), 1, 1);
   }
+  ctx.fill(cracks);
 }
 function diamond(x, y, stroke) {
   const a = isoPt(x, y), b = isoPt(x + 1, y), c = isoPt(x + 1, y + 1), d = isoPt(x, y + 1);
@@ -1528,6 +1530,7 @@ function renderScene(tMs) {
   const ts = TILE * scale, px = scale, A = Math.round(ts * 0.625);
   ISO.A = A; ISO.ts = ts;
   if (window.HSWorld3D) window.HSWorld3D.frame();
+  if (window.HS3D && window.HS3D.frame) window.HS3D.frame();
   // An island fits on screen, so frame the whole island; the valley follows you.
   const focus = ISLE ? [(IW - 1) / 2, (IH - 1) / 2] : S.player ? [S.player.px, S.player.py] : [64 + Math.sin(tMs / 6000) * 4, 65 + Math.cos(tMs / 7000) * 3];
   const [fx0, fy0] = rotP(focus[0] + 0.5, focus[1] + 0.5);
@@ -1570,6 +1573,34 @@ function renderScene(tMs) {
 
   // land tops, drawn flat through the projection so roads, plots and floors keep their art
   groundXf(0);
+  // Grass and sand are gathered into a few paths and filled once each: one call
+  // per colour instead of three per tile, which matters when zoomed out.
+  {
+    const base = { g: new Path2D(), s: new Path2D() }, patches = new Map();
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (!onScreen(x, y)) continue;
+        const t = terrainAt(x, y);
+        if (t === T.WATER || (ISLE && isleChar(x, y) === "J")) continue;
+        const X = x * ts - 1, Y = y * ts - 1;
+        base[t === T.SAND ? "s" : "g"].rect(X, Y, ts + 2, ts + 2);
+        const lv = Math.round((Math.sin(x * 0.37 + y * 0.21) + Math.sin(x * 0.13 - y * 0.41) * 0.8) * 2.5);
+        if (lv) { if (!patches.has(lv)) patches.set(lv, new Path2D()); patches.get(lv).rect(X, Y, ts + 2, ts + 2); }
+      }
+    }
+    ctx.imageSmoothingEnabled = true;
+    for (const [k, path] of [["g", base.g], ["s", base.s]]) {
+      ctx.fillStyle = (k === "s" ? sand : grass)[0]; ctx.fill(path);
+      const pat = groundPattern(k === "s");
+      pat.setTransform(new DOMMatrix().scale(ts / 64));
+      ctx.fillStyle = pat; ctx.fill(path);
+    }
+    for (const [lv, path] of patches) {
+      ctx.fillStyle = lv > 0 ? "rgba(255,250,200," + (lv * 0.02).toFixed(3) + ")" : "rgba(0,30,10," + (-lv * 0.024).toFixed(3) + ")";
+      ctx.fill(path);
+    }
+    ctx.imageSmoothingEnabled = false;
+  }
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       if (!onScreen(x, y)) continue;
@@ -1581,18 +1612,6 @@ function renderScene(tMs) {
         continue;
       }
       if (ISLE && isleChar(x, y) === "J") { drawJetty(X, Y, px, night); continue; }
-      const ground = t === T.SAND ? sand : grass;
-      ctx.fillStyle = ground[0];
-      ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
-      // soft grass blades and slow patches of light and shade instead of pixel specks
-      const pat = groundPattern(t === T.SAND);
-      pat.setTransform(new DOMMatrix().scale(ts / 64));
-      ctx.imageSmoothingEnabled = true;
-      ctx.fillStyle = pat; ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
-      const patch = Math.sin(x * 0.37 + y * 0.21) + Math.sin(x * 0.13 - y * 0.41) * 0.8;
-      ctx.fillStyle = patch > 0 ? "rgba(255,250,200," + (patch * 0.05).toFixed(3) + ")" : "rgba(0,30,10," + (-patch * 0.06).toFixed(3) + ")";
-      ctx.fillRect(X - 1, Y - 1, ts + 2, ts + 2);
-      ctx.imageSmoothingEnabled = false;
       if (buildable(t)) {
         let isRoad = structAt(x, y);
         if (!isRoad) isRoad = [structAt(x - 1, y), structAt(x + 1, y), structAt(x, y - 1), structAt(x, y + 1)].filter(Boolean).length >= 2;
@@ -1688,7 +1707,9 @@ function renderScene(tMs) {
         ctx.fillStyle = snowy ? (night ? "#8f9aa3" : "#e9eef2") : mossy ? (night ? "#3d5233" : "#6f8f4e") : ROCK[1]; ctx.fillRect(x * ts - 1, y * ts - 1, ts + 2, ts + 2);
         const hh = hash(x, y, 21);
         ctx.fillStyle = snowy ? (night ? "#6f7a83" : "#c4d0d8") : ROCK[0];
-        for (let i = 0; i < 4; i++) ctx.fillRect(x * ts + ((hh >> (i * 5)) % 12) + 1, y * ts + ((hh >> (i * 5 + 2)) % 12) + 1, 3, 2);
+        const specks = new Path2D();
+        for (let i = 0; i < 4; i++) specks.rect(x * ts + ((hh >> (i * 5)) % 12) + 1, y * ts + ((hh >> (i * 5 + 2)) % 12) + 1, 3, 2);
+        ctx.fill(specks);
         ctx.fillStyle = night ? "#2a2e33" : "#53585f";
         if (hh % 3 === 0) ctx.fillRect(x * ts + 4 + hh % 6, y * ts + 6 + (hh >> 3) % 5, 4, 1);
         screenXf();
@@ -1954,11 +1975,12 @@ function rain(cw, ch, t) {
   ctx.fillStyle = "rgba(29,53,80,.15)"; ctx.fillRect(0, 0, cw, ch);
   ctx.fillStyle = "rgba(207,227,255,.7)";
   ctx.fillStyle = "rgba(207,227,255,.45)";
-  const n = Math.round(cw * ch / 900);
+  const n = Math.round(cw * ch / 900), drops = new Path2D();
   for (let i = 0; i < n; i++) {
     const x = (i * 97 + Math.floor(t / 40)) % cw, y = ((i * 53) + t * (0.12 + (i % 3) * 0.04)) % ch;
-    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 3);
+    drops.rect(Math.floor(x), Math.floor(y), 1, 3);
   }
+  ctx.fill(drops);
 }
 function drawFireworks(cw, ch, t) {
   const colors = ["#ffeb3b", "#ff5252", "#40c4ff", "#69f0ae", "#ea80fc"];
