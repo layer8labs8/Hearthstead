@@ -11,7 +11,7 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 [![Client](https://img.shields.io/badge/Client-Three.js%203D-d88b28?style=for-the-badge)](#screenshots)
 [![Assets](https://img.shields.io/badge/3D%20Assets-Quaternius%20CC0-6d4c41?style=for-the-badge)](#credits)
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/TknhqCk9QF0)
-[![Hackathon](https://img.shields.io/badge/Gnome%20Tavern-DoraHacks-8e24aa?style=for-the-badge)](docs/DORAHACKS.md)
+[![Hackathon](https://img.shields.io/badge/Gnome%20Tavern-DoraHacks-8e24aa?style=for-the-badge)](https://dorahacks.io/build/54716)
 
 <p>
   <strong><a href="https://layer8labs8.github.io/Hearthstead/">▶ Play on Onyx</a></strong> ·

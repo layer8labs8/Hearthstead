@@ -40,4 +40,5 @@ Everyone shares one growing map: `ClaimLand()` raises a new 32×32 coastal cell 
 - **Realm on Onyx (`gnoweb`):** https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead
 - **GitHub Repository:** https://github.com/layer8labs8/Hearthstead
 - **Support:** layer8labs8@gmail.com
+- **DoraHacks Build:** https://dorahacks.io/build/54716
 - **Demo Video (YouTube):** https://youtu.be/TknhqCk9QF0

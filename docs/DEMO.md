@@ -41,5 +41,5 @@ Timed for `docs/hearthstead-demo-master.mp4` (read at a natural, relaxed pace ~1
 - [x] Public repository with showcase README and 1280×720 screenshots.
 - [x] HD 1280×720 demo video recorded & edited (`docs/hearthstead-demo-master.mp4`).
 - [x] Record voiceover, edit final 1:21 trailer, upload to YouTube (`https://youtu.be/TknhqCk9QF0`), and add link to `README.md` & `docs/DORAHACKS.md`.
-- [ ] Optional: populate live Onyx `v4` village (rename `"2333"`, finish Windmill ruin, drop a welcome message in chat).
-- [ ] Submit on DoraHacks before **Dec 18, 2026 01:00 UTC** (Baku 05:00).
+- [x] Populate live Onyx `v4` village (4 villagers including 3 AI agents, 4 buildings, 3 Ledger pages, Ledger chronicle, Hearth Bank, Deephollow cave, coastal land, chat).
+- [x] Submit on DoraHacks (`https://dorahacks.io/build/54716`).
