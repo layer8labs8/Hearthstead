@@ -3,3 +3,4 @@ tools/.preview.txt
 client/dev-key.js
 tools/.agent-key*
 tools/*.local.html
+docs/*.mp4

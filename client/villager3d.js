@@ -1,5 +1,5 @@
 // 3D villagers. Bodies, outfits, hair and animations are Quaternius kits
-// (CC0); the axe and sword are from KayKit (CC0, Kay Lousberg).
+// (CC0); hand tools and hats are lightweight procedural low-poly meshes.
 // Each villager is posed and rendered into a small WebGL canvas, which is then
 // drawn into the game's 2D canvas at the villager's place in the painter's
 // order, so trees and houses still cover them the usual way.
@@ -24,15 +24,25 @@ const HAT_W = { 5: 0.1, 6: 0.095 }; // crowns sit a little lower and tighter
 // gloves: none, leather, golden
 const GLOVES = [null, "#6b4528", "#e8b84a"];
 
-// Simple low-poly gear built in code, in the same units as the KayKit props
+// Simple low-poly gear built in code
 // (grip at the origin, handle up +Y, head toward -X).
 const mat = (c, metal) => new THREE.MeshStandardMaterial({ color: c, roughness: metal ? 0.4 : 0.85, metalness: metal ? 0.3 : 0, emissive: metal ? c : "#000000", emissiveIntensity: metal ? 0.12 : 0 });
-const WOOD = mat("#7a5232"), IRON = mat("#9aa3ab", true);
+const WOOD = mat("#7a5232"), IRON = mat("#9aa3ab", true), BRASS = mat("#c89b3c", true);
 function mesh(geo, m, x, y, z, rx, ry, rz) { const o = new THREE.Mesh(geo, m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); return o; }
 function handle(len) { return mesh(new THREE.CylinderGeometry(0.045, 0.05, len, 8), WOOD, 0, len / 2 - 0.25); }
 function makeTool(kind) {
   const g = new THREE.Group();
-  if (kind === "pickaxe") {
+  if (kind === "axe") {
+    g.add(handle(1.15));
+    g.add(mesh(new THREE.BoxGeometry(0.14, 0.22, 0.12), IRON, -0.04, 0.78));
+    g.add(mesh(new THREE.BoxGeometry(0.28, 0.36, 0.055), IRON, -0.21, 0.78, 0, 0, 0, 0.14));
+  } else if (kind === "sword") {
+    g.add(mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.34, 8), WOOD, 0, -0.05));
+    g.add(mesh(new THREE.SphereGeometry(0.06, 8, 6), BRASS, 0, -0.23));
+    g.add(mesh(new THREE.BoxGeometry(0.32, 0.065, 0.09), BRASS, 0, 0.12));
+    g.add(mesh(new THREE.BoxGeometry(0.095, 1.02, 0.04), IRON, 0, 0.66));
+    g.add(mesh(new THREE.ConeGeometry(0.068, 0.22, 4), IRON, 0, 1.28, 0, 0, Math.PI / 4));
+  } else if (kind === "pickaxe") {
     g.add(handle(1.2));
     // a curved iron head: two tapering points out from a collar
     g.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.14), IRON, 0, 0.88));
@@ -119,13 +129,13 @@ async function boot() {
   const loader = new GLTFLoader();
   const load = (f) => loader.loadAsync(f);
   const names = [...OUTFITS, ...HEADS, ...HAIR_STYLE.map((h) => h[1]).filter(Boolean), "Hair_Beard"];
-  const [got, a1, a2, axe, sword] = await Promise.all([
+  const [got, a1, a2] = await Promise.all([
     Promise.all([...new Set(names)].map(async (n) => [n, (await load(M + n + ".glb")).scene])),
     load(M + "anim1.glb"), load(M + "anim2.glb"),
-    load("./models/kaykit/props/axe_1handed.gltf"), load("./models/kaykit/props/sword_1handed.gltf"),
   ]);
   for (const c of [...a1.animations, ...a2.animations]) clips.set(c.name, c);
-  for (const [k, s] of Object.entries({ axe: axe.scene, sword: sword.scene, pickaxe: makeTool("pickaxe"), hoe: makeTool("hoe"), rod: makeTool("rod") })) {
+  for (const k of ["axe", "sword", "pickaxe", "hoe", "rod"]) {
+    const s = makeTool(k);
     const size = new THREE.Box3().setFromObject(s).getSize(new THREE.Vector3());
     props[k] = { scene: s, len: Math.max(size.x, size.y, size.z) };
   }

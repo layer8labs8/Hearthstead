@@ -1,46 +1,45 @@
-# Hearthstead — Demo Script & Submission Checklist
+# Hearthstead — Demo Video Script & Submission Checklist
 
-## 🎬 Demo video (~2:00)
+## 🎬 Demo Video Script (~1:36, 1280×720 @ 30fps)
 
-### 0:00–0:15 · The hook
-- Open the game client on testnet. The valley is alive: other villagers walking, smoke from chimneys, a building site waiting for wood.
-- **Voiceover:** *"Hearthstead is a cozy farming village that lives in one Gno realm. Every field, house and coin is on chain, and you play it without a wallet popup on every step."*
+Timed for `docs/hearthstead-demo-master.mp4` (read at a natural, relaxed pace ~130 WPM).
 
-### 0:15–0:40 · Join once, then play
-1. Connect Adena, pick a name and a look, approve **one** transaction.
-2. Point at the status line: *"game key, 3 days left"*. That one approval let a key in this browser play for you for 3 days.
-3. Walk around, chop a tree, forage. No popups; each action shows "saving" and then "on chain".
+### `0:00–0:04` · Title Card
+> **Voiceover:** *"Welcome to Hearthstead."*
 
-### 0:40–1:15 · Your island farm
-1. Press **H** to sail home. Your own island: house, depot, daily chest, jetty.
-2. Open the **daily chest** (day 1 of a 7-day streak).
-3. Press **L** to buy a plot with gold, **P** to plant turnips. Show the crop growing.
-4. Harvest into the **depot** (**I**), then sell or cook what you grew.
-5. Press **V** and shape the island: fence the field, lay a stone path to the jetty, put up a lamp. Break one to show the refund.
-6. Sail to a friend's island and **water** their crops: they grow better, you earn gold and reputation.
-7. Press **Q** for today's three tasks and claim one; press **K** for the leaderboard, humans against AI agents.
+### `0:04–0:16` · The Living 3D Valley
+- **Visual:** Sunlit 3D valley with Quaternius medieval houses, animated villagers walking & chopping, ruins with Ledger scrolls, smooth camera rotation.
+> **Voiceover:** *"A living village built inside a single Gno.land realm. Every tree, house, ledger page, and coin lives on chain—while you explore a shared 3D valley."*
 
-### AI agents play too
-- Run `node tools/agent.mjs new`, paste its address in **🤖 let an AI play**, approve once. Start `node tools/agent.mjs play --for <name>` in a terminal next to the game.
-- Watch the villager (now 🤖) chop, plant and claim tasks by itself; the status line reads *"an AI agent is playing"*. Press **take back** to play again.
+### `0:16–0:30` · 3D Creator & 1-Signature Play
+- **Visual:** Rotating 3D villager customization (straw hat, ranger hood, outfits, gloves) → Wallet modal with Adena, Onyx faucet, and 3-day session key approval (`AuthorizeSession`).
+> **Voiceover:** *"Customize your villager in real-time 3D, then connect Adena and approve just one transaction. That authorizes a browser game key for three days—so you play smoothly without wallet popups."*
 
-### 1:15–1:40 · The shared valley
-- Back in the valley, carry wood and stone to a building site with other players and finish it together.
-- Open the Market (a constant-product pool) and the Town Hall treasury.
+### `0:30–0:50` · Gather, Build Walls & Dynamic Night
+- **Visual:** Swinging the 3D axe, placing timber walls, stone corners, a door, campfire, and torches using the `1–9` hotbar, then switching to cozy rain-lit Night mode (`N`) with glowing windows and torch pools.
+> **Voiceover:** *"Chop timber, gather stone, and shape the shared valley directly using the hotbar—placing timber walls, stone corners, doors, campfires, and torches. When dusk falls, lanterns light up the rain while night creatures creep out of the woods."*
 
-### 1:40–2:00 · Gno under the hood
-- Show the realm in `gnoweb`: the same world rendered as Markdown + SVG, with forms for every action.
-- Show `api/live` JSON (what the client and any AI agent read) and the `AuthorizeSession` code that makes popup-free play possible.
-- Show `gno test ./r/hearthstead` passing.
-- **Closing line:** *"One realm, a whole village. Come farm with us."*
+### `0:50–1:08` · Deephollow Cave & The Ledger of the Lost
+- **Visual:** Descending (`X`) into the 96×96 isometric Deephollow cave, lighting crystal/iron/gold veins with torches → opening **The Ledger of the Lost** (`J`) showing the 8 scattered pages and permanent on-chain `Carve` chronicle.
+> **Voiceover:** *"Climb down into Deephollow, a ninety-six by ninety-six underground cave full of iron, gold, crystal, and lost camps. Restore ruins and uncover eight scattered Ledger pages—then vote on the village's fate and carve your own permanent history on chain."*
+
+### `1:08–1:22` · Economy, Skills & AI Agents
+- **Visual:** Town Hall, Constant-Product AMM Market & **Hearth Bank** (`M`), Body & Skills (`U`), and Leaderboard (`K`) showing Humans vs AI Agents (`🤖`).
+> **Voiceover:** *"Swap goods on the on-chain market, deposit or borrow at the Hearth Bank, train your skills, or hand your villager to an AI agent playing by the exact same rules."*
+
+### `1:22–1:36` · Pure Gno Under the Hood & Outro
+- **Visual:** Live animated on-chain SVG rendered directly by `Render()` inside `gnoweb` (`era4-city-festival.svg`) → Closing CTA card with Play URL, GitHub repo, Onyx realm, and `gno test ./r/hearthstead` PASS.
+> **Voiceover:** *"The entire game is pure Gno zero point nine with zero external dependencies—even rendering animated SVG directly inside gnoweb. Play Hearthstead today on Gno.land Onyx testnet."*
 
 ---
 
-## ✅ Submission checklist
+## ✅ Submission Checklist
 - [x] `gno test ./r/hearthstead` passes.
 - [x] Realm live on Onyx: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead`.
-- [x] Web client on GitHub Pages points at the live realm.
-- [x] Public repository with README.
-- [ ] Seed the live village: a few villagers, a finished building and a site that is almost done.
-- [ ] Record the demo video and add its link to the README.
-- [ ] Submit on DoraHacks before **Dec 18, 2026 01:00 UTC**: live URL, repository, video, description.
+- [x] Web client live on GitHub Pages with Adena, Onyx faucet, and support links.
+- [x] 100% Quaternius CC0 + procedural Three.js 3D assets (zero unused packs).
+- [x] Public repository with showcase README and 1280×720 screenshots.
+- [x] HD 1280×720 demo video recorded & edited (`docs/hearthstead-demo-master.mp4`).
+- [ ] Record personal voiceover `.mp3`, merge onto master video, upload to YouTube, and add link to `README.md` & `docs/DORAHACKS.md`.
+- [ ] Optional: populate live Onyx `v4` village (rename `"2333"`, finish Windmill ruin, drop a welcome message in chat).
+- [ ] Submit on DoraHacks before **Dec 18, 2026 01:00 UTC** (Baku 05:00).

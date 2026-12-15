@@ -245,14 +245,15 @@
       }
       return { address, kind: "dev key", sign: (msgs) => signAndSend(w, address, msgs) };
     }
+    const WALLET_LINKS = `<p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a> · 💧 <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a> · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p>`;
     // The wallet extension can inject window.adena after the page has loaded.
     for (let i = 0; i < 30 && !window.adena; i++) await new Promise((r) => setTimeout(r, 100));
     if (!window.adena) {
-      openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <b>Adena</b> wallet extension to play on chain, then reload this page. Or try the game in demo mode first.</p><div class="actions"><a href="./"><button>Play the demo</button></a></div>`);
+      openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <a href="https://adena.app" target="_blank" rel="noopener"><b>Adena</b></a> wallet extension to play on chain, grab free testnet GNOT from the <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a>, then reload this page. Or try the game in demo mode first.</p>${WALLET_LINKS}<div class="actions"><a href="https://adena.app" target="_blank" rel="noopener"><button>Install Adena</button></a><a href="./"><button>Play the demo</button></a></div>`);
       throw new Error("no wallet");
     }
     await new Promise((ok) => {
-      openModal(`<h2>🏡 Hearthstead on ${NET.name}</h2><p>Connect your Adena wallet. You approve one transaction to start; after that the game plays without popups.</p><div class="actions"><button id="connect">Connect wallet</button></div>`);
+      openModal(`<h2>🏡 Hearthstead on ${NET.name}</h2><p>Connect your <a href="https://adena.app" target="_blank" rel="noopener">Adena</a> wallet. You approve one transaction to start; after that the game plays without popups.</p>${WALLET_LINKS}<div class="actions"><a href="./"><button>Play the demo</button></a><button id="connect">Connect wallet</button></div>`);
       document.querySelector("#connect").onclick = ok;
     });
     await window.adena.AddEstablish("Hearthstead");
@@ -294,7 +295,7 @@
       };
       return;
     }
-    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p><div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
+    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p><p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a> · 💧 <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a> · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p><div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
     document.querySelector("#go").onclick = async () => {
       try { await ownerSign(await grantMsgs(), "approve the game key in your wallet"); closeModal(); toast("You are playing on chain. No more popups."); }
       catch (e) { document.querySelector("#err").textContent = errText(e); }
