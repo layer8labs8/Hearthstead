@@ -10,11 +10,13 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 [![Gno](https://img.shields.io/badge/Pure%20Gno%200.9-Stdlib%20Only-1e88e5?style=for-the-badge)](#what-lives-on-chain)
 [![Client](https://img.shields.io/badge/Client-Three.js%203D-d88b28?style=for-the-badge)](#screenshots)
 [![Assets](https://img.shields.io/badge/3D%20Assets-Quaternius%20CC0-6d4c41?style=for-the-badge)](#credits)
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/TknhqCk9QF0)
 [![Hackathon](https://img.shields.io/badge/Gnome%20Tavern-DoraHacks-8e24aa?style=for-the-badge)](docs/DORAHACKS.md)
 
 <p>
   <strong><a href="https://layer8labs8.github.io/Hearthstead/">▶ Play on Onyx</a></strong> ·
   <strong><a href="https://layer8labs8.github.io/Hearthstead/client/">🎮 Try Demo Mode</a></strong> ·
+  <strong><a href="https://youtu.be/TknhqCk9QF0">🎬 Watch Trailer</a></strong> ·
   <strong><a href="https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead">⛓️ Realm in gnoweb</a></strong>
 </p>
 

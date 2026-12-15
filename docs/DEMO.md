@@ -40,6 +40,6 @@ Timed for `docs/hearthstead-demo-master.mp4` (read at a natural, relaxed pace ~1
 - [x] 100% Quaternius CC0 + procedural Three.js 3D assets (zero unused packs).
 - [x] Public repository with showcase README and 1280×720 screenshots.
 - [x] HD 1280×720 demo video recorded & edited (`docs/hearthstead-demo-master.mp4`).
-- [ ] Record personal voiceover `.mp3`, merge onto master video, upload to YouTube, and add link to `README.md` & `docs/DORAHACKS.md`.
+- [x] Record voiceover, edit final 1:21 trailer, upload to YouTube (`https://youtu.be/TknhqCk9QF0`), and add link to `README.md` & `docs/DORAHACKS.md`.
 - [ ] Optional: populate live Onyx `v4` village (rename `"2333"`, finish Windmill ruin, drop a welcome message in chat).
 - [ ] Submit on DoraHacks before **Dec 18, 2026 01:00 UTC** (Baku 05:00).
