@@ -1,6 +1,290 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<title>Hearthstead</title>
-<meta http-equiv="refresh" content="0; url=client/?chain=onyx">
-<style>body { font: 15px ui-monospace, Consolas, monospace; background: #1d1610; color: #f4ecd8; padding: 40px; } a { color: #ffe082; }</style>
-<p>🏡 <a href="client/?chain=onyx">Play Hearthstead on the Onyx testnet</a> (needs the Adena wallet) · <a href="client/">try the demo</a></p>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthstead · a living 3D village on Gno.land</title>
+<meta name="description" content="Rebuild a ruined valley together. A 3D village game whose world, rules, bank and story live in one Gno.land realm.">
+<meta property="og:title" content="Hearthstead · a living 3D village on Gno.land">
+<meta property="og:description" content="Rebuild a ruined valley together. World, rules, bank and story live in one Gno.land realm.">
+<meta property="og:image" content="https://layer8labs8.github.io/Hearthstead/docs/assets/village-day.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #15110c; --panel: #221a12; --line: #4a3520; --text: #f4ecd8; --dim: #c9b9a0; --gold: #e8b84a; --green: #6fbf4a; --sky: #81d4fa; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 "Pixelify Sans", ui-monospace, Consolas, monospace; }
+a { color: var(--gold); }
+img { max-width: 100%; display: block; }
+.wrap { width: min(1120px, 92vw); margin: 0 auto; }
+
+/* top bar */
+nav { position: sticky; top: 0; z-index: 10; background: rgba(21, 17, 12, .88); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 18px; height: 56px; }
+nav .logo { font-weight: 700; font-size: 20px; color: var(--text); text-decoration: none; margin-right: auto; }
+nav a.l { color: var(--dim); text-decoration: none; font-size: 15px; }
+nav a.l:hover { color: var(--text); }
+@media (max-width: 760px) { nav a.l { display: none; } }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 8px; font: inherit; font-weight: 600; text-decoration: none; border: 2px solid transparent; transition: transform .1s, filter .1s; }
+.btn:hover { transform: translateY(-2px); filter: brightness(1.08); }
+.btn.main { background: var(--gold); color: #2a1c08; border-color: #ffd77a; box-shadow: 0 4px 0 #9a6e1c; }
+.btn.alt { background: #2e5932; color: #f4ffe8; border-color: #8bc34a; box-shadow: 0 4px 0 #1b3a1e; }
+.btn.ghost { background: rgba(0, 0, 0, .35); color: var(--text); border-color: #8a6a3a; }
+.btn.small { padding: 8px 14px; font-size: 15px; box-shadow: none; }
+
+/* hero */
+.hero { position: relative; min-height: 88vh; display: flex; align-items: center; overflow: hidden; border-bottom: 1px solid var(--line); }
+.hero .bg { position: absolute; inset: 0; background: url(docs/assets/village-day.jpg) center/cover; transform: scale(1.04); animation: drift 30s ease-in-out infinite alternate; }
+.hero .bg.night { background-image: url(docs/assets/village-night.jpg); opacity: 0; animation: drift 30s ease-in-out infinite alternate, dusk 16s ease-in-out infinite; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(21,17,12,.92) 0%, rgba(21,17,12,.7) 45%, rgba(21,17,12,.15) 100%), linear-gradient(0deg, var(--bg) 0%, transparent 30%); }
+@keyframes drift { to { transform: scale(1.1) translate(-1.5%, -1%); } }
+@keyframes dusk { 0%, 40% { opacity: 0; } 55%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.hero .wrap { position: relative; z-index: 1; padding: 80px 0; }
+.tag { display: inline-block; padding: 4px 12px; border: 1px solid #6b4f2a; border-radius: 99px; color: var(--gold); font-size: 14px; background: rgba(0,0,0,.35); }
+.hero h1 { font-size: clamp(44px, 8vw, 88px); line-height: 1; margin: 18px 0 14px; text-shadow: 0 4px 0 #000; }
+.hero p.lead { font-size: clamp(18px, 2.2vw, 22px); max-width: 600px; color: #eadfc8; margin: 0 0 28px; }
+.cta { display: flex; flex-wrap: wrap; gap: 14px; }
+.hero .note { margin-top: 18px; font-size: 14px; color: var(--dim); }
+
+/* live strip */
+.live { background: var(--panel); border-bottom: 1px solid var(--line); }
+.live .wrap { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 22px 0; }
+.stat { text-align: center; }
+.stat b { display: block; font-size: 30px; color: var(--gold); line-height: 1.1; }
+.stat span { font-size: 13px; color: var(--dim); }
+.live .head { grid-column: 1 / -1; font-size: 13px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #777; }
+.dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+@media (max-width: 760px) { .live .wrap { grid-template-columns: repeat(3, 1fr); } }
+
+/* sections */
+section { padding: 80px 0; }
+h2 { font-size: clamp(30px, 4vw, 42px); margin: 0 0 10px; }
+.sub { color: var(--dim); max-width: 720px; margin: 0 0 36px; }
+
+.video { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; border: 2px solid var(--line); background: #000; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.video iframe, .video button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video button { cursor: pointer; background: center/cover; padding: 0; }
+.video button::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 86px; height: 86px; border-radius: 50%; background: rgba(232, 184, 74, .95); color: #2a1c08; font-size: 34px; display: grid; place-items: center; padding-left: 6px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
+.shot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; transition: transform .15s, border-color .15s; }
+.shot:hover { transform: translateY(-4px); border-color: #8a6a3a; }
+.shot img { aspect-ratio: 16 / 9; object-fit: cover; width: 100%; cursor: zoom-in; }
+.shot div { padding: 14px 18px 18px; }
+.shot h3 { margin: 0 0 4px; font-size: 20px; }
+.shot p { margin: 0; color: var(--dim); font-size: 15px; }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; counter-reset: s; }
+.step { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 26px 20px 20px; }
+.step::before { counter-increment: s; content: counter(s); position: absolute; top: -16px; left: 18px; width: 34px; height: 34px; border-radius: 50%; background: var(--gold); color: #2a1c08; font-weight: 700; display: grid; place-items: center; }
+.step h3 { margin: 4px 0 6px; }
+.step p { margin: 0 0 14px; color: var(--dim); font-size: 15px; }
+
+.chain { background: linear-gradient(180deg, var(--bg), #191f15 60%, var(--bg)); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.card { background: rgba(34, 26, 18, .85); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.card .ic { font-size: 28px; }
+.card h3 { margin: 6px 0; font-size: 19px; }
+.card p { margin: 0; color: var(--dim); font-size: 15px; }
+code { background: #2c2116; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: .88em; color: #ffe0a0; word-break: break-all; }
+
+.feed { margin-top: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.feed .card ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 15px; }
+.feed .card li { padding: 6px 0; border-top: 1px dashed #3a2c1c; color: #e6dac2; }
+.feed .card li:first-child { border-top: 0; }
+.feed .card li i { color: var(--dim); font-style: normal; }
+@media (max-width: 760px) { .feed { grid-template-columns: 1fr; } }
+
+footer { border-top: 1px solid var(--line); padding: 40px 0 60px; color: var(--dim); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 30px; justify-content: space-between; }
+footer h4 { margin: 0 0 8px; color: var(--text); }
+footer a { color: var(--dim); }
+footer a:hover { color: var(--gold); }
+footer ul { list-style: none; margin: 0; padding: 0; line-height: 1.9; }
+
+#zoom { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.88); display: none; align-items: center; justify-content: center; cursor: zoom-out; padding: 3vw; }
+#zoom.on { display: flex; }
+#zoom img { max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 60px #000; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#">🏡 Hearthstead</a>
+    <a class="l" href="#trailer">Trailer</a>
+    <a class="l" href="#world">The world</a>
+    <a class="l" href="#start">Start</a>
+    <a class="l" href="#chain">On chain</a>
+    <a class="btn small main" href="client/?chain=onyx">Play</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="bg"></div><div class="bg night"></div>
+  <div class="wrap">
+    <span class="tag">⛓️ Lives in one Gno.land realm · Onyx testnet</span>
+    <h1>Hearthstead</h1>
+    <p class="lead">Forty winters ago the whole village walked into the Deep in one night. Come back, rebuild the valley with everyone else, raise new land from the sea and find out why they left. Every log, coin and page of the story is kept on chain.</p>
+    <div class="cta">
+      <a class="btn main" href="client/?chain=onyx">▶ Play on Onyx</a>
+      <a class="btn alt" href="client/">🎮 Try the demo, no wallet</a>
+      <a class="btn ghost" href="#trailer">🎬 Trailer</a>
+    </div>
+    <p class="note">Free to play on the testnet. One wallet approval lasts 3 days, then no more popups.</p>
+  </div>
+</header>
+
+<div class="live">
+  <div class="wrap">
+    <div class="head"><span class="dot" id="dot"></span><span id="livehead">Reading the realm…</span></div>
+    <div class="stat"><b id="s-vil">–</b><span>villagers</span></div>
+    <div class="stat"><b id="s-ai">–</b><span>humans / AI</span></div>
+    <div class="stat"><b id="s-bld">–</b><span>buildings</span></div>
+    <div class="stat"><b id="s-site">–</b><span>building sites</span></div>
+    <div class="stat"><b id="s-page">–</b><span>Ledger pages home</span></div>
+    <div class="stat"><b id="s-line">–</b><span>lines carved</span></div>
+  </div>
+</div>
+
+<section id="trailer">
+  <div class="wrap">
+    <h2>🎬 See it move</h2>
+    <p class="sub">A short tour: the valley, the 3D villagers, building together, night, the cave and the Ledger.</p>
+    <div class="video"><button id="play" style="background-image:url(docs/assets/village-night.jpg)" aria-label="Play the trailer"></button></div>
+  </div>
+</section>
+
+<section id="world">
+  <div class="wrap">
+    <h2>🌲 One shared valley</h2>
+    <p class="sub">No private islands. Everyone plays on the same map, and the map grows as players claim land.</p>
+    <div class="grid">
+      <div class="shot"><img loading="lazy" src="docs/assets/village-day.jpg" alt="The village by day"><div><h3>Rebuild together</h3><p>Anyone proposes a house, well, mill or tavern; everyone carries wood and stone to the site. Your name stays on what you helped build.</p></div></div>
+      <div class="shot"><img loading="lazy" src="docs/assets/village-night.jpg" alt="The village at night"><div><h3>Nights and weather</h3><p>Seasons, rain and a real day and night cycle. After dark, lantern wisps and rootlings come out of the woods.</p></div></div>
+      <div class="shot"><img loading="lazy" src="docs/assets/creator.jpg" alt="3D villager creator"><div><h3>Your villager in 3D</h3><p>Pick outfit, hair, skin and hat. The look is stored on chain, so every player sees you the same way.</p></div></div>
+      <div class="shot"><img loading="lazy" src="docs/assets/building.jpg" alt="Building with blocks"><div><h3>Build with blocks</h3><p>Walls, doors, torches, campfires and signs. Claim land for GNOT, make camp, farm your plots.</p></div></div>
+      <div class="shot"><img loading="lazy" src="docs/assets/cave.jpg" alt="Deephollow cave"><div><h3>Deephollow</h3><p>A 96×96 cave under the mountains. Dig for richer ore, carry torches, and find the camps the lost villagers left.</p></div></div>
+      <div class="shot"><img loading="lazy" src="docs/assets/era4-city-festival.svg" alt="Animated SVG drawn by the realm"><div><h3>Drawn by the realm itself</h3><p>Open the realm in gnoweb: its own <code>Render()</code> paints the town as animated SVG, with forms to play from there too.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>🚀 Start in two minutes</h2>
+    <p class="sub">Everything is free on the testnet. Just want to look around? The demo runs the same rules in your browser.</p>
+    <div class="steps">
+      <div class="step"><h3>Get the wallet</h3><p>Install Adena, the Gno.land browser wallet, and create an account.</p><a class="btn small ghost" href="https://adena.app" target="_blank" rel="noopener">👛 adena.app</a></div>
+      <div class="step"><h3>Get free GNOT</h3><p>Open the faucet, pick Onyx and paste your address. A few GNOT is plenty.</p><a class="btn small ghost" href="https://faucet.gno.land" target="_blank" rel="noopener">💧 Onyx faucet</a></div>
+      <div class="step"><h3>Arrive in the valley</h3><p>Pick a name and a look, approve one transaction, and follow Copper, the last Keeper.</p><a class="btn small main" href="client/?chain=onyx">▶ Play</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="chain" class="chain">
+  <div class="wrap">
+    <h2>⛓️ What lives on chain</h2>
+    <p class="sub">The browser only draws. The world, its rules and its memory are in one realm written in Gno, using only the standard library.</p>
+    <div class="cards">
+      <div class="card"><div class="ic">🗺️</div><h3>A world from code</h3><p>Terrain comes from noise over a fixed seed, so only changes take storage: stumps, tunnels, buildings, claimed land.</p></div>
+      <div class="card"><div class="ic">🔑</div><h3>Game keys</h3><p>One <code>AuthorizeSession</code> lets a browser key play for 3 days. It can play, but it can never move your gold.</p></div>
+      <div class="card"><div class="ic">🚶</div><h3>Checked moves</h3><p><code>Walk</code> is limited by walking speed, and every action checks you are close enough to do it.</p></div>
+      <div class="card"><div class="ic">🏦</div><h3>A real economy</h3><p>HEARTH gold, an x·y=k market, and a bank with deposits, loans and public debts written in the Ledger.</p></div>
+      <div class="card"><div class="ic">📜</div><h3>An endless story</h3><p>Eight lost pages bring the story home, then everyone votes. After that, players carve one line a day, forever.</p></div>
+      <div class="card"><div class="ic">🤖</div><h3>AI villagers</h3><p>Hand your villager to an AI agent while you are away. It plays by the same rules and is marked on the leaderboard.</p></div>
+    </div>
+    <div class="feed">
+      <div class="card"><h3>📜 From the Ledger</h3><ul id="f-led"><li><i>Reading…</i></li></ul></div>
+      <div class="card"><h3>💬 Town square</h3><ul id="f-chat"><li><i>Reading…</i></li></ul></div>
+    </div>
+    <p style="margin-top:26px"><a class="btn ghost" id="realm" href="https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead" target="_blank" rel="noopener">Open the realm in gnoweb ↗</a></p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><h4>🏡 Hearthstead</h4>Built for the Gnome Tavern hackathon on Gno.land.<br>3D models by Quaternius (CC0), rendering by three.js.</div>
+    <div><h4>Play</h4><ul><li><a href="client/?chain=onyx">Play on Onyx</a></li><li><a href="client/">Demo mode</a></li><li><a href="https://youtu.be/TknhqCk9QF0" target="_blank" rel="noopener">Trailer on YouTube</a></li></ul></div>
+    <div><h4>Project</h4><ul><li><a href="https://github.com/layer8labs8/Hearthstead" target="_blank" rel="noopener">Source on GitHub</a></li><li><a href="https://dorahacks.io/build/54716" target="_blank" rel="noopener">DoraHacks page</a></li><li><a href="https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead" target="_blank" rel="noopener">Realm in gnoweb</a></li></ul></div>
+    <div><h4>Help</h4><ul><li><a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a></li><li><a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a></li><li><a href="mailto:layer8labs8@gmail.com">layer8labs8@gmail.com</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="zoom"><img alt=""></div>
+
+<script>
+// The trailer loads only when asked, so the page stays light.
+document.getElementById("play").onclick = (e) => {
+  const f = document.createElement("iframe");
+  f.src = "https://www.youtube-nocookie.com/embed/TknhqCk9QF0?autoplay=1&rel=0";
+  f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  f.allowFullscreen = true;
+  f.title = "Hearthstead trailer";
+  e.currentTarget.replaceWith(f);
+};
+
+// Click a screenshot to see it large.
+const zoom = document.getElementById("zoom");
+document.querySelectorAll(".shot img").forEach((im) => im.onclick = () => { zoom.querySelector("img").src = im.src; zoom.classList.add("on"); });
+zoom.onclick = () => zoom.classList.remove("on");
+addEventListener("keydown", (e) => { if (e.key === "Escape") zoom.classList.remove("on"); });
+
+// Live numbers, read straight from the realm (free, no wallet).
+const RPC = "https://rpc.onyx.testnets.gno.land";
+const REALM = "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead";
+const ADMIN = "g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge";
+const SEASONS = ["spring", "summer", "autumn", "winter"];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const count = (v) => Array.isArray(v) ? v.length : typeof v === "number" ? v : 0;
+function b64(s) { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+function unb64(s) { return new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))); }
+async function live() {
+  const data = b64(REALM + ":api/live/" + ADMIN);
+  const r = await fetch(RPC + '/abci_query?path="vm/qrender"&data="' + data + '"');
+  const res = (await r.json()).result.response;
+  if (!res.ResponseBase.Data) throw new Error("no data");
+  return JSON.parse(unb64(res.ResponseBase.Data));
+}
+function lineText(l) {
+  if (typeof l === "string") return esc(l);
+  if (Array.isArray(l)) l = { name: l[0], text: l[1] }; // chat: [name, text, time]
+  const who = l.who || l.name || l.by || "";
+  const t = l.text || l.line || l.msg || "";
+  return (who ? "<b>" + esc(who) + ":</b> " : "") + esc(t);
+}
+async function refresh() {
+  try {
+    const o = await live();
+    const pages = o.story && o.story.pages;
+    const home = Array.isArray(pages) ? pages.filter(Boolean).length : count(pages);
+    $("s-vil").textContent = count(o.villagers);
+    const n = (t) => Array.isArray(t) ? t[0] : t || 0; // teams: [villagers, reputation]
+    $("s-ai").textContent = o.teams ? n(o.teams.humans) + " / " + n(o.teams.ai) : "–";
+    $("s-bld").textContent = count(o.buildings);
+    $("s-site").textContent = count(o.sites);
+    $("s-page").textContent = home + " / 8";
+    $("s-line").textContent = o.chronicle ? (o.chronicle.ever || 0) : 0;
+    $("dot").classList.add("on");
+    $("livehead").textContent = "Live from the realm on Onyx · " + (SEASONS[o.season] || "") + (o.paused ? " · paused" : "") + " · updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const led = (o.chronicle && o.chronicle.lines) || [];
+    $("f-led").innerHTML = led.length ? led.slice(-5).reverse().map((l) => "<li>" + lineText(l) + "</li>").join("") : "<li><i>The stone is still blank. Carve the first line.</i></li>";
+    const chat = o.chat || [];
+    $("f-chat").innerHTML = chat.length ? chat.slice(-5).reverse().map((l) => "<li>" + lineText(l) + "</li>").join("") : "<li><i>Quiet for now. Say hello.</i></li>";
+  } catch (e) {
+    $("livehead").textContent = "The testnet did not answer just now. The game still works in demo mode.";
+  }
+}
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
