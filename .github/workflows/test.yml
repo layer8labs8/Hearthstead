@@ -24,4 +24,8 @@ jobs:
       - name: Build gno
         run: cd gno && go install ./gnovm/cmd/gno
       - name: Run realm tests
-        run: gno test -v ./r/hearthstead
+        run: |
+          set -o pipefail
+          # drop the long CLIENT| export lines so the log stays readable
+          gno test -v ./r/hearthstead 2>&1 | grep -v '^CLIENT|' | tee test.log
+          grep -q '^ok' test.log
