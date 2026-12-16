@@ -429,6 +429,11 @@
       try {
         await loadScript("vendor/gno.js");
         provider = await GnoLib.GnoJSONRPCProvider.create(NET.rpc);
+        // Reading is free: show the real village behind the wallet screen.
+        try {
+          apply(JSON.parse(await provider.getRenderOutput(NET.realm, "api/live/none")), true); // the world, no player
+          if (!S.player) scale = Math.max(scale, 5);
+        } catch (e) { /* the wallet screen still works on an empty valley */ }
         owner = await connectOwner();
         await loadSession(owner.address);
         apply(await fetchLive(), true);

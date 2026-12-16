@@ -437,9 +437,20 @@
     const why = placeProblem(m, tx, ty);
     const valid = !why;
     g.save();
-    g.globalAlpha = valid ? 0.62 : 0.34;
-    paint(g, m, X, Y, ts, px, tMs, night, neighborsFor(tx, ty, m), tx * 7 + ty * 13);
-    g.globalAlpha = 1;
+    if (WALL_KINDS.has(m) && window.HSIso && typeof isoBox === "function" && typeof screenXf === "function") {
+      // a see-through copy of the real wall, joined to the walls beside it
+      g.fillStyle = !valid ? "rgba(239,83,80,.18)" : "rgba(129,236,144,.16)";
+      g.fillRect(X, Y, ts, ts);
+      screenXf();
+      g.globalAlpha = valid ? 0.6 : 0.3;
+      drawWall(tx, ty, m, night);
+      g.globalAlpha = 1;
+      groundXf(0);
+    } else {
+      g.globalAlpha = valid ? 0.62 : 0.34;
+      paint(g, m, X, Y, ts, px, tMs, night, neighborsFor(tx, ty, m), tx * 7 + ty * 13);
+      g.globalAlpha = 1;
+    }
     g.strokeStyle = !valid ? "rgba(255,110,100,.95)" : inReach ? "rgba(129,236,144,.95)" : "rgba(255,224,130,.95)";
     g.lineWidth = 2;
     g.strokeRect(X + 1, Y + 1, ts - 2, ts - 2);
