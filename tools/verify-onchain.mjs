@@ -15,19 +15,31 @@ const NETS = {
 const [PKG, RPC] = NETS[process.argv[2] || "--mainnet"] || [process.argv[2], process.argv[3] || "https://rpc.gno.land"];
 const DIR = new URL("../r/hearthstead/", import.meta.url);
 
-async function qfile(path) {
+async function query(qpath, data) {
   const res = await fetch(RPC, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path: "vm/qfile", data: Buffer.from(path).toString("base64") } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path: qpath, data: Buffer.from(data).toString("base64") } }),
   });
   const base = (await res.json()).result.response.ResponseBase;
-  if (base.Error) throw new Error(`${path}: ${JSON.stringify(base.Error)}`);
-  return Buffer.from(base.Data, "base64").toString();
+  if (base.Error) throw new Error(`${data}: ${JSON.stringify(base.Error)}`);
+  return Buffer.from(base.Data || "", "base64").toString();
 }
+const qfile = (path) => query("vm/qfile", path);
 
 const norm = (s) => s.replace(/\r/g, "");
-const chainFiles = (await qfile(PKG)).split("\n").filter(Boolean).sort();
+let listing;
+try {
+  listing = await qfile(PKG);
+} catch (e) {
+  // Mainnet parks new packages until a Gno.land package approver enables them.
+  // A parked package has no files to read yet, so there is nothing to compare.
+  const parked = await query("vm/qinertpaths", "").then((t) => t.split("\n").includes(PKG), () => false);
+  if (!parked) throw e;
+  console.log(`${PKG} is submitted and awaiting approval by a Gno.land package approver; it can be compared once it is live.`);
+}
+if (listing !== undefined) {
+const chainFiles = listing.split("\n").filter(Boolean).sort();
 const repoFiles = (await readdir(DIR)).filter((f) => /\.(gno|toml)$/.test(f)).sort();
 
 let bad = 0;
@@ -41,4 +53,5 @@ for (const f of chainFiles) {
 for (const f of repoFiles) if (!chainFiles.includes(f)) { console.log(`  MISSING on chain  ${f}`); bad++; }
 
 console.log(bad ? `\n${bad} file(s) differ from ${PKG}` : `\nAll ${chainFiles.length - 1} files match ${PKG}`);
-process.exit(bad ? 1 : 0);
+process.exitCode = bad ? 1 : 0;
+}
