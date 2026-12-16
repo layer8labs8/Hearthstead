@@ -251,6 +251,7 @@ async function live() {
   const data = b64(REALM + ":api/live/" + ADMIN);
   const r = await fetch(RPC + '/abci_query?path="vm/qrender"&data="' + data + '"');
   const res = (await r.json()).result.response;
+  if (res.ResponseBase.Error) throw new Error("pending"); // the realm is not live on mainnet yet
   if (!res.ResponseBase.Data) throw new Error("no data");
   return JSON.parse(unb64(res.ResponseBase.Data));
 }
@@ -279,9 +280,22 @@ async function refresh() {
     $("f-led").innerHTML = led.length ? led.slice(0, 5).map((l) => "<li>" + lineText(l) + "</li>").join("") : "<li><i>The stone is still blank. Carve the first line.</i></li>";
     const chat = o.chat || [];
     $("f-chat").innerHTML = chat.length ? chat.slice(-5).reverse().map((l) => "<li>" + lineText(l) + "</li>").join("") : "<li><i>Quiet for now. Say hello.</i></li>";
+    playOn("mainnet");
   } catch (e) {
-    $("livehead").textContent = "The network did not answer just now. The game still works in demo mode.";
+    if (e.message === "pending") {
+      // New mainnet packages wait for a Gno.land approver; play on testnet until then.
+      playOn("onyx");
+      $("livehead").textContent = "The mainnet release is waiting for approval by the Gno.land team. Until then, Play opens the same game on the Onyx testnet.";
+    } else {
+      $("livehead").textContent = "The network did not answer just now. The game still works in demo mode.";
+    }
   }
+}
+function playOn(net) {
+  document.querySelectorAll('a[href^="client/?chain=mainnet"], a[data-play]').forEach((a) => {
+    a.dataset.play = "1";
+    a.href = "client/?chain=" + net;
+  });
 }
 refresh();
 setInterval(refresh, 30000);

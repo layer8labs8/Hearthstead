@@ -466,6 +466,15 @@
     setTimeout(poll, POLL_MS);
   }
 
+  // False only when the chain answers that the realm does not exist (yet).
+  async function realmLive() {
+    try {
+      const data = btoa(NET.realm + ":");
+      const r = await fetch(NET.rpc.replace(/:443$/, "") + '/abci_query?path="vm/qrender"&data="' + data + '"');
+      return !(await r.json()).result.response.ResponseBase.Error;
+    } catch { return true; } // network trouble is not proof of anything
+  }
+
   // ------------------------------------------------------------ public
   window.HSChain = {
     async start() {
@@ -477,7 +486,15 @@
         try {
           apply(JSON.parse(await provider.getRenderOutput(NET.realm, "api/live/none")), true); // the world, no player
           if (!S.player) scale = Math.max(scale, 5);
-        } catch (e) { /* the wallet screen still works on an empty valley */ }
+        } catch (e) {
+          // A new mainnet release waits for a Gno.land approver before it is live.
+          if (NET === NETWORKS.mainnet && !(await realmLive())) {
+            openModal(`<h2>⏳ Almost live on mainnet</h2><p>The mainnet release is waiting for approval by the Gno.land team. Until then, play the same game on the Onyx testnet with free faucet GNOT, or try the demo.</p><div class="actions"><a href="./"><button>Play the demo</button></a><a href="?chain=onyx"><button>Play on testnet</button></a></div>`);
+            setMode("Mainnet release awaiting approval");
+            return;
+          }
+          /* otherwise the wallet screen still works on an empty valley */
+        }
         owner = await connectOwner();
         await loadSession(owner.address);
         apply(await fetchLive(), true);
