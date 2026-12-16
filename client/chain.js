@@ -93,7 +93,7 @@
     if (takeBtn.textContent !== label) takeBtn.textContent = label;
     if (!el.contains(takeBtn)) el.appendChild(takeBtn);
   }
-  let modeText = null, revokeBtn = null, takeBtn = null;
+  let modeText = null, revokeBtn = null, takeBtn = null, lastTakeBack = 0;
 
   // The admin's announcement (or the pause notice), until the player closes it.
   function showAnnounce(text) {
@@ -229,11 +229,13 @@
 
   // ------------------------------------------------------------ the owner's wallet
   async function connectOwner() {
-    if (params.get("chain") === "local" && params.has("dev")) {
+    const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (params.has("dev") && (params.get("chain") === "local" || onLocalhost)) {
       // Local testing only: client/dev-key.js (gitignored) holds a gnodev test
-      // mnemonic. ?dev=2, ?dev=3 ... are more players from the same mnemonic,
-      // funded by the first one, so several tabs can play together.
-      await loadScript("dev-key.js");
+      // mnemonic, client/onyx-key.local.js (never committed) a testnet one.
+      // ?dev=2, ?dev=3 ... are more players from the same mnemonic, funded by
+      // the first one, so several tabs can play together.
+      await loadScript(params.get("chain") === "local" ? "dev-key.js" : "onyx-key.local.js");
       const n = Math.max(1, Number(params.get("dev")) || 1);
       const w = await GnoLib.GnoWallet.fromMnemonic(window.HS_DEV_MNEMONIC, { accountIndex: n - 1 });
       w.connect(provider);
@@ -512,6 +514,8 @@
       if (me && !sessionOk(me)) askToStart();
     },
     agentPlaying() { return !!(me && me.agentLive); },
+    // once per few seconds, so held keys do not stack popups
+    takeBack() { if (Date.now() - lastTakeBack > 4000 && document.querySelector("#modal").classList.contains("hidden")) { lastTakeBack = Date.now(); askToStart(); } },
     paused() { return !!S.paused; },
     letAgent() {
       if (!me) return;

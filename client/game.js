@@ -1071,6 +1071,13 @@ function update(dt) {
   // keys follow the screen: on the diamond grid "up" is one step back in both x and y
   const [mx, my] = unrotDir(kx + ky, ky - kx);
   p.moving = false;
+  // While an AI agent holds the villager, the chain moves it: ask to take back
+  // control instead of letting the player walk and snap back.
+  if ((mx || my || p.path.length) && LIVE && window.HSChain.agentPlaying()) {
+    keys.clear(); p.path = []; pending = null;
+    window.HSChain.takeBack();
+    return;
+  }
   if (mx || my) {
     p.path = []; pending = null;
     const len = Math.hypot(mx, my);
