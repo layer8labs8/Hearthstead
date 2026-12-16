@@ -253,4 +253,12 @@ kbd { background: #3a2c1a; border: 1px solid #6b4f2a; border-radius: 3px; paddin
   #menuBtn kbd { display: none; }
   #left-dock { bottom: 62px; width: 60vw; max-width: 230px; }
   #chatbox .clist { max-height: 56px; }
+  .card { min-width: 0; width: calc(100vw - 16px); max-height: 94vh; box-sizing: border-box; padding: 12px; }
+  .creator { flex-direction: column; align-items: center; gap: 8px; }
+  .creator canvas { width: 120px; height: 156px; }
+  .creator .row { gap: 6px; margin: 4px 0; flex-wrap: nowrap; }
+  .creator .row label { width: 76px; flex: none; }
+  .creator .row .val { min-width: 0; flex: 1; }
+  .card input[type=text] { width: 100%; min-width: 0; box-sizing: border-box; }
+  .card .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
