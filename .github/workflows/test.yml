@@ -1,0 +1,27 @@
+name: realm tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GNOROOT: ${{ github.workspace }}/gno
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gnolang/gno
+          ref: 67e7dbf08dcf12ed9d3f38240377a5d76397530d
+          path: gno
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gno/go.mod
+          cache-dependency-path: gno/go.sum
+      - name: Build gno
+        run: cd gno && go install ./gnovm/cmd/gno
+      - name: Run realm tests
+        run: gno test -v ./r/hearthstead

@@ -13,6 +13,9 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/TknhqCk9QF0)
 [![Hackathon](https://img.shields.io/badge/Gnome%20Tavern-DoraHacks-8e24aa?style=for-the-badge)](https://dorahacks.io/build/54716)
 
+[![realm tests](https://github.com/layer8labs8/Hearthstead/actions/workflows/test.yml/badge.svg)](https://github.com/layer8labs8/Hearthstead/actions/workflows/test.yml)
+[![deployed realm matches repo](https://github.com/layer8labs8/Hearthstead/actions/workflows/verify.yml/badge.svg)](https://github.com/layer8labs8/Hearthstead/actions/workflows/verify.yml)
+
 <p>
   <strong><a href="https://layer8labs8.github.io/Hearthstead/">▶ Play on Onyx</a></strong> ·
   <strong><a href="https://layer8labs8.github.io/Hearthstead/client/">🎮 Try Demo Mode</a></strong> ·
@@ -29,6 +32,20 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 <img src="docs/assets/village-day.jpg" alt="Hearthstead 3D village by day" width="880" />
 
 </div>
+
+---
+
+## For Judges: a Two-Minute Tour
+
+| | Do this | What you see |
+| :--- | :--- | :--- |
+| 1 | Open **[Demo Mode](https://layer8labs8.github.io/Hearthstead/client/)** (no wallet, works on phones too) | Make a 3D villager, read the letter, and follow the 8-step guide |
+| 2 | Click a tree, press `F`, then press `B` | Gather, then start or fund a shared building |
+| 3 | Open the **[realm in gnoweb](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead)** | The same live world drawn by `Render()` as pages and animated SVG, with every action available as a `$help` form |
+| 4 | Open **[`:ledger`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead:ledger)** and **[`$source`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead$source)** | The shared story state, and the realm code itself |
+| 5 | Run `node tools/verify-onchain.mjs` | Proof that the deployed realm is byte-for-byte the code in this repo |
+
+**In numbers:** one realm, 10.6k lines of Gno across 32 files, 143 crossing functions, 104 tests (3.5k lines), standard library only.
 
 ---
 
@@ -114,6 +131,16 @@ The entire backend lives in one pure Gno 0.9 realm (`r/hearthstead`, standard li
 - **JSON & Inter-Realm API (`api.gno`, `api_live.gno`):** `api/live/<addr>`, `api/world`, `api/v/<name>`, and `api/tile/<x>/<y>` power both the web client and external AI agents.
 - **Transparent Admin (`admin.gno`):** narrow moderation powers (`Announce`, `SetPaused`, `RenameVillager`, `Mute`, `TransferAdmin`, `RenounceAdmin`) with a public audit log on [`:admin`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead:admin). Admin cannot move player gold, items, land, or reputation.
 
+### Why Gno
+
+| Gno feature | How Hearthstead uses it |
+| :--- | :--- |
+| `Render()` + gnoweb | The realm draws its own website: map, town, farm, bank, ledger and wardrobe pages, with animated SVG made in Gno |
+| `$help` forms | Every game action links to a ready-made form, so the game is playable with no client at all |
+| Readable source on chain | Anyone can read the rules in `$source`; `tools/verify-onchain.mjs` checks it matches this repo |
+| Crossing functions (`cur realm`) + `PreviousRealm()` | Session keys and AI agents act for a villager, while gold and keys stay owner-only |
+| `vm/qrender` reads | The 3D client and the agent runner read live JSON from the realm over public RPC: no indexer, no server, no database |
+
 ---
 
 ## Project Layout
@@ -151,7 +178,10 @@ Requires [Gno](https://github.com/gnolang/gno) (`gno`, `gnodev`, `gnokey`) and N
 ```sh
 gno test ./r/hearthstead          # run all realm unit & gas tests
 node tools/serve.mjs              # serve locally at http://127.0.0.1:5175
+node tools/verify-onchain.mjs     # compare the deployed v4 realm with r/hearthstead
 ```
+
+Both checks also run on every push in [GitHub Actions](https://github.com/layer8labs8/Hearthstead/actions).
 
 - **Demo mode (no wallet):** `http://127.0.0.1:5175/client/`
 - **Local chain:** run `gnodev local ./r/hearthstead`, then open `http://127.0.0.1:5175/client/?chain=local`
