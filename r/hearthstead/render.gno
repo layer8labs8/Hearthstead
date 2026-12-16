@@ -1,11 +1,33 @@
 package hearthstead
 
 import (
+	"chain/runtime"
 	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// SiteURL is the home of the 3D game client and its landing page.
+const SiteURL = "https://layer8labs8.github.io/Hearthstead/"
+
+func onMainnet() bool { return runtime.ChainID() == "gnoland-1" }
+
+// playURL opens the 3D client on the network this realm runs on.
+func playURL() string {
+	if onMainnet() {
+		return SiteURL + "client/?chain=mainnet"
+	}
+	return SiteURL + "client/?chain=onyx"
+}
+
+// gnotHowTo tells a newcomer where their GNOT comes from on this network.
+func gnotHowTo() string {
+	if onMainnet() {
+		return "Hold a little GNOT on Gno.land mainnet for fees"
+	}
+	return "Claim free testnet GNOT from the [Onyx Faucet](https://faucet.gno.land)"
+}
 
 func realmPath() string {
 	return strings.TrimPrefix(unsafe.CurrentRealm().PkgPath(), "gno.land")
@@ -201,8 +223,9 @@ func renderHome(now time.Time) string {
 	if townMotto != "" {
 		sb.WriteString("> *\"" + townMotto + "\"*\n\n")
 	} else {
-		sb.WriteString("*A 100% on-chain pixel-art village that every player builds together on Gno.land — zero external frontend, zero terrain storage.*\n\n")
+		sb.WriteString("*A village that every player builds together, run entirely by this realm: every tree, house, coin and Ledger page lives on chain.*\n\n")
 	}
+	sb.WriteString("**[▶ Play in 3D](" + playURL() + ")** · [🎮 Demo, no wallet](" + SiteURL + "client/) · [ℹ️ About](" + SiteURL + ") · or play right here with the links and forms below\n\n")
 	sb.WriteString(navBar())
 	sb.WriteString(statusLine(now))
 	sb.WriteString(viewBlock(now, WorldW/2, WorldH/2))
@@ -318,7 +341,7 @@ func renderHome(now time.Time) string {
 
 	// ---- Quick-Start / Join + Wallet & HEARTH Token onboarding
 	sb.WriteString("### 🧑‍🌾 Join & Play in 60 Seconds\n\n")
-	sb.WriteString("1. **Connect Adena Wallet** (top bar) and claim free testnet GNOT from the [Onyx Faucet](https://faucet.gno.land). Convert GNOT into **`HEARTH` Coin (`1 GNOT = 50 🪙`)** anytime in the [🪙 Token Bank](" + page("bank") + ").\n")
+	sb.WriteString("1. **Connect Adena Wallet** (top bar). " + gnotHowTo() + ". Convert GNOT into **`HEARTH` Coin (`1 GNOT = 50 🪙`)** anytime in the [🪙 Token Bank](" + page("bank") + ").\n")
 	sb.WriteString("2. **Arrive** with a name (3–16 letters, digits, `_` or `-`). You spawn in the central valley with " + StartBundle.String() + " and **" + itoa(MaxEnergy) + " instant daily energy**.\n\n")
 	sb.WriteString("<gno-form exec=\"Join\">\n  <gno-input name=\"name\" type=\"text\" placeholder=\"Your name\" />\n</gno-form>\n\n")
 	sb.WriteString("3. **Chop real trees (`Chop`), mine Iron (`Mine`), plant crops (`:farm`), and forge tiered tools (`:craft`):** Wooden → Stone → Iron → **Golden** tools boost yields up to **+110%** and shine on your map avatar!\n")
@@ -1001,9 +1024,9 @@ func renderBank() string {
 	sb.WriteString("# 🪙 HEARTH Coin Bank & Growth Upgrades\n\n" + navBar())
 	sb.WriteString("**HEARTH** (`" + TokenName() + "`) is Hearthstead's native pure-Gno utility token (GRC20-compatible `BalanceOf`, `TotalSupply`, `Transfer`).\n\n")
 
-	sb.WriteString("<gno-columns>\n\n### 🚰 Onyx Faucet → GNOT → HEARTH\n\n")
+	sb.WriteString("<gno-columns>\n\n### 🚰 GNOT → HEARTH\n\n")
 	sb.WriteString("1. Connect **Adena Wallet** in the top bar.\n")
-	sb.WriteString("2. Get free testnet GNOT from the **[Onyx Faucet](https://faucet.gno.land)**.\n")
+	sb.WriteString("2. " + gnotHowTo() + ".\n")
 	sb.WriteString("3. Convert GNOT into HEARTH at **1 GNOT = 50 🪙 HEARTH** (`20,000 ugnot` per HEARTH):\n\n")
 	sb.WriteString("[🪙 Convert GNOT → HEARTH (`BuyToken`)](" + action("BuyToken") + ")\n\n")
 	sb.WriteString("| Metric | Value |\n|---|---|\n")

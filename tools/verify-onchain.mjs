@@ -1,13 +1,18 @@
-// Checks that the realm deployed on Onyx is the code in this repo.
+// Checks that the deployed realm is the code in this repo.
 // Downloads every file of the deployed package over public RPC and compares it
 // byte for byte with r/hearthstead. Only the module path in gnomod.toml may differ.
 //
-//   node tools/verify-onchain.mjs            # v4 on Onyx
+//   node tools/verify-onchain.mjs            # mainnet (gnoland-1)
+//   node tools/verify-onchain.mjs --onyx     # v4 on the Onyx testnet (matches the onyx-v4 tag)
 //   node tools/verify-onchain.mjs <pkgpath> <rpc>
 import { readFile, readdir } from "node:fs/promises";
 
-const PKG = process.argv[2] || "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead";
-const RPC = process.argv[3] || "https://rpc.onyx.testnets.gno.land";
+const ADDR = "g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge";
+const NETS = {
+  "--mainnet": [`gno.land/r/${ADDR}/hearthstead`, "https://rpc.gno.land"],
+  "--onyx": [`gno.land/r/${ADDR}/v4/hearthstead`, "https://rpc.onyx.testnets.gno.land"],
+};
+const [PKG, RPC] = NETS[process.argv[2] || "--mainnet"] || [process.argv[2], process.argv[3] || "https://rpc.gno.land"];
 const DIR = new URL("../r/hearthstead/", import.meta.url);
 
 async function qfile(path) {

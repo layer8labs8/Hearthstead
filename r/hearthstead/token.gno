@@ -10,7 +10,7 @@ import (
 
 // HEARTH is Hearthstead's native on-chain utility token (the Gold balance
 // inside each villager's inventory). Players acquire HEARTH by converting
-// testnet GNOT from the Onyx faucet via BuyToken (1 GNOT = 50 HEARTH) or by
+// GNOT via BuyToken (1 GNOT = 50 HEARTH) or by
 // earning it through trading, tavern orders, wandering merchant deals,
 // sunberry harvests, and neighbourly watering.
 //
@@ -59,6 +59,7 @@ func Transfer(cur realm, to address, amount int64) {
 	v := mustVillager(ownerOnly())
 	now := time.Now()
 	rollDay(now)
+	noOpenLoan(v)
 	if to == v.Addr {
 		panic("cannot transfer HEARTH to yourself")
 	}
@@ -77,11 +78,11 @@ func Transfer(cur realm, to address, amount int64) {
 	chain.Emit("Transfer", "from", v.Addr.String(), "to", to.String(), "amount", i64(amount))
 }
 
-// BuyToken converts GNOT sent with the transaction (e.g. from the Onyx faucet)
+// BuyToken converts GNOT sent with the transaction
 // into HEARTH at 1 GNOT = 50 HEARTH. Alias to BuyGold with clearer token UX.
 func BuyToken(cur realm) {
 	runtime.AssertOriginCall()
-	buyGold(mustVillager(caller()), unsafe.OriginSend())
+	buyGold(mustVillager(payer()), unsafe.OriginSend())
 }
 
 // ExpandFarm spends HEARTH to permanently expand your crop plot limit (+2 plots

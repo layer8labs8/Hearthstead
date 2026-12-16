@@ -6,7 +6,7 @@
 
 Rebuild a ruined valley together, raise new land out of the sea, delve into the cave below, trade and bank on chain, and uncover why everyone vanished forty winters ago. One wallet approval lasts **3 days** — no popups while you play.
 
-[![Network](https://img.shields.io/badge/Gno.land-Onyx%20Testnet-2e7d32?style=for-the-badge)](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead)
+[![Network](https://img.shields.io/badge/Gno.land-Mainnet-2e7d32?style=for-the-badge)](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)
 [![Gno](https://img.shields.io/badge/Pure%20Gno%200.9-Stdlib%20Only-1e88e5?style=for-the-badge)](#what-lives-on-chain)
 [![Client](https://img.shields.io/badge/Client-Three.js%203D-d88b28?style=for-the-badge)](#screenshots)
 [![Assets](https://img.shields.io/badge/3D%20Assets-Quaternius%20CC0-6d4c41?style=for-the-badge)](#credits)
@@ -17,15 +17,15 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 [![deployed realm matches repo](https://github.com/layer8labs8/Hearthstead/actions/workflows/verify.yml/badge.svg)](https://github.com/layer8labs8/Hearthstead/actions/workflows/verify.yml)
 
 <p>
-  <strong><a href="https://layer8labs8.github.io/Hearthstead/">▶ Play on Onyx</a></strong> ·
+  <strong><a href="https://layer8labs8.github.io/Hearthstead/">▶ Play on Gno.land</a></strong> ·
   <strong><a href="https://layer8labs8.github.io/Hearthstead/client/">🎮 Try Demo Mode</a></strong> ·
   <strong><a href="https://youtu.be/TknhqCk9QF0">🎬 Watch Trailer</a></strong> ·
-  <strong><a href="https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead">⛓️ Realm in gnoweb</a></strong>
+  <strong><a href="https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead">⛓️ Realm in gnoweb</a></strong>
 </p>
 
 <p>
   👛 Wallet: <a href="https://adena.app">Adena</a> ·
-  💧 Free testnet GNOT: <a href="https://faucet.gno.land">Onyx faucet</a> ·
+  🧪 Testnet: <a href="https://layer8labs8.github.io/Hearthstead/client/?chain=onyx">play on Onyx</a> with free GNOT from the <a href="https://faucet.gno.land">faucet</a> ·
   ✉️ Support: <a href="mailto:layer8labs8@gmail.com">layer8labs8@gmail.com</a>
 </p>
 
@@ -41,11 +41,11 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 | :--- | :--- | :--- |
 | 1 | Open **[Demo Mode](https://layer8labs8.github.io/Hearthstead/client/)** (no wallet, works on phones too) | Make a 3D villager, read the letter, and follow the 8-step guide |
 | 2 | Click a tree, press `F`, then press `B` | Gather, then start or fund a shared building |
-| 3 | Open the **[realm in gnoweb](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead)** | The same live world drawn by `Render()` as pages and animated SVG, with every action available as a `$help` form |
-| 4 | Open **[`:ledger`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead:ledger)** and **[`$source`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead$source)** | The shared story state, and the realm code itself |
-| 5 | Run `node tools/verify-onchain.mjs` | Proof that the deployed realm is byte-for-byte the code in this repo |
+| 3 | Open the **[realm in gnoweb](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)** | The same live world drawn by `Render()` as pages and animated SVG, with every action available as a `$help` form |
+| 4 | Open **[`:ledger`](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead:ledger)** and **[`$source`](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead$source)** | The shared story state, and the realm code itself |
+| 5 | Run `node tools/verify-onchain.mjs` | Proof that the mainnet realm is byte-for-byte the code in this repo |
 
-**In numbers:** one realm, 10.6k lines of Gno across 32 files, 143 crossing functions, 104 tests (3.5k lines), standard library only.
+**In numbers:** one realm, 10.7k lines of Gno across 32 files, 78 public crossing functions, 107 tests (3.6k lines), standard library only.
 
 ---
 
@@ -61,8 +61,8 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 
 ## Play in a Minute
 
-1. Install the **[Adena](https://adena.app)** wallet and grab free testnet GNOT from the **[Onyx faucet](https://faucet.gno.land)**.
-2. Open **[Hearthstead on Onyx](https://layer8labs8.github.io/Hearthstead/)** (or **[Demo Mode](https://layer8labs8.github.io/Hearthstead/client/)** without a wallet).
+1. Install the **[Adena](https://adena.app)** wallet and hold a little GNOT on mainnet (about 8 GNOT covers joining, the 3-day game key and its fees; each action costs 0.05 GNOT). To try it free, use the **[Onyx testnet](https://layer8labs8.github.io/Hearthstead/client/?chain=onyx)** with GNOT from the **[faucet](https://faucet.gno.land)**.
+2. Open **[Hearthstead on Gno.land](https://layer8labs8.github.io/Hearthstead/)** (or **[Demo Mode](https://layer8labs8.github.io/Hearthstead/client/)** without a wallet).
 3. Design your 3D villager and approve **one** transaction. Your wallet authorizes a browser game key for **3 days**, so every step plays smoothly without popups.
 
 | Key | Action | Key | Action |
@@ -76,7 +76,7 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 | `C` / `T` | Wardrobe / village chat | `Q` / `K` | Daily tasks / leaderboard |
 | `[` `]` / `+` `-` | Rotate camera / zoom | `N` | Preview day or night |
 
-**Play directly in `gnoweb`:** open the [live realm](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead). Every page (`:ledger`, `:world`, `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`) is rendered on chain with interactive forms and animated SVG.
+**Play directly in `gnoweb`:** open the [live realm](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead). Every page (`:ledger`, `:world`, `:town`, `:build`, `:farm`, `:craft`, `:bank`, `:chat`, `:wardrobe`, `:v/<name>`, `:admin`) is rendered on chain with interactive forms and animated SVG.
 
 ---
 
@@ -129,7 +129,7 @@ The entire backend lives in one pure Gno 0.9 realm (`r/hearthstead`, standard li
 - **Procedural Storage Efficiency:** both the surface valley and Deephollow cave are computed from deterministic integer value noise — only player deltas (stumps, dug tiles, blocks, buildings, claimed land) consume state.
 - **Deterministic Fairness:** daily chests and daily tasks derive from `sha256(address, UTC day)` so they cannot be rerolled.
 - **JSON & Inter-Realm API (`api.gno`, `api_live.gno`):** `api/live/<addr>`, `api/world`, `api/v/<name>`, and `api/tile/<x>/<y>` power both the web client and external AI agents.
-- **Transparent Admin (`admin.gno`):** narrow moderation powers (`Announce`, `SetPaused`, `RenameVillager`, `Mute`, `TransferAdmin`, `RenounceAdmin`) with a public audit log on [`:admin`](https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead:admin). Admin cannot move player gold, items, land, or reputation.
+- **Transparent Admin (`admin.gno`):** narrow moderation powers (`Announce`, `SetPaused`, `RenameVillager`, `Mute`, `WithdrawVault`, `TransferAdmin`, `RenounceAdmin`) with a public audit log on [`:admin`](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead:admin). `WithdrawVault` moves only the GNOT that players paid for land and HEARTH to a treasury wallet; admin cannot move player gold, items, land, or reputation.
 
 ### Why Gno
 
@@ -178,7 +178,7 @@ Requires [Gno](https://github.com/gnolang/gno) (`gno`, `gnodev`, `gnokey`) and N
 ```sh
 gno test ./r/hearthstead          # run all realm unit & gas tests
 node tools/serve.mjs              # serve locally at http://127.0.0.1:5175
-node tools/verify-onchain.mjs     # compare the deployed v4 realm with r/hearthstead
+node tools/verify-onchain.mjs     # compare the mainnet realm with r/hearthstead (--onyx for testnet v4)
 ```
 
 Both checks also run on every push in [GitHub Actions](https://github.com/layer8labs8/Hearthstead/actions).
@@ -186,12 +186,15 @@ Both checks also run on every push in [GitHub Actions](https://github.com/layer8
 - **Demo mode (no wallet):** `http://127.0.0.1:5175/client/`
 - **Local chain:** run `gnodev local ./r/hearthstead`, then open `http://127.0.0.1:5175/client/?chain=local`
 - **Sync realm constants to client:** `node tools/export-client.mjs`
-- **Deploy to Onyx via Adena:**
+- **Deploy via Adena:**
 
 ```sh
-node tools/deploy-adena.mjs v4    # builds tools/deploy.local.html for gno.land/r/<addr>/v4/hearthstead
-node tools/serve.mjs              # open /tools/deploy.local.html, connect Adena & publish
+node tools/deploy-adena.mjs --mainnet   # tools/deploy.local.html for gno.land/r/<addr>/hearthstead on gnoland-1
+node tools/deploy-adena.mjs v4          # or Onyx testnet, gno.land/r/<addr>/v4/hearthstead
+node tools/serve.mjs                    # open /tools/deploy.local.html, connect Adena & publish
 ```
+
+A fresh deploy stores 540,574 bytes (measured on gnodev), so it locks about 54 GNOT as storage deposit plus about 1 GNOT in fees. Mainnet currently parks new packages until a Gno.land package approver enables them; the storage deposit is taken from the deployer's wallet at that moment, so keep about 55 GNOT there until the realm is live.
 
 ---
 

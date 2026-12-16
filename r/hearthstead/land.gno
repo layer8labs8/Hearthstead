@@ -167,7 +167,7 @@ func campSpot(cx, cy int) (int, int) {
 // LandGold gold to the town treasury.
 func ClaimLand(cur realm) {
 	runtime.AssertOriginCall()
-	v := mustVillager(caller())
+	v := mustVillager(payer())
 	claimLand(v, unsafe.OriginSend(), time.Now())
 }
 

@@ -242,7 +242,11 @@ func validName(s string) bool {
 // Join makes the caller a villager under a unique name, standing on a free
 // patch of grass near the middle of the world.
 func Join(cur realm, name string) {
-	who := caller()
+	notPaused()
+	who := realCaller()
+	if _, isVillager := villagers[who]; !isVillager {
+		releaseKey(who) // signing a Join proves this address is a person, not someone's key
+	}
 	now := time.Now()
 	rollDay(now)
 	if _, ok := villagers[who]; ok {
@@ -317,7 +321,7 @@ func buildingAt(x, y int) *Building {
 // BuyGold turns the GNOT sent with the call into gold at 1 GNOT = 50 gold.
 func BuyGold(cur realm) {
 	runtime.AssertOriginCall()
-	buyGold(mustVillager(caller()), unsafe.OriginSend())
+	buyGold(mustVillager(payer()), unsafe.OriginSend())
 }
 
 func buyGold(v *Villager, sent chain.Coins) {

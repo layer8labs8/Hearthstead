@@ -24,6 +24,7 @@ func reset() {
 	walkers = nil
 	topBoard = nil
 	ugnotIn = 0
+	vaultOut = 0
 	buildings = nil
 	chunkBuildings = map[int][]*Building{}
 	sites = nil

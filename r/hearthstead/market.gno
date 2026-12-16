@@ -95,6 +95,7 @@ func Give(cur realm, toName, resource string, amount int64) {
 	v := mustVillager(ownerOnly())
 	now := time.Now()
 	rollDay(now)
+	noOpenLoan(v)
 	if !validName(toName) {
 		panic("unknown recipient")
 	}

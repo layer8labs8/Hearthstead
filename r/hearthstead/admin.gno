@@ -2,6 +2,7 @@ package hearthstead
 
 import (
 	"chain"
+	"chain/banker"
 	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
@@ -10,9 +11,10 @@ import (
 
 // The admin keeps the village running, with a deliberately short list of
 // powers: post an announcement, pause play while a problem is fixed, rename an
-// offensive villager, and mute someone in chat. The admin cannot take or give
-// anyone's gold, items, island or reputation. Every admin action is logged on
-// the :admin page, and the admin can hand the role on or give it up for good.
+// offensive villager, mute someone in chat, and move the GNOT that players paid
+// for land and HEARTH out of the vault. The admin cannot take or give anyone's
+// gold, items, land or reputation. Every admin action is logged on the :admin
+// page, and the admin can hand the role on or give it up for good.
 
 const (
 	maxAnnounce  = 160
@@ -31,6 +33,7 @@ var (
 	paused    bool
 	adminLog  []AdminEntry
 	mutedTill = map[address]time.Time{}
+	vaultOut  int64 // ugnot moved out of the vault so far
 )
 
 func init() {
@@ -156,6 +159,41 @@ func mustNotBeMuted(v *Villager, now time.Time) {
 	}
 }
 
+// WithdrawVault sends `ugnot` of the GNOT that players paid for land and HEARTH
+// from the realm to `to`, for example a treasury wallet that pays out rewards
+// later. Players' in-game gold, items and land are not touched.
+func WithdrawVault(cur realm, to address, ugnot int64) {
+	adminOnly()
+	if !to.IsValid() {
+		panic("invalid address")
+	}
+	if ugnot <= 0 {
+		panic("amount must be more than 0 ugnot")
+	}
+	self := cur.Address()
+	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	if have := bk.GetCoins(self).AmountOf("ugnot"); ugnot > have {
+		panic("the vault only holds " + i64(have) + " ugnot")
+	}
+	bk.SendCoins(self, to, chain.NewCoins(chain.NewCoin("ugnot", ugnot)))
+	vaultOut += ugnot
+	adminDid("Sent " + gnotText(ugnot) + " GNOT from the vault to " + to.String())
+	chain.Emit("WithdrawVault", "to", to.String(), "ugnot", i64(ugnot))
+}
+
+// VaultOut is how much GNOT (in ugnot) has left the vault through WithdrawVault.
+func VaultOut() int64 { return vaultOut }
+
+// gnotText writes ugnot as GNOT, e.g. 1500000 -> "1.5".
+func gnotText(ugnot int64) string {
+	whole, frac := ugnot/1000000, ugnot%1000000
+	if frac == 0 {
+		return i64(whole)
+	}
+	f := strings.TrimRight(strconv.FormatInt(frac+1000000, 10)[1:], "0")
+	return i64(whole) + "." + f
+}
+
 // TransferAdmin hands the admin role to another address.
 func TransferAdmin(cur realm, to address) {
 	adminOnly()
@@ -179,7 +217,7 @@ func RenounceAdmin(cur realm) {
 func renderAdmin() string {
 	var sb strings.Builder
 	sb.WriteString("# 🛡️ Admin & moderation\n\n" + navBar())
-	sb.WriteString("The admin can only post announcements, pause play while a problem is fixed, rename a villager whose name breaks the rules, and mute someone in chat. They cannot touch anyone's gold, items, island or reputation, and every action is listed below.\n\n")
+	sb.WriteString("The admin can only post announcements, pause play while a problem is fixed, rename a villager whose name breaks the rules, mute someone in chat, and move the GNOT players paid for land and HEARTH out of the vault. They cannot touch anyone's gold, items, land or reputation, and every action is listed below.\n\n")
 	who := "*nobody: the role was renounced*"
 	if admin != "" {
 		who = "`" + admin.String() + "`"
@@ -192,11 +230,12 @@ func renderAdmin() string {
 		state = "⏸️ paused"
 	}
 	sb.WriteString("**Admin:** " + who + " · **Village:** " + state + "\n\n")
+	sb.WriteString("**GNOT vault:** " + gnotText(ugnotIn) + " GNOT paid in · " + gnotText(vaultOut) + " GNOT sent out\n\n")
 	if announce != "" {
 		sb.WriteString("> 📣 " + announce + "\n\n")
 	}
 	if admin != "" {
-		sb.WriteString("**Admin actions:** [Announce](" + action("Announce") + ") · [Pause](" + action("SetPaused", "pause", "true") + ") · [Resume](" + action("SetPaused", "pause", "false") + ") · [Rename a villager](" + action("RenameVillager") + ") · [Mute](" + action("Mute") + ") · [Transfer](" + action("TransferAdmin") + ") · [Renounce](" + action("RenounceAdmin") + ")\n\n")
+		sb.WriteString("**Admin actions:** [Announce](" + action("Announce") + ") · [Pause](" + action("SetPaused", "pause", "true") + ") · [Resume](" + action("SetPaused", "pause", "false") + ") · [Rename a villager](" + action("RenameVillager") + ") · [Mute](" + action("Mute") + ") · [Withdraw GNOT](" + action("WithdrawVault") + ") · [Transfer](" + action("TransferAdmin") + ") · [Renounce](" + action("RenounceAdmin") + ")\n\n")
 	}
 	sb.WriteString("### Log\n\n")
 	if len(adminLog) == 0 {

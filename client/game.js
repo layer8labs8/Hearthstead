@@ -24,6 +24,11 @@ const GRASS = [["#86cf5a", "#6fb848"], ["#6fbf45", "#5aa536"], ["#c4a24a", "#a98
 const ROAD = [["#c29f6d", "#9e7c4f"], ["#c29f6d", "#9e7c4f"], ["#a4acb4", "#7e8790"], ["#b2bac2", "#87919c"], ["#dfe4e8", "#c9b37e"]];
 const MM_COLORS = ["#7ec850", "#2f7d32", "#8a8f96", "#2b6cb0", "#e8d59a", "#9bd46a"];
 const SPEED = 5; // tiles per second
+// Agility speeds you up, but on chain Walk allows 6 tiles a second, so stay under it.
+function moveSpeed() {
+  const s = SPEED * (window.HSBody ? window.HSBody.speed() : 1);
+  return LIVE ? Math.min(s, 5.5) : s;
+}
 
 // Two places to be: the shared valley, or an island (ISLE is the island on
 // screen, null in the valley). Every map lookup below asks the current one.
@@ -1081,7 +1086,7 @@ function update(dt) {
   if (mx || my) {
     p.path = []; pending = null;
     const len = Math.hypot(mx, my);
-    const step = SPEED * (window.HSBody ? window.HSBody.speed() : 1) * dt / len;
+    const step = moveSpeed() * dt / len;
     const nx = p.px + mx * step, ny = p.py + my * step;
     if (walkable(Math.round(nx), Math.round(p.py))) p.px = nx;
     if (walkable(Math.round(p.px), Math.round(ny))) p.py = ny;
@@ -1090,7 +1095,7 @@ function update(dt) {
   } else if (p.path && p.path.length) {
     const [tx, ty] = p.path[0];
     const dx = tx - p.px, dy = ty - p.py, d = Math.hypot(dx, dy);
-    const step = SPEED * (window.HSBody ? window.HSBody.speed() : 1) * dt;
+    const step = moveSpeed() * dt;
     if (d <= step) { p.px = tx; p.py = ty; p.path.shift(); } else { p.px += dx / d * step; p.py += dy / d * step; }
     p.face = [Math.sign(Math.round(dx * 10)), Math.sign(Math.round(dy * 10))];
     p.moving = true;
@@ -2115,6 +2120,7 @@ function frame(tMs) {
     const k = String(e && e.message);
     if (!frameErrors.has(k)) { frameErrors.add(k); console.error(e); }
   }
+  hideLoading(); // even if a frame failed, so the loading screen cannot stick
 }
 function stepFrame(tMs) {
   // Fixed small steps keep movement correct even when frames arrive slowly.
@@ -2129,7 +2135,6 @@ function stepFrame(tMs) {
     render(tMs);
     updateHUD(tMs);
   }
-  hideLoading();
 }
 // The loading screen stays until the 3D models are in and every sprite on screen
 // has been drawn once (or 20 s pass, in case WebGL is missing).

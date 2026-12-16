@@ -35,7 +35,9 @@ func TestSessionPlaysForOwner(cur realm, t *testing.T) {
 	if _, isVillager := villagers[sessKey]; isVillager {
 		t.Fatal("session key became a villager")
 	}
-	mustAbort(t, "already live", func() { Join(cross(cur), "Sneaky") })
+	if _, isVillager := villagers[sessKey]; isVillager {
+		t.Fatal("session key is a villager")
+	}
 
 	// But it cannot move value out or make more sessions.
 	testing.SetRealm(testing.NewUserRealm(bob))
@@ -126,4 +128,65 @@ func TestLiveAPI(cur realm, t *testing.T) {
 	mustNotHave(t, Render("api/live/<script>"), `"me":`, "<script>")
 	mustHave(t, Render("api/live/"+alice.String()), `"me":{"name":"Alice"`)
 	mustNotHave(t, Render("api/live/"+bob.String()), `"me":`)
+}
+
+// Keys are granted without the key's consent, so a stranger's address named as
+// someone's key must be able to take itself back, and stale grants must not
+// crash pages.
+func TestSessionKeyCannotBeHijacked(cur realm, t *testing.T) {
+	reset()
+	victim := chainAddr(901)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Join(cross(cur), "Alice")
+	AuthorizeSession(cross(cur), victim, 1) // Alice names a stranger as her key
+
+	// The stranger can still join: signing Join frees the address.
+	testing.SetRealm(testing.NewUserRealm(victim))
+	Join(cross(cur), "Victim")
+	if _, ok := villagers[victim]; !ok {
+		t.Fatal("victim could not join")
+	}
+	if k, _ := SessionOf(alice); k != "" {
+		t.Fatal("alice still holds the victim as her key")
+	}
+	if AgentPlaying(alice) {
+		t.Fatal("stale agent")
+	}
+
+	// An expired key that changes hands leaves no dangling pointer behind.
+	k2 := chainAddr(902)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	AuthorizeSession(cross(cur), k2, 1)
+	sessions[k2].Expires = time.Now().Add(-time.Minute) // let it expire
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Join(cross(cur), "Bob")
+	AuthorizeSession(cross(cur), k2, 24) // Bob takes the expired key
+	testing.SetRealm(testing.NewUserRealm(alice))
+	mustAbort(t, "no session", func() { RevokeSession(cross(cur)) })
+	if k, _ := SessionOf(bob); k != k2 {
+		t.Fatal("bob lost his key")
+	}
+	AuthorizeSession(cross(cur), chainAddr(903), 24) // must not delete Bob's key
+	if k, _ := SessionOf(bob); k != k2 {
+		t.Fatal("alice deleted bob's key")
+	}
+	_ = Render("v/Bob")
+	_ = Render("api/live/" + bob.String())
+}
+
+// Borrowed gold stays with the borrower until the loan is repaid.
+func TestNoGivingWhileInDebt(cur realm, t *testing.T) {
+	reset()
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Join(cross(cur), "Bob")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Join(cross(cur), "Alice")
+	bankCash = 100
+	Borrow(cross(cur), 20)
+	mustAbort(t, "repay your bank loan", func() { Give(cross(cur), "Bob", "gold", 5) })
+	mustAbort(t, "repay your bank loan", func() { Give(cross(cur), "Bob", "wood", 1) })
+	mustAbort(t, "repay your bank loan", func() { Transfer(cross(cur), bob, 5) })
+	Repay(cross(cur), 0)
+	villagers[alice].Res[Gold] += 10
+	Give(cross(cur), "Bob", "gold", 5)
 }

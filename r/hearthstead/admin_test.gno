@@ -1,6 +1,8 @@
 package hearthstead
 
 import (
+	"chain"
+	"chain/banker"
 	"testing"
 	"time"
 )
@@ -75,4 +77,34 @@ func TestAdminPowersAreLimitedAndLogged(cur realm, t *testing.T) {
 	mustAbort(t, "only the Hearthstead admin", func() { SetPaused(cross(cur), true) })
 	mustHave(t, Render("admin"), "renounced")
 	noNegatives(t)
+}
+
+func TestAdminWithdrawsVault(cur realm, t *testing.T) {
+	reset()
+	admin = alice
+	vault := chain.PackageAddress("gno.land/r/test/hearthstead")
+	testing.IssueCoins(vault, chain.Coins{{"ugnot", 3000000}})
+	ugnotIn = 3000000
+	read := banker.NewReadonlyBanker()
+	before := read.GetCoins(carol).AmountOf("ugnot")
+
+	testing.SetRealm(testing.NewUserRealm(bob))
+	mustAbort(t, "only the Hearthstead admin", func() { WithdrawVault(cross(cur), bob, 1000000) })
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	mustAbort(t, "more than 0", func() { WithdrawVault(cross(cur), carol, 0) })
+	mustAbort(t, "only holds", func() { WithdrawVault(cross(cur), carol, 3000001) })
+	WithdrawVault(cross(cur), carol, 1500000)
+	eq(t, "treasury got it", read.GetCoins(carol).AmountOf("ugnot")-before, 1500000)
+	eq(t, "vault left", read.GetCoins(vault).AmountOf("ugnot"), 1500000)
+	eq(t, "counted", VaultOut(), 1500000)
+	mustHave(t, Render("admin"), "Sent 1.5 GNOT from the vault to "+carol.String(), "3 GNOT paid in", "1.5 GNOT sent out")
+	for _, c := range []struct {
+		in   int64
+		want string
+	}{{20000, "0.02"}, {1000000, "1"}, {1234567, "1.234567"}} {
+		if got := gnotText(c.in); got != c.want {
+			t.Fatalf("gnotText(%d) = %s, want %s", c.in, got, c.want)
+		}
+	}
 }

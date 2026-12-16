@@ -9,18 +9,29 @@
   const NETWORKS = {
     local: {
       name: "Local gnodev", chainId: "dev", rpc: "http://127.0.0.1:26657",
+      // ?realm= only here: on public networks a link must never redirect GNOT to another realm.
       realm: params.get("realm") || "gno.land/r/test/hearthstead", gasWanted: 50000000, gasFee: 100000,
     },
     onyx: {
       // Testnet minimum is 1 ugnot per 1,000 gas, so 50M gas needs 50,000 ugnot; we pay 2x.
       name: "Onyx testnet", chainId: "onyx-1", rpc: "https://rpc.onyx.testnets.gno.land:443",
-      realm: params.get("realm") || "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead", gasWanted: 50000000, gasFee: 100000,
+      realm: "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead", gasWanted: 50000000, gasFee: 100000,
+      faucet: "https://faucet.gno.land", fund: 10000000, low: 3000000,
+    },
+    mainnet: {
+      // Real GNOT. Measured actions use 14-21M gas; the minimum price is 1 ugnot
+      // per 1,000 gas, so 40M gas needs 40,000 ugnot and we pay 50,000 (0.05 GNOT).
+      name: "Gno.land", chainId: "gnoland-1", rpc: "https://rpc.gno.land:443",
+      realm: "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead", gasWanted: 40000000, gasFee: 50000,
+      fund: 5000000, low: 1500000,
     },
   };
   const NET = NETWORKS[params.get("chain")] || NETWORKS.local;
+  const FAUCET_LINK = NET.faucet ? ` · 💧 <a href="${NET.faucet}" target="_blank" rel="noopener">${NET.name} faucet</a>` : "";
+  const WALLET_LINKS = `<p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a>${FAUCET_LINK} · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p>`;
   const SESSION_HOURS = 72;           // one approval lasts 3 days
-  const SESSION_FUND = 10000000;      // ugnot sent to the session key for fees and storage (~100 actions)
-  const SESSION_LOW = 3000000;        // top up below this
+  const SESSION_FUND = NET.fund || 10000000; // ugnot sent to the game key for fees and storage (~100 actions)
+  const SESSION_LOW = NET.low || 3000000;     // top up below this
   const POLL_MS = 2500;
   const IDLE_REPORT_MS = 3000;        // tell the chain where you stopped
 
@@ -69,7 +80,7 @@
     const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
     const text = me.agentLive
       ? "🤖 an AI agent is playing " + me.name + " · " + NET.name + " · " + (days ? days + "d " : "") + hours + "h left "
-      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left > 0 ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · no key ");
+      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left <= 0 ? " · no key " : me.session === sessAddr ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · game key is in another browser ");
     // Update in place: rebuilding the button on every poll would swallow clicks.
     if (!modeText || !el.contains(modeText)) { el.textContent = ""; modeText = document.createTextNode(""); el.appendChild(modeText); }
     if (modeText.nodeValue !== text) modeText.nodeValue = text;
@@ -216,21 +227,28 @@
     sessAddr = await sess.getAddress();
   }
   async function sessionBalance() {
-    try { return Number(await sess.getBalance("ugnot")); } catch { return 0; } // no account yet
+    // A new key reads as 0; null means the network did not answer, so we never fund blindly.
+    try { return Number(await sess.getBalance("ugnot")); } catch { return null; }
   }
   const sessionOk = (m) => m && m.session === sessAddr && m.sessionUntil - Date.now() > 3600000;
+  const keyLow = (bal) => bal !== null && bal < 2 * NET.gasFee;
+  // The game key only sends when the chain will accept it; failed txs still pay fees.
+  const canSend = () => me && sessionOk(me) && !me.agentLive && !S.paused && !keyLow(lastBalance);
+  let lastBalance = null, ownerBusy = false, slainToday = 0;
 
   // Messages that (re)authorize this browser's key and pay for its fees.
   async function grantMsgs() {
     const msgs = [call("AuthorizeSession", [sessAddr, SESSION_HOURS])];
-    if (await sessionBalance() < SESSION_LOW) msgs.push(send(sessAddr, SESSION_FUND));
+    const bal = await sessionBalance();
+    if (bal === null) throw new Error("The network did not answer. Try again in a moment.");
+    if (bal < SESSION_LOW) msgs.push(send(sessAddr, SESSION_FUND));
     return msgs;
   }
 
   // ------------------------------------------------------------ the owner's wallet
   async function connectOwner() {
     const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    if (params.has("dev") && (params.get("chain") === "local" || onLocalhost)) {
+    if (params.has("dev") && NET !== NETWORKS.mainnet && (params.get("chain") === "local" || onLocalhost)) {
       // Local testing only: client/dev-key.js (gitignored) holds a gnodev test
       // mnemonic, client/onyx-key.local.js (never committed) a testnet one.
       // ?dev=2, ?dev=3 ... are more players from the same mnemonic, funded by
@@ -247,11 +265,10 @@
       }
       return { address, kind: "dev key", sign: (msgs) => signAndSend(w, address, msgs) };
     }
-    const WALLET_LINKS = `<p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a> · 💧 <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a> · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p>`;
     // The wallet extension can inject window.adena after the page has loaded.
     for (let i = 0; i < 30 && !window.adena; i++) await new Promise((r) => setTimeout(r, 100));
     if (!window.adena) {
-      openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <a href="https://adena.app" target="_blank" rel="noopener"><b>Adena</b></a> wallet extension to play on chain, grab free testnet GNOT from the <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a>, then reload this page. Or try the game in demo mode first.</p>${WALLET_LINKS}<div class="actions"><a href="https://adena.app" target="_blank" rel="noopener"><button>Install Adena</button></a><a href="./"><button>Play the demo</button></a></div>`);
+      openModal(`<h2>👛 A Gno wallet is needed</h2><p>Install the <a href="https://adena.app" target="_blank" rel="noopener"><b>Adena</b></a> wallet extension to play on chain, ${NET.faucet ? `grab free testnet GNOT from the <a href="${NET.faucet}" target="_blank" rel="noopener">${NET.name} faucet</a>` : "add a little GNOT for network fees"}, then reload this page. Or try the game in demo mode first.</p>${WALLET_LINKS}<div class="actions"><a href="https://adena.app" target="_blank" rel="noopener"><button>Install Adena</button></a><a href="./"><button>Play the demo</button></a></div>`);
       throw new Error("no wallet");
     }
     await new Promise((ok) => {
@@ -269,6 +286,7 @@
       acc = await window.adena.GetAccount();
     }
     if (!acc.data || !acc.data.address) throw new Error("wallet not connected");
+    if (acc.data.chainId !== NET.chainId) throw new Error("Switch Adena to " + NET.name + " (" + NET.chainId + ") and reload.");
     const address = acc.data.address;
     closeModal();
     return {
@@ -282,8 +300,18 @@
   }
 
   async function ownerSign(msgs, waitText) {
-    setMode("✍ " + waitText);
-    await owner.sign(msgs);
+    // One wallet request at a time: a double click must never send GNOT twice.
+    if (ownerBusy) throw new Error("Your wallet is already asking. Finish that first.");
+    ownerBusy = true;
+    document.querySelectorAll("#modal button").forEach((b) => { b.disabled = true; });
+    try {
+      setMode("✍ " + waitText);
+      await owner.sign(msgs);
+    } finally {
+      ownerBusy = false;
+      document.querySelectorAll("#modal button").forEach((b) => { b.disabled = false; });
+    }
+    lastBalance = await sessionBalance();
     await refresh(true);
   }
 
@@ -297,7 +325,7 @@
       };
       return;
     }
-    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p><p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a> · 💧 <a href="https://faucet.gno.land" target="_blank" rel="noopener">Onyx faucet</a> · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p><div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
+    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p>${WALLET_LINKS}<div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
     document.querySelector("#go").onclick = async () => {
       try { await ownerSign(await grantMsgs(), "approve the game key in your wallet"); closeModal(); toast("You are playing on chain. No more popups."); }
       catch (e) { document.querySelector("#err").textContent = errText(e); }
@@ -369,6 +397,15 @@
   }
   async function flush() {
     if (busy || !queue.length || !me) return;
+    if (!canSend()) {
+      queue = [];
+      if (S.paused) toast("The village is paused by its admin. Try again soon.", true);
+      else if (me.agentLive) window.HSChain.takeBack();
+      else if (keyLow(lastBalance)) { toast("Your game key is out of GNOT for fees.", true); askToStart(); }
+      else askToStart();
+      await refresh(true);
+      return;
+    }
     busy = true;
     showMode();
     const batch = queue.splice(0);
@@ -392,6 +429,7 @@
     }
     busy = false;
     await refresh(failed);
+    slainToday = queue.filter((it) => it.c.func === "DeepSlay").length; // the rest are counted by the chain now
     if (!failed) batch.forEach((it) => it.done && it.done());
     flush();
   }
@@ -399,7 +437,7 @@
   // Report where the player stopped, so other players see them there.
   function idleReport() {
     const p = S.player;
-    if (!p || !me || busy || queue.length) return;
+    if (!p || !me || busy || queue.length || !canSend()) return;
     if (p.moving || (p.path && p.path.length)) { stillSince = 0; return; }
     const x = Math.round(p.px), y = Math.round(p.py);
     if (reported && reported[0] === x && reported[1] === y) return;
@@ -410,7 +448,10 @@
   }
   async function walkOnly(x, y) {
     busy = true;
-    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); reported = [x, y]; } catch { /* too fast or blocked; the next action walks again */ }
+    // On failure, do not retry this spot: every failed tx still pays a fee.
+    // The next action walks again from wherever the chain says we are.
+    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); } catch { /* too fast or blocked */ }
+    reported = [x, y];
     busy = false;
     flush();
   }
@@ -419,7 +460,8 @@
     if (!busy && !queue.length) await refresh(false);
     if (me && Date.now() - lastSessionCheck > 60000) {
       lastSessionCheck = Date.now();
-      if (!me.agentLive && (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee)) askToStart();
+      lastBalance = await sessionBalance();
+      if (!me.agentLive && (!sessionOk(me) || keyLow(lastBalance)) && !ownerBusy && document.querySelector("#modal").classList.contains("hidden")) askToStart();
     }
     setTimeout(poll, POLL_MS);
   }
@@ -445,7 +487,7 @@
       }
       if (!me) { setMode("Not in the village yet · " + NET.name); openCreator(true); }
       else if (me.agentLive) toast("🤖 Your AI agent is playing " + me.name + ". Press \"take back\" to play yourself.");
-      else if (!sessionOk(me) || await sessionBalance() < 2 * NET.gasFee) askToStart();
+      else if (!sessionOk(me) || keyLow(lastBalance = await sessionBalance())) askToStart();
       else toast("Welcome back, " + me.name + "!");
       lastSessionCheck = Date.now();
       showMode();
@@ -551,6 +593,10 @@
       enqueue(call("DeepEdit", [editsStr]));
     },
     deepSlay(mobKind) {
+      // The realm pays at most 15 bounties a day; past that DeepSlay fails and
+      // would take the rest of its batch down with it.
+      if (!me || (me.deepKills || 0) + slainToday >= 15) return;
+      slainToday++;
       enqueue(call("DeepSlay", [mobKind]));
     },
     async buyToken(gnot) {

@@ -260,6 +260,9 @@ func BreakBlock(cur realm, x, y int) {
 	if wb.Owner != v.Addr && !isAdmin {
 		panic("only " + nameOf(wb.Owner) + " can break that block")
 	}
+	if wb.Owner != v.Addr {
+		adminDid("Broke " + nameOf(wb.Owner) + "'s " + blockSpecs[wb.Kind].Name + " at " + strconv.Itoa(x) + "," + strconv.Itoa(y) + " (refunded)")
+	}
 	refundTo := villagers[wb.Owner]
 	if refundTo == nil {
 		refundTo = v

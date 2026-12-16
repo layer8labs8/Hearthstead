@@ -48,6 +48,14 @@ var (
 func bankValue() int64 { return bankCash + bankLent }
 
 // loanLimit is how much gold v may borrow: 20, plus 1 for every 5 reputation, up to 500.
+// noOpenLoan keeps borrowed gold in the borrower's own hands until it is
+// repaid, so a throwaway villager cannot borrow and pass the gold on.
+func noOpenLoan(v *Villager) {
+	if _, ok := loans[v.Addr]; ok {
+		panic("repay your bank loan before giving anything away")
+	}
+}
+
 func loanLimit(v *Villager) int64 {
 	l := LoanBase + v.Rep/5
 	if l > LoanMax {

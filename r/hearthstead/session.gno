@@ -44,6 +44,30 @@ func caller() address {
 	return a
 }
 
+// releaseKey frees an address that someone else named as their game key. Keys
+// are granted without the key's consent, so when that address signs a call of
+// its own (joining, paying GNOT) it proves it is a person and takes itself back.
+func releaseKey(a address) {
+	s, ok := sessions[a]
+	if !ok {
+		return
+	}
+	if sessionOf[s.Owner] == a {
+		delete(sessionOf, s.Owner)
+	}
+	delete(sessions, a)
+	chain.Emit("RevokeSession", "owner", s.Owner.String())
+}
+
+// payer is the wallet paying GNOT into the realm. Value is always credited to
+// the signer's own villager, never to a session owner.
+func payer() address {
+	notPaused()
+	a := realCaller()
+	releaseKey(a)
+	return a
+}
+
 // ownerOnly returns the signer and refuses calls made through a session.
 func ownerOnly() address {
 	notPaused()
@@ -86,7 +110,7 @@ func AgentPlaying(owner address) bool {
 		return false
 	}
 	s := sessions[k]
-	return s.Agent && time.Now().Before(s.Expires)
+	return s != nil && s.Owner == owner && s.Agent && time.Now().Before(s.Expires)
 }
 
 func grant(owner, session address, hours int, agent bool) {
@@ -101,11 +125,19 @@ func grant(owner, session address, hours int, agent bool) {
 	if _, isVillager := villagers[session]; isVillager {
 		panic("that address is a villager itself")
 	}
-	if s, ok := sessions[session]; ok && s.Owner != owner && now.Before(s.Expires) {
-		panic("that key already plays for someone else")
+	if s, ok := sessions[session]; ok && s.Owner != owner {
+		if now.Before(s.Expires) {
+			panic("that key already plays for someone else")
+		}
+		// An expired key changes hands: its old owner no longer points at it.
+		if sessionOf[s.Owner] == session {
+			delete(sessionOf, s.Owner)
+		}
 	}
 	if old, ok := sessionOf[owner]; ok {
-		delete(sessions, old)
+		if s := sessions[old]; s != nil && s.Owner == owner {
+			delete(sessions, old)
+		}
 	}
 	sessions[session] = &Session{Owner: owner, Expires: now.Add(time.Duration(hours) * time.Hour), Agent: agent}
 	sessionOf[owner] = session
@@ -127,7 +159,9 @@ func RevokeSession(cur realm) {
 	if !ok {
 		panic("no session to revoke")
 	}
-	delete(sessions, k)
+	if s := sessions[k]; s != nil && s.Owner == owner {
+		delete(sessions, k)
+	}
 	delete(sessionOf, owner)
 	chain.Emit("RevokeSession", "owner", owner.String())
 }
@@ -138,7 +172,11 @@ func SessionOf(owner address) (address, time.Time) {
 	if !ok {
 		return "", time.Time{}
 	}
-	return k, sessions[k].Expires
+	s := sessions[k]
+	if s == nil || s.Owner != owner {
+		return "", time.Time{}
+	}
+	return k, s.Expires
 }
 
 // Walk moves your villager straight to (x, y) as fast as a person can walk:

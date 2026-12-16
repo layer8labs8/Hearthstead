@@ -29,6 +29,7 @@ func TestRenderPages(cur realm, t *testing.T) {
 	home := Render("")
 	mustHave(t, home, "# 🏡 Hearthstead", "data:image/svg+xml;base64,", "All quiet", "No villagers yet", `<gno-form exec="Join">`, `<gno-form path="map">`, "Construction sites (0)")
 	mustNotHave(t, home, "The tavern")
+	mustHave(t, home, "Play in 3D", SiteURL+"client/?chain=onyx", "Onyx Faucet")
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Join(cross(cur), "Alice")
