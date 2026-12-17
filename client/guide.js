@@ -132,13 +132,40 @@
     { id: "build", text: "Walk back to the village in the old valley and help it: click a building site to give wood or stone, or press <kbd>B</kbd> to start one.", done: () => G.flags.contribute || G.flags.propose, at: "valley", target: () => { const s = S.sites[0]; return s ? [s.x, s.y] : null; } },
   ];
   const agentOn = () => LIVE && window.HSChain.agentPlaying();
-  function step() { return G && !G.off && !agentOn() && G.step < STEPS.length ? STEPS[G.step] : null; }
+  // After the basics, the guide follows the story: what to do next and where.
+  function storyStep() {
+    if (!window.HSStory || !D.story) return null;
+    const ST = D.story, NR = ST.ruins.length, NP = ST.pages.length;
+    const st = window.HSStory.state(), back = st.pages.filter(Boolean).length;
+    const head = `📜 The story · ${back}/${NP} pages of the Ledger`;
+    for (let i = 0; i < NR; i++) {
+      if (st.pages[i]) continue;
+      const site = S.sites.find((q) => q.ruin === i + 1);
+      if (!site) continue;
+      return { head, at: "valley", target: () => [site.x, site.y], done: () => false,
+        text: `Grandma Ilse's letter says the village went down into the Deep, and the Ledger's pages are lost in the ruins. Restore <b>${ST.pages[i].place}</b>: follow the arrow, click the ruin and give it wood or stone. Everyone's gifts add up; when it stands again, its page comes home and you can walk inside.` };
+    }
+    for (let i = NR; i < NP; i++) {
+      if (st.pages[i]) continue;
+      const e = window.HSDeep && window.HSDeep.entrance();
+      return { head, at: "valley", target: e ? () => e : null, done: () => false,
+        text: `The last pages are below, in Deephollow, where the village went. Go down the old mine (the arrow, or press <kbd>X</kbd>) and find the lost camp <b>${ST.pages[i].place}</b>: break into its plank walls with <kbd>2</kbd> to bring its page home. Carry a torch, it is dark down there.` };
+    }
+    if (!st.fate) return { head, at: "valley", target: () => window.HSStory.LEDGER_TILE, done: () => false,
+      text: "Every page is home and the Heartseed is awake. Go to the Ledger Stone in the square (press <kbd>J</kbd>) and vote how the story ends." };
+    return { head: "✍️ Chapter II · the living write the story", at: "valley", target: null, done: () => false,
+      text: "Carve one line a day in the Ledger (<kbd>J</kbd>), help the village grow, and when night falls, hunt the 🐉 Ember Wyrm for a great bounty." };
+  }
+  function step() {
+    if (!G || G.off || agentOn()) return null;
+    return G.step < STEPS.length ? STEPS[G.step] : storyStep();
+  }
   function advance() {
     let moved = false;
-    while (step() && step().done()) { G.step++; moved = true; }
+    while (G && G.step < STEPS.length && step() && step().done()) { G.step++; moved = true; }
     if (moved) {
       saveGuide();
-      if (G.step >= STEPS.length) { toast("🧭 You know the basics. Have fun in Hearthstead!"); celebrate(S.player.px, S.player.py); }
+      if (G.step >= STEPS.length) { toast("🧭 You know the basics. Now the story: follow the 📜 guide."); celebrate(S.player.px, S.player.py); }
     }
     drawPanel();
   }
@@ -148,7 +175,9 @@
     if (!s) { el.classList.add("hidden"); return; }
     el.classList.remove("hidden");
     const wrong = s.at === "home" && !atHome() ? " <small>(go to your land first: <kbd>H</kbd>)</small>" : s.at === "valley" && ISLE ? " <small>(sail to the valley first: <kbd>H</kbd>)</small>" : "";
-    el.innerHTML = `<div class="g-head">🧭 Step ${G.step + 1} of ${STEPS.length}<span><button id="g-skip" title="Hide the guide (G brings it back)">✕</button></span></div><div>${s.text}${wrong}</div>`;
+    const head = s.head || `🧭 Step ${G.step + 1} of ${STEPS.length}`;
+    const night = s.head && window.HSNight && typeof isNightNow === "function" && isNightNow() ? "<br><small>🌙 Night: creatures come out of the dark. Stay near light, or click them to fight for a bounty.</small>" : "";
+    el.innerHTML = `<div class="g-head">${head}<span><button id="g-skip" title="Hide the guide (G brings it back)">✕</button></span></div><div>${s.text}${wrong}${night}</div>`;
     $("#g-skip").onclick = () => { G.off = true; saveGuide(); drawPanel(); toast("Guide hidden. Press G to show it again."); };
   }
   // A bouncing arrow over the tile the current step is about.
@@ -159,6 +188,22 @@
     const t = s.target();
     if (!t) return;
     const c = window.HSIso.pt(t[0] + 0.5, t[1] + 0.5), x = c[0], y = c[1] - cam.ts * 1.2 - Math.abs(Math.sin(tMs / 250)) * 3;
+    if (c[0] < 20 || c[0] > VIEW.w - 20 || c[1] < 60 || c[1] > VIEW.h - 70) {
+      // off screen: a pointer at the edge, toward the goal, with the distance
+      const cx = VIEW.w / 2, cy = VIEW.h / 2, a = Math.atan2(c[1] - cy, c[0] - cx);
+      const r = Math.min((VIEW.w / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (VIEW.h / 2 - 80) / Math.abs(Math.sin(a) || 1e-6));
+      const ex = cx + Math.cos(a) * r, ey = cy + Math.sin(a) * r, far = dist(Math.round(S.player.px), Math.round(S.player.py), t[0], t[1]);
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      const u = Math.max(1, cam.ts / 24) * (1 + 0.12 * Math.sin(tMs / 200));
+      ctx.scale(u, u);
+      ctx.fillStyle = "#ffe082"; ctx.strokeStyle = "#3e2412"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      const k = Math.max(1, cam.ts / 24);
+      outlined("📜 " + far + " tiles", ex - Math.cos(a) * 30 * k, ey - Math.sin(a) * 22 * k + 5, 14, "#ffe082");
+      return;
+    }
     ctx.save();
     ctx.fillStyle = "#ffe082"; ctx.strokeStyle = "#3e2412"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - 2, y - 6); ctx.lineTo(x - 2, y - 11); ctx.lineTo(x + 2, y - 11); ctx.lineTo(x + 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.closePath();

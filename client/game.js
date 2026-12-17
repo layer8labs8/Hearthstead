@@ -722,6 +722,7 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
   if (a === "build") openBuild();
   if (a === "plant") openSeeds();
   if (a === "sail") sail();
+  if (a === "village") goVillage();
   if (a === "depot") openDepot();
   if (a === "plot") startPlot();
   if (a === "wardrobe") openCreator(false);
@@ -737,7 +738,7 @@ document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("clic
 // One menu instead of a row of buttons: everything lives here, the screen stays clear.
 const MENU = [
   ["craft", "⚒️", "Craft", "R"], ["build", "🏗️", "Build", "B"], ["town", "🏛️", "Village", "M"], ["ledger", "📜", "Ledger", "J"],
-  ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"],
+  ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"], ["village", "🏘️", "Village", ""],
   ["deep", "⛏️", "Mine", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
   ["wardrobe", "👕", "Look", "C"], ["body", "💪", "Body", "U"], ["forage", "🧺", "Forage", "F"], ["sfx", "🔊", "Sound", ""],
 ];
@@ -943,6 +944,19 @@ function sail() {
   if (!S.player) return;
   if (!myLand()) { openClaim(); return; }
   run("goHome");
+}
+// Back to the village square on foot (H takes you home; the minimap also walks you anywhere).
+function goVillage() {
+  if (!S.player) return;
+  const [x, y] = (window.HSStory && window.HSStory.LEDGER_TILE) || [64, 66];
+  if (dist(Math.round(S.player.px), Math.round(S.player.py), x, y) <= 3) { toast("You are in the village square."); return; }
+  const path = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => dist(px, py, x, y) <= 2, 20000);
+  if (path) { S.player.path = path; pending = null; toast("Walking back to the village…"); return; }
+  // Land that rose from the sea can sit across a channel: the ferry goes
+  // straight over the water at walking pace. The realm's Walk only checks
+  // where you arrive and how fast, so this is a normal move on chain.
+  S.player.path = [[x, y]]; pending = null;
+  toast("⛵ No road from here: the ferry takes you back to the village…");
 }
 function openClaim() {
   const price = ISL.price / 1e6;
@@ -2069,7 +2083,7 @@ function updateHUD(tMs) {
   const d = new Date(now);
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
   const rx = Math.round(p.px), ry = Math.round(p.py);
-  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · <kbd>1-9</kbd> build · wheel zoom`;
+  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · click the map to go there · <kbd>1-9</kbd> build · wheel zoom`;
   if (ISLE) {
     const is = ISLE, cap = ISL.depotCap[is.depotLevel];
     $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;

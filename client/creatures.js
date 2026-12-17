@@ -2,7 +2,7 @@
 // valley's own story: lanterns lost in the Long Frost that learned to wander,
 // roots that woke when the Heartseed stirred, and the wardens the Frost left behind.
 (function () {
-  const NAMES = ["Lantern Wisp", "Rootling", "Rime Warden"];
+  const NAMES = ["Lantern Wisp", "Rootling", "Rime Warden", "Ember Wyrm"];
 
   const ART = [
     { // 0: Lantern Wisp, a lost lantern with a flame for a heart
@@ -99,6 +99,46 @@
         "...CCc.cCC...",
       ]],
     },
+    { // 3: Ember Wyrm, the old fire under the mountains, woken by the Heartseed
+      colors: { d: "#3a0d0a", r: "#b3261e", R: "#7f1d16", o: "#ffb74d", y: "#ffee58", h: "#efe3c8", w: "#e57373", W: "#5d1a14", f: "#ff9800" },
+      frames: [[
+        "..........W.........W.....",
+        ".........WwW.......WwW....",
+        "........WwwwW.....WwwwW...",
+        ".......WwwwwwW...WwwwwwW..",
+        "......WwwwwwwwWdWwwwwwwW..",
+        ".......WWwwwwwrrrwwwwWW...",
+        "..........WWwrrrrrwWW.hh..",
+        "....dd......drrRRrrd.hrrh.",
+        "...drrd....drrRRRRrrdrryrd",
+        "..drRRd...drrRooooRrrrrrrd",
+        "..drRd...drrRooooooRrrrfff",
+        "..drd...drrRoooooooRrd.ff.",
+        "...drddrrrRoooooooRrd.....",
+        "....drrrrRRooooooRrd......",
+        ".....ddddrrRRRRRRrd.......",
+        ".........drd..drd.........",
+        ".........dd...dd..........",
+      ], [
+        "..........................",
+        "..........................",
+        "....WWWW.........WWWW.....",
+        "...WwwwwWW.....WWwwwwW....",
+        "..WwwwwwwwWdWdWwwwwwwwW...",
+        "...WWwwwwwwrrrwwwwwwWW....",
+        "......WWWwrrrrrwWWW.hh....",
+        "....dd......drrRRrrd.hrrh.",
+        "...drrd....drrRRRRrrdrryrd",
+        "..drRRd...drrRooooRrrrrrrd",
+        "..drRd...drrRooooooRrrrfff",
+        "..drd...drrRoooooooRrd.ff.",
+        "...drddrrrRoooooooRrd.....",
+        "....drrrrRRooooooRrd......",
+        ".....ddddrrRRRRRRrd.......",
+        ".........drd..drd.........",
+        ".........dd...dd..........",
+      ]],
+    },
   ];
 
   const cache = new Map();
@@ -115,14 +155,15 @@
   function draw(m, X, Y, tMs) {
     const kind = m.kind, t = tMs / 1000;
     // grow with the zoom, so a creature stands about as tall as a villager
-    const k = Math.max(1, Math.round((typeof scale === "number" ? scale : 3) / 3));
+    const k = Math.max(1, Math.round((typeof scale === "number" ? scale : 3) / 3)) * (kind === 3 ? 4 : 1);
     let lift = 0, frame = Math.floor(tMs / 260 + m.x * 3) % 2;
     if (kind === 0) lift = (5 + Math.sin(t * 3 + m.x) * 2) * k; // wisps float
     if (kind === 1) frame = Math.floor(tMs / 120 + m.x * 3) % 2; // rootlings scuttle
     if (kind === 2) frame = Math.floor(tMs / 420 + m.x) % 2; // wardens trudge
+    if (kind === 3) { frame = Math.floor(tMs / 300) % 2; lift = (3 + Math.sin(t * 3.3) * 1.5) * k; } // the wyrm beats its wings
     // a shadow that shrinks as a wisp rises
     ctx.fillStyle = "rgba(0,0,0,.3)";
-    ctx.beginPath(); ctx.ellipse(X, Y, Math.max(1, (kind === 2 ? 6 : 5 - lift / k * 0.3) * k), Math.max(1, (kind === 2 ? 3 : 2.5 - lift / k * 0.15) * k), 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(X, Y, Math.max(1, (kind === 3 ? 10 : kind === 2 ? 6 : 5 - lift / k * 0.3) * k), Math.max(1, (kind === 3 ? 4 : kind === 2 ? 3 : 2.5 - lift / k * 0.15) * k), 0, 0, 7); ctx.fill();
     const im = img(kind, frame, m.flash > 0);
     const w = im.width * k, h = im.height * k;
     const left = Math.round(X - w / 2), top = Math.round(Y - h - lift + k);
@@ -135,10 +176,17 @@
       ctx.fillStyle = "rgba(225,245,255,.35)";
       for (let i = 0; i < 3; i++) { const p = (t * 0.6 + i / 3) % 1; ctx.fillRect(Math.round(X + (-4 + p * 8) * k), Math.round(top + (4 - p * 6) * k), k, k); }
     }
+    if (kind === 3 && !(m.flash > 0)) { // embers in its mouth light the night
+      const g = ctx.createRadialGradient(left + 23 * k, top + 10 * k, k, left + 23 * k, top + 10 * k, 16 * k);
+      g.addColorStop(0, "rgba(255,140,40,.5)"); g.addColorStop(1, "rgba(255,140,40,0)");
+      ctx.fillStyle = g; ctx.fillRect(left + 7 * k, top - 6 * k, 32 * k, 32 * k);
+    }
+    if (kind === 3 && m.facing < 0) { ctx.save(); ctx.translate(2 * X, 0); ctx.scale(-1, 1); }
     const smooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false; // keep the pixel art crisp when scaled
     ctx.drawImage(im, left, top, w, h);
     ctx.imageSmoothingEnabled = smooth;
+    if (kind === 3 && m.facing < 0) ctx.restore();
     return top;
   }
 

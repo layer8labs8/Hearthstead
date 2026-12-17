@@ -206,7 +206,10 @@
     }
     if (me.agentLive && S.player && (S.at !== me.at || (me.at ? [me.ix, me.iy] : [me.x, me.y]).join() !== [S.player.px, S.player.py].join())) force = true; // watch the agent play
     if (!force && (S.at || "").toLowerCase() === me.at.toLowerCase()) S.at = me.at; // the chain spells names right
-    if (force) {
+    // After a refused tx keep the player where they stand when the chain can
+    // still reach it: the next action walks there (paced), with no jump back.
+    const near = force === "soft" && S.at === me.at && !me.at && Math.max(Math.abs(Math.round(S.player.px) - me.x), Math.abs(Math.round(S.player.py) - me.y)) <= 120 && walkable(Math.round(S.player.px), Math.round(S.player.py));
+    if (force && !near) {
       S.at = me.at;
       Object.assign(S.player, me.at ? { px: me.ix, py: me.iy } : { px: me.x, py: me.y }, { vx: me.x, vy: me.y, path: [] });
       setScene();
@@ -259,6 +262,17 @@
   // The game key only sends when the chain will accept it; failed txs still pay fees.
   const canSend = () => me && sessionOk(me) && !me.agentLive && !S.paused && !keyLow(lastBalance);
   let lastBalance = null, ownerBusy = false, slainToday = 0;
+  const MOVES = new Set(["Walk", "GoHome", "Visit", "Join", "ClaimLand"]);
+  // When our last move was committed: the next block is at least this late, so
+  // the realm's walk budget is at least what we compute from it.
+  let lastSent = 0, flushTimer = 0, softFails = 0, walkRetry = 0;
+  const chebyshev = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  function walkWait(d) {
+    if (d <= 2) return 0;
+    if (d > 128) d = 128; // MaxWalk; longer trips are refused anyway
+    const need = Math.ceil((d - 2) / 6) * 1000 + 400; // whole seconds, plus a little slack
+    return Math.max(0, need - (Date.now() - lastSent));
+  }
 
   // Messages that (re)authorize this browser's key and pay for its fees.
   async function grantMsgs() {
@@ -331,6 +345,7 @@
     try {
       setMode("✍ " + waitText);
       await owner.sign(msgs);
+      if (msgs.some((m) => MOVES.has(m.func))) lastSent = Date.now();
     } finally {
       ownerBusy = false;
       document.querySelectorAll("#modal button").forEach((b) => { b.disabled = false; });
@@ -430,29 +445,55 @@
       await refresh(true);
       return;
     }
-    busy = true;
-    showMode();
-    const batch = queue.splice(0);
+    // The realm lets a villager walk 2 tiles plus 6 per whole second since
+    // their last move, timed by block. Sending a Walk too early fails the whole
+    // batch and snaps the player back, so wait until it fits, and never put two
+    // long walks in one tx (they share one block time).
+    const batch = [];
     const msgs = [];
-    let pos = reported;
-    for (const it of batch) {
+    let pos = reported, walked = false, wait = 0;
+    while (queue.length) {
+      const it = queue[0];
       if (!STAY_PUT.has(it.c.func) && (!pos || pos[0] !== it.x || pos[1] !== it.y)) {
+        const d = pos ? chebyshev(pos, [it.x, it.y]) : 0;
+        if (walked && d > 2) break; // next tx, after a pause
+        if (!walked && (wait = walkWait(d)) > 0) break;
         msgs.push(call("Walk", [it.x, it.y]));
         pos = [it.x, it.y];
+        walked = true;
       }
+      batch.push(queue.shift());
       msgs.push(it.c);
       if (it.c.func in ARRIVE) pos = ARRIVE[it.c.func](it.c.args);
     }
+    if (!batch.length) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, wait || 500); return; }
+    busy = true;
+    showMode();
     let failed = false;
     try {
       if (msgs.length) await signAndSend(sess, sessAddr, msgs);
+      walkRetry = 0;
+      if (walked || msgs.some((m) => MOVES.has(m.func))) lastSent = Date.now();
       reported = pos;
     } catch (e) {
+      // The chain times walks by its last block, which can lag a second or two
+      // behind us. The refusal came from the free simulation, so just try the
+      // same batch again shortly, without a jump back.
+      if (/too far to walk so quickly/.test(String((e && (e.log || e.message)) || e)) && walkRetry < 12) {
+        walkRetry++;
+        queue.unshift(...batch);
+        busy = false;
+        clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1200);
+        return;
+      }
+      walkRetry = 0;
       failed = true;
       toast(errText(e), true);
     }
     busy = false;
-    await refresh(failed);
+    // a refusal that keeps coming back means our spot is wrong: then trust the chain
+    softFails = failed ? softFails + 1 : 0;
+    await refresh(failed && (softFails > 2 ? true : "soft"));
     slainToday = queue.filter((it) => it.c.func === "DeepSlay").length; // the rest are counted by the chain now
     if (!failed) batch.forEach((it) => it.done && it.done());
     flush();
@@ -471,10 +512,11 @@
     walkOnly(x, y);
   }
   async function walkOnly(x, y) {
+    if (reported && walkWait(chebyshev(reported, [x, y])) > 0) return; // too soon: idleReport tries again
     busy = true;
     // On failure, do not retry this spot: every failed tx still pays a fee.
     // The next action walks again from wherever the chain says we are.
-    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); } catch { /* too fast or blocked */ }
+    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); lastSent = Date.now(); } catch { /* too fast or blocked */ }
     reported = [x, y];
     busy = false;
     flush();

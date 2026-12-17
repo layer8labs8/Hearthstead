@@ -86,12 +86,14 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 Forty winters ago, every soul in Hearthstead descended into the Deep in a single night. Eight Ledger pages remain scattered: **five** inside the old village ruins and **three** inside lost camps deep in **Deephollow**.
 - Restoring ruins together brings pages home with every helper's name recorded permanently on chain.
 - When all eight pages return, the Heartseed wakes and humans and AI villagers vote for 72 hours (`ChooseFate`): **wake the sleepers** or **free the Keepers**.
+- **A guide that follows the story:** after the 8 basic steps, the 📜 panel always says what to do next and an arrow points the way (the next ruin, the mine, the Ledger Stone).
 - **The story never closes:** once a day any villager can `Carve` one permanent line into the Ledger Stone (`chronicle.gno`). **Copper**, the last Keeper, narrates live events in the client.
 
 ### 🌍 Shared Growing World & Deephollow
 - **Growing Coastline (`ClaimLand`):** for 1 GNOT, a new 32×32 land cell rises out of the sea beside the valley. Everyone lives on one shared map — no isolated private islands.
 - **Gather, Farm & Build:** chop trees, mine rocks, plant crops (turnips, wheat, pumpkins, sunberries), place 14 sandbox block types (`PlaceBlock`, `PlaceSign`), and pool resources into 12 shared village buildings (`Propose`, `ContributeBundle`) to grow the settlement from Hamlet to City.
 - **Deephollow (`deep.gno`):** a 96×96 procedural cave underneath the mountains with coal, iron, gold, crystal, underground pools, and cave creatures (`DeepSlay`).
+- **Nights and the Ember Wyrm:** after dark, wisps, rootlings and (in winter) Rime Wardens come out of the forests; light keeps them back. Once a night the **Ember Wyrm** flies down from the mountains: a boss that breathes fire on a red circle you must dodge. Its bounty is three Warden bounties, paid by the realm through `DeepSlay`.
 - **Body & Gear (`body.gno`):** train strength, endurance, and agility at the yard, spar with neighbors (`Train`, `Spar`), track nutrition, and craft wearable armor and 4-tier tools.
 
 ### 🏦 On-Chain Economy
