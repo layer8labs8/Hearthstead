@@ -258,7 +258,7 @@ function setScene() {
   on('#bar [data-act="plant"]', atHome()); on('#bar [data-act="plot"]', atHome()); on('#bar [data-act="depot"]', atHome());
   on('#bar [data-act="blocks"]', !ISLE || atHome());
   const sail = document.querySelector('#bar [data-act="sail"]');
-  if (sail) sail.innerHTML = "🏕️ Home <kbd>H</kbd>";
+  if (sail) sail.innerHTML = atHome() ? "🏘️ Village <kbd>H</kbd>" : "🏕️ Home <kbd>H</kbd>";
 }
 function countNear(k, x, y, r) { return S.buildings.filter((b) => b.kind === k && dist(b.x, b.y, x, y) <= r).length; }
 function walkable(x, y) {
@@ -681,6 +681,7 @@ addEventListener("keydown", (e) => {
   if (k === "b") openBuild();
   if (k === "p" && atHome()) openSeeds();
   if (k === "h") sail();
+  if (k === "n") toggleNight();
   if (k === "i" && atHome()) openDepot();
   if (k === "l" && atHome()) startPlot();
   if (k === "c") openCreator(false);
@@ -943,6 +944,7 @@ function openChat() {
 function sail() {
   if (!S.player) return;
   if (!myLand()) { openClaim(); return; }
+  if (atHome()) { goVillage(); return; } // H at home takes you back to the village
   run("goHome");
 }
 // Back to the village square on foot (H takes you home; the minimap also walks you anywhere).
@@ -2083,7 +2085,7 @@ function updateHUD(tMs) {
   const d = new Date(now);
   $("#clock").innerHTML = `<b>${LEVEL_NAMES[S.level]}</b> · 👥 ${population()}<br>${SEASONS[season]} (${fmtDur(left)} left) · ${["☀️ clear", "🌧️ rain", "❄️ snow"][currentWeather]}<br>${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
   const rx = Math.round(p.px), ry = Math.round(p.py);
-  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · click the map to go there · <kbd>1-9</kbd> build · wheel zoom`;
+  $("#hint").innerHTML = `📍 ${rx},${ry} ${D.world.terrainNames[terrainAt(rx, ry)]} · <kbd>WASD</kbd> walk · <kbd>H</kbd> ${atHome() ? "village" : "home"} · click the map to go there · <kbd>1-9</kbd> build · wheel zoom`;
   if (ISLE) {
     const is = ISLE, cap = ISL.depotCap[is.depotLevel];
     $("#hint").innerHTML = `🏝️ ${atHome() ? "Your island" : S.at + "'s island"} · 📍 ${rx},${ry} · 📦 ${stored(is)}/${cap} · ${is.plots.length}/${maxPlots()} plots · <kbd>H</kbd> sail · click to act`;

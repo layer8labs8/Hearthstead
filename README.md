@@ -72,7 +72,7 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 | `X` | Enter / leave Deephollow cave | `J` | The Ledger of the Lost |
 | `M` | Town Hall, AMM Market & Bank | `U` | Body, skills, food & gear |
 | `B` | Propose a village building | `R` | Crafting & 4-tier tools |
-| `H` | Go to your claimed land / camp | `L` / `P` | Buy soil plot / plant seeds |
+| `H` | Go to your land; at home, back to the village | `L` / `P` | Buy soil plot / plant seeds |
 | `C` / `T` | Wardrobe / village chat | `Q` / `K` | Daily tasks / leaderboard |
 | `[` `]` / `+` `-` | Rotate camera / zoom | `N` | Preview day or night |
 
