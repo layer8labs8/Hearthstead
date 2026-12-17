@@ -516,8 +516,15 @@
     busy = true;
     // On failure, do not retry this spot: every failed tx still pays a fee.
     // The next action walks again from wherever the chain says we are.
-    try { await signAndSend(sess, sessAddr, [call("Walk", [x, y])]); lastSent = Date.now(); } catch { /* too fast or blocked */ }
-    reported = [x, y];
+    try {
+      await signAndSend(sess, sessAddr, [call("Walk", [x, y])]);
+      lastSent = Date.now();
+      reported = [x, y];
+    } catch (e) {
+      // too soon for the chain's clock: the free simulation said no, try again shortly
+      if (/too far to walk so quickly/.test(String((e && (e.log || e.message)) || e))) stillSince = performance.now() - IDLE_REPORT_MS + 1500;
+      else reported = [x, y]; // blocked: do not pay for the same refusal again
+    }
     busy = false;
     flush();
   }
@@ -672,6 +679,8 @@
       if (!editsStr) return;
       enqueue(call("DeepEdit", [editsStr]));
     },
+    // The player jumped (the village shortcut): tell the chain soon, not after 20 s.
+    reportSoon() { stillSince = performance.now() - IDLE_REPORT_MS + 1000; },
     deepSlay(mobKind) {
       // The realm pays at most 15 bounties a day; past that DeepSlay fails and
       // would take the rest of its batch down with it.

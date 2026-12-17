@@ -952,6 +952,17 @@ function goVillage() {
   if (!S.player) return;
   const [x, y] = (window.HSStory && window.HSStory.LEDGER_TILE) || [64, 66];
   if (dist(Math.round(S.player.px), Math.round(S.player.py), x, y) <= 3) { toast("You are in the village square."); return; }
+  // Like H takes you home, this takes you straight to the square. On chain it
+  // is a normal Walk, sent as soon as the realm's walking pace allows it
+  // (at most 128 tiles in one go; farther away you walk part of the way).
+  const far = dist(Math.round(S.player.px), Math.round(S.player.py), x, y);
+  if (!LIVE || far <= 120) {
+    S.player.px = x; S.player.py = y + 1; S.player.path = []; pending = null;
+    toast("🏘️ Back in the village square.");
+    if (window.HSSfx) window.HSSfx.play("door");
+    if (LIVE && window.HSChain.reportSoon) window.HSChain.reportSoon();
+    return;
+  }
   const path = findPath(Math.round(S.player.px), Math.round(S.player.py), (px, py) => dist(px, py, x, y) <= 2, 20000);
   if (path) { S.player.path = path; pending = null; toast("Walking back to the village…"); return; }
   // Land that rose from the sea can sit across a channel: the ferry goes
