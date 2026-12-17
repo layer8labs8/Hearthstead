@@ -1106,7 +1106,7 @@ function fmtDur(ms) {
 let last = performance.now();
 function update(dt) {
   const p = S.player;
-  if (!p) return;
+  if (!p) { updateVillagers(dt); return; } // watching without a villager: the village still moves
   let kx = 0, ky = 0;
   if (keys.has("arrowleft") || keys.has("a")) kx -= 1;
   if (keys.has("arrowright") || keys.has("d")) kx += 1;
@@ -1147,8 +1147,16 @@ function update(dt) {
   }
   p.px = Math.max(0, Math.min(W - 1, p.px));
   p.py = Math.max(0, Math.min(H - 1, p.py));
+  updateVillagers(dt);
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i];
+    if (performance.now() - f.t0 > f.life) { fx.splice(i, 1); continue; }
+    if (f.kind === "chip") { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 9 * dt; }
+  }
+}
 
-  // villagers wander around the plaza
+// villagers wander around the plaza
+function updateVillagers(dt) {
   const now = Date.now();
   for (const n of S.npcs) {
     if ((n.at || "") !== (S.at || "")) continue;
@@ -1179,14 +1187,9 @@ function update(dt) {
         n.next = now + 3000 + Math.random() * 6000;
         const gx = 63 + Math.floor(Math.random() * 7) - 3, gy = 65 + Math.floor(Math.random() * 7) - 3;
         if (walkable(gx, gy)) n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 400) || [];
-        if (Math.random() < 0.15) n.say = { text: ["Lovely day!", "Need more stone...", "The well is so close", "Anyone fishing?", "Hello!"][Math.floor(Math.random() * 5)], until: now + 3500 };
+        if (Math.random() < 0.15) n.say = n.keeper && window.HSBots ? { text: window.HSBots.keeperLine(), until: now + 5500 } : { text: ["Lovely day!", "Need more stone...", "The well is so close", "Anyone fishing?", "Hello!"][Math.floor(Math.random() * 5)], until: now + 3500 };
       }
     }
-  }
-  for (let i = fx.length - 1; i >= 0; i--) {
-    const f = fx[i];
-    if (performance.now() - f.t0 > f.life) { fx.splice(i, 1); continue; }
-    if (f.kind === "chip") { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 9 * dt; }
   }
 }
 
@@ -1863,7 +1866,7 @@ function renderScene(tMs) {
         if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
         if (po && po.extra) po.extra(cx, Y, px);
       }
-      nameTag((v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
+      nameTag((v.keeper ? "⚙️ " : v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
       if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
   }

@@ -35,7 +35,15 @@
   const SESSION_LOW = NET.low || 3000000;     // top up below this
   const POLL_MS = 2500;
   const IDLE_REPORT_MS = 20000;
-  const MAINNET_LANDS = 2;            // see landOpen()       // tell the chain where you stopped (each report is a paid tx)
+  const MAINNET_LANDS = 2;            // see landOpen()
+  const KEEPERS_UNTIL = 8;            // real villagers in view before the Keepers step aside
+  const KEEPERS = [
+    { name: "Keeper Copper", x: 63, y: 64, look: { skin: 4, hair: 0, hairColor: 5, shirt: 6, pants: 2, hat: 0, gloves: 1, tool: 1 }, job: "wood" },
+    { name: "Keeper Tin", x: 66, y: 65, look: { skin: 3, hair: 2, hairColor: 3, shirt: 2, pants: 4, hat: 3, gloves: 0, tool: 3 }, job: "farm" },
+    { name: "Keeper Brass", x: 62, y: 67, look: { skin: 2, hair: 4, hairColor: 1, shirt: 4, pants: 6, hat: 1, gloves: 1, tool: 2 }, job: "stone" },
+    { name: "Keeper Glass", x: 65, y: 67, look: { skin: 1, hair: 3, hairColor: 2, shirt: 7, pants: 1, hat: 2, gloves: 0, tool: 0 }, job: "wander" },
+  ];
+  const keeper = (k) => ({ name: k.name, keeper: true, job: k.job, px: k.x, py: k.y, path: [], look: { ...k.look }, worn: [0, 0, 0], next: Date.now() + 1500 + Math.random() * 3000, say: null });       // tell the chain where you stopped (each report is a paid tx)
 
   let provider, owner, sess, sessAddr, me = null;
   let queue = [], busy = false, reported = null, stillSince = 0, lastSessionCheck = 0;
@@ -194,6 +202,10 @@
       if (v.say && (!n.say || n.say.text !== v.say)) n.say = { text: v.say, until: Date.now() + 6000 };
       return n;
     });
+    // The Keepers, the village's copper helpers from the story, tend the square
+    // while few people are around. They live only in this browser: they are not
+    // villagers on chain, are never counted as players, and carry a ⚙️ tag.
+    if (live.villagers.length < KEEPERS_UNTIL) S.npcs.push(...KEEPERS.map((k) => old.get(k.name) || keeper(k)));
     if (!me) return;
     const mine = live.villagers.find((v) => v.name === me.name);
     S.home = live.isle;

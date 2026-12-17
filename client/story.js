@@ -21,7 +21,7 @@
   // A Keeper (an AI villager) remembers something when a page comes home.
   function keeperSpeak(i) {
     const line = ST.pages[i].keeper;
-    const keepers = S.npcs.filter((n) => n.ai || (!LIVE && NPC_NAMES.indexOf(n.name) % 3 === 1));
+    const keepers = S.npcs.filter((n) => n.keeper || n.ai || (!LIVE && NPC_NAMES.indexOf(n.name) % 3 === 1));
     const k = keepers[i % Math.max(1, keepers.length)];
     if (k) k.say = { text: line, until: Date.now() + 9000 };
     toast("🤖 A Keeper remembers: \"" + line + "\"");

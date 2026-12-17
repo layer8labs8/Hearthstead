@@ -192,7 +192,7 @@
     let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return [h % 200, (h >> 8) % 200, (h >> 16) % 200];
   }
-  const partners = () => S.npcs.filter((n) => (n.at || "") === "" && (LIVE ? atYard(Math.round(n.px), Math.round(n.py)) : true));
+  const partners = () => S.npcs.filter((n) => !n.keeper && (n.at || "") === "" && (LIVE ? atYard(Math.round(n.px), Math.round(n.py)) : true));
   Object.assign(Actions, {
     train(s) {
       const now = Date.now();

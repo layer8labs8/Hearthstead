@@ -46,7 +46,7 @@
   // Called when an idle villager is ready for something new; returns true if
   // it found them work (otherwise they wander the plaza as before).
   window.npcWork = function (n, now) {
-    if (LIVE || n.goal || n.ai) return false;
+    if ((LIVE && !n.keeper) || n.goal || n.ai) return false;
     if (!spots) findSpots();
     if (!n.job) n.job = JOBS[S.npcs.indexOf(n) % JOBS.length];
     const job = n.job, w = n.work;
@@ -60,7 +60,7 @@
       return true;
     }
     if (w && w.phase === "work") {
-      if (Math.random() < 0.3) n.say = { text: SAY[job][Math.floor(Math.random() * SAY[job].length)], until: now + 3500 };
+      if (Math.random() < 0.3) n.say = { text: n.keeper ? keeperLine() : SAY[job][Math.floor(Math.random() * SAY[job].length)], until: now + (n.keeper ? 5500 : 3500) };
       n.work = null;
       n.next = now + 1500 + Math.random() * 3000;
       return Math.random() < 0.75; // a short rest, then back to work (or a stroll)
@@ -77,5 +77,19 @@
     n.next = now + 300;
     return true;
   };
-  window.HSBots = { reset: () => { spots = null; }, spots: () => spots };
+  // What a Keeper says: the story, and a hint at what the village needs now.
+  const KEEPER_SAY = [
+    "Forty winters. I counted every one.",
+    "The hearth must not go out.",
+    "Bring the pages home. The stone remembers.",
+    "They went down with lanterns and bread.",
+    "Press J at the Ledger Stone to read it.",
+    "Night is coming. Keep a torch lit.",
+  ];
+  function keeperLine() {
+    const site = S.sites.find((s) => s.ruin) || null;
+    if (site && Math.random() < 0.45 && window.HSStory) return window.HSStory.ruinPlace(site.ruin - 1) + " needs wood and stone.";
+    return KEEPER_SAY[Math.floor(Math.random() * KEEPER_SAY.length)];
+  }
+  window.HSBots = { reset: () => { spots = null; }, spots: () => spots, keeperLine };
 })();
