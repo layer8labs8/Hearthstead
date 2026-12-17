@@ -34,7 +34,8 @@
   const SESSION_FUND = NET.fund || 10000000; // ugnot sent to the game key for fees and storage (a few hundred actions)
   const SESSION_LOW = NET.low || 3000000;     // top up below this
   const POLL_MS = 2500;
-  const IDLE_REPORT_MS = 20000;       // tell the chain where you stopped (each report is a paid tx)
+  const IDLE_REPORT_MS = 20000;
+  const MAINNET_LANDS = 2;            // see landOpen()       // tell the chain where you stopped (each report is a paid tx)
 
   let provider, owner, sess, sessAddr, me = null;
   let queue = [], busy = false, reported = null, stillSince = 0, lastSessionCheck = 0;
@@ -609,7 +610,11 @@
       toast("Walking to " + name + "'s camp…");
     },
     // Claiming land pays 1 GNOT from your own wallet, so it is signed there.
+    // The realm's whole-world map page (:world) breaks once a third piece of
+    // land rises, so on mainnet the client stops offering land at two.
+    landOpen() { return NET !== NETWORKS.mainnet || (S.land || []).length < MAINNET_LANDS; },
     async claimLand() {
+      if (!this.landOpen()) { toast("New land is closed for now.", true); return; }
       try {
         await ownerSign([{ ...call("ClaimLand", []), coins: ISL.price + "ugnot" }], "approve claiming your land in your wallet");
         toast("🌊 Your land is rising from the sea…");

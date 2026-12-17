@@ -1,5 +1,7 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4ecd8; font: 15px/1.35 "Pixelify Sans", ui-monospace, Consolas, monospace; }
+/* the pixel font joins some letter pairs into one glyph; keep every letter apart */
+*, *::before, *::after { font-variant-ligatures: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4ecd8; font: 15px/1.35 "Pixelify Sans", ui-monospace, Consolas, monospace; font-variant-ligatures: none; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: pointer; }
 .hidden { display: none !important; }
 .panel { background: rgba(28, 22, 16, .88); border: 2px solid #6b4f2a; box-shadow: 0 0 0 2px #1a120a, 0 6px 18px rgba(0,0,0,.45); border-radius: 4px; }

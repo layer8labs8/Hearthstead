@@ -16,7 +16,9 @@
 :root { --bg: #15110c; --panel: #221a12; --line: #4a3520; --text: #f4ecd8; --dim: #c9b9a0; --gold: #e8b84a; --green: #6fbf4a; --sky: #81d4fa; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 "Pixelify Sans", ui-monospace, Consolas, monospace; }
+/* the pixel font joins some letter pairs into one glyph; keep every letter apart */
+*, *::before, *::after { font-variant-ligatures: none; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 "Pixelify Sans", ui-monospace, Consolas, monospace; font-variant-ligatures: none; }
 a { color: var(--gold); }
 img { max-width: 100%; display: block; }
 .wrap { width: min(1120px, 92vw); margin: 0 auto; }

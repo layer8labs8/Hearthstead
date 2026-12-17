@@ -240,6 +240,8 @@ function buildingAt(x, y) {
 }
 function siteAt(x, y) { return ISLE ? undefined : S.sites.find((b) => b.x === x && b.y === y); }
 function plotAt(x, y) { return (S.home && S.home.plots.find((p) => p.x === x && p.y === y)) || (S.farms || []).find((p) => p.x === x && p.y === y); }
+// On mainnet new land closes at two claims (see HSChain.landOpen).
+const landClosed = () => LIVE && !!window.HSChain && !!window.HSChain.landOpen && !window.HSChain.landOpen();
 const myLand = () => S.player ? window.HSLand.camps().find((c) => c.owner === S.player.name) : undefined;
 const campAt = (x, y) => window.HSLand.camps().find((c) => c.x === x && c.y === y);
 // atHome: you stand on your own land.
@@ -972,6 +974,11 @@ function goVillage() {
   toast("⛵ No road from here: the ferry takes you back to the village…");
 }
 function openClaim() {
+  if (landClosed()) {
+    openModal(`<h2>🌊 New land is closed for now</h2><p>The first pieces of land have already risen from the sea, and no more can be claimed on this realm for now. You can still farm and build in the shared valley, help the ruins, go down to Deephollow, and visit your neighbours' land.</p><div class="actions"><button id="cancel" class="accent">OK</button></div>`);
+    $("#cancel").onclick = closeModal;
+    return;
+  }
   const price = ISL.price / 1e6;
   openModal(`<h2>🌊 Claim your land</h2><p>The island grows with its people. Claim land and a new ${ISL.cell}×${ISL.cell} piece of it rises from the sea, with grass, trees and hills of its own. It is yours to farm and build on, and your camp stands in the middle: a tent to sleep in and a chest for your harvest.</p>
     <p>Land costs <b>${price} GNOT</b>${LIVE ? ", paid from your wallet to the village. It also adds 50 gold to the town treasury." : ". In this demo it is free."}</p>

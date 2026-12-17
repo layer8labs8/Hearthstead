@@ -79,7 +79,12 @@ const call = (func, ...args) => ({ func, args });
 async function look() {
   return JSON.parse(await provider.getRenderOutput(REALM, "api/live/" + WHO));
 }
+// Calls an agent never makes, whatever its brain says: they spend GNOT or
+// grow the shared map, which is for the people who own the villagers.
+const NEVER = new Set(["ClaimLand", "BuyGold", "BuyToken"]);
 async function act(calls) {
+  calls = calls.filter((c) => !NEVER.has(c.func) || (log("skipped " + c.func + ": agents never do that"), false));
+  if (!calls.length) return;
   const tx = {
     messages: calls.map((c) => ({
       type_url: "/vm.m_call",
