@@ -1866,7 +1866,8 @@ function renderScene(tMs) {
         if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
         if (po && po.extra) po.extra(cx, Y, px);
       }
-      nameTag((v.keeper ? "⚙️ " : v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer);
+      pp.tag = [(v.keeper ? "⚙️ " : v.ai || (!LIVE && !pp.isPlayer && NPC_NAMES.indexOf(v.name) % 3 === 1) ? "🤖 " : "") + v.name, cx, Y - 2, pp.isPlayer];
+      nameTag(...pp.tag);
       if (v.say && now < v.say.until) bubble(v.say.text, cx, Y - 14);
     }
   }
@@ -1888,7 +1889,7 @@ function renderScene(tMs) {
       if (faceFlip(v.face)) { ctx.save(); ctx.translate(X + ts, Y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, ts, ts); ctx.restore(); } else ctx.drawImage(img, X, Y, ts, ts);
     }
     ctx.globalAlpha = 1;
-    nameTag(v.name, cx, Y - 2, pp.isPlayer);
+    if (pp.tag) nameTag(...pp.tag); // the same label in the same place, so it does not double
   }
 
   // effects
