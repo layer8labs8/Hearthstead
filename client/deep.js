@@ -148,7 +148,7 @@
     table.forEach(([r, n]) => give(r, n));
     if (k === B.GOLD) p.rep += 2;
     if (k === B.CRYSTAL) { p.rep += 5; sfx("coin"); }
-    if (table.length) float(x, y, table.map(([r, n]) => "+" + n + (r === "iron" ? " ⚙️" : RES_ICON[r])).join(" "), k === B.CRYSTAL ? "#9ff2ff" : "#ffe9a8");
+    if (table.length) float(x, y, table.map(([r, n]) => "+" + n + " " + (r === "iron" ? "⚙️" : ["🪵", "🪨", "🍞", "🪙"][r])).join(" "), k === B.CRYSTAL ? "#9ff2ff" : "#ffe9a8");
   }
   function place(x, y, k) {
     if (Math.hypot(x - pl.x, y - pl.y) > 3.2) { toast("Move closer to place there.", true); return; }

@@ -217,7 +217,7 @@
     craftGear(g) {
       const p = me(), spec = B.gear[g];
       if (p.gear & (1 << g)) throw new Error("You already have a " + spec.name + ".");
-      if (spec.cost.some((c, r) => p.res[r] < c) || (p.iron || 0) < spec.iron) throw new Error("A " + spec.name + " needs " + costText(spec) + ".");
+      if (spec.cost.some((c, r) => p.res[r] < c) || (p.iron || 0) < spec.iron) throw new Error("A " + spec.name + " needs " + spec.cost.map((c, r) => c ? c + " " + RES_NAMES[r] : "").filter(Boolean).concat(spec.iron ? [spec.iron + " iron"] : []).join(", ") + ".");
       spec.cost.forEach((c, r) => { p.res[r] -= c; });
       p.iron -= spec.iron;
       p.gear |= 1 << g;
