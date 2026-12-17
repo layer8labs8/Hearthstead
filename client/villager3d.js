@@ -280,11 +280,14 @@ function act(who, name, args) {
 // the same as an empty one. The player (and previews, which pass opt) always
 // render fresh.
 const BUDGET = 4;
-let budget = BUDGET;
+let budget = BUDGET, built = 0;
 function draw(g, who, cx, cy, ts, opt) {
   if (!parts) return null;
   const hot = !!opt;
   opt = opt || {};
+  // Building a body is the slow part: at most two new ones per frame (the 2D
+  // sprite stands in meanwhile), so a crowd arriving does not freeze the game.
+  if (!hot && !insts.get(who)) { if (built >= 2) return null; built++; }
   const it = instFor(who), now = performance.now();
   const mx = who.px - it.px, my = who.py - it.py;
   if (Math.abs(mx) + Math.abs(my) > 0.002) it.dir = [mx, my];
@@ -326,5 +329,5 @@ function draw(g, who, cx, cy, ts, opt) {
   return Math.round(cy - Math.cos(PITCH) * ts * HEIGHT) - 3;
 }
 
-window.HS3D = { draw, act, ready: () => !!parts, frame: () => { budget = BUDGET; } };
+window.HS3D = { draw, act, ready: () => !!parts, frame: () => { budget = BUDGET; built = 0; } };
 boot().catch((e) => console.error("3D villagers failed to load", e));

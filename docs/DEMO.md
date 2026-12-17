@@ -12,7 +12,7 @@ Timed for `docs/hearthstead-demo-master.mp4` (read at a natural, relaxed pace ~1
 > **Voiceover:** *"A living village built inside a single Gno.land realm. Every tree, house, ledger page, and coin lives on chain—while you explore a shared 3D valley."*
 
 ### `0:16–0:30` · 3D Creator & 1-Signature Play
-- **Visual:** Rotating 3D villager customization (straw hat, ranger hood, outfits, gloves) → Wallet modal with Adena, Onyx faucet, and 3-day session key approval (`AuthorizeSession`).
+- **Visual:** Rotating 3D villager customization (straw hat, ranger hood, outfits, gloves) → Wallet modal with Adena and the 3-day game key approval (`AuthorizeSession`).
 > **Voiceover:** *"Customize your villager in real-time 3D, then connect Adena and approve just one transaction. That authorizes a browser game key for three days—so you play smoothly without wallet popups."*
 
 ### `0:30–0:50` · Gather, Build Walls & Dynamic Night
@@ -29,14 +29,15 @@ Timed for `docs/hearthstead-demo-master.mp4` (read at a natural, relaxed pace ~1
 
 ### `1:22–1:36` · Pure Gno Under the Hood & Outro
 - **Visual:** Live animated on-chain SVG rendered directly by `Render()` inside `gnoweb` (`era4-city-festival.svg`) → Closing CTA card with Play URL, GitHub repo, Onyx realm, and `gno test ./r/hearthstead` PASS.
-> **Voiceover:** *"The entire game is pure Gno zero point nine with zero external dependencies—even rendering animated SVG directly inside gnoweb. Play Hearthstead today on Gno.land Onyx testnet."*
+> **Voiceover:** *"The entire game is pure Gno zero point nine with zero external dependencies—even rendering animated SVG directly inside gnoweb. Play Hearthstead today on Gno.land."*
 
 ---
 
 ## ✅ Submission Checklist
 - [x] `gno test ./r/hearthstead` passes.
 - [x] Realm live on Onyx: `gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead`.
-- [x] Web client live on GitHub Pages with Adena, Onyx faucet, and support links.
+- [x] Web client live on GitHub Pages with Adena and support links (faucet link on testnet).
+- [x] Realm live on mainnet: gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead
 - [x] 100% Quaternius CC0 + procedural Three.js 3D assets (zero unused packs).
 - [x] Public repository with showcase README and 1280×720 screenshots.
 - [x] HD 1280×720 demo video recorded & edited (`docs/hearthstead-demo-master.mp4`).

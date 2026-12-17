@@ -19,8 +19,9 @@
       faucet: "https://faucet.gno.land", fund: 10000000, low: 3000000,
     },
     mainnet: {
-      // Real GNOT. Measured actions use 14-21M gas; the minimum price is 1 ugnot
-      // per 1,000 gas, so 40M gas needs 40,000 ugnot and we pay 50,000 (0.05 GNOT).
+      // Real GNOT. Each tx is simulated first and pays for the gas it uses
+      // (actions use 10-21M gas at 1 ugnot per 1,000: about 0.015-0.025 GNOT).
+      // gasWanted/gasFee are only the fallback when simulation cannot run.
       name: "Gno.land", chainId: "gnoland-1", rpc: "https://rpc.gno.land:443",
       realm: "gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead", gasWanted: 40000000, gasFee: 50000,
       fund: 5000000, low: 1500000,
@@ -30,10 +31,10 @@
   const FAUCET_LINK = NET.faucet ? ` · 💧 <a href="${NET.faucet}" target="_blank" rel="noopener">${NET.name} faucet</a>` : "";
   const WALLET_LINKS = `<p class="wallet-links">👛 <a href="https://adena.app" target="_blank" rel="noopener">Adena wallet</a>${FAUCET_LINK} · ✉️ <a href="mailto:layer8labs8@gmail.com">Support</a></p>`;
   const SESSION_HOURS = 72;           // one approval lasts 3 days
-  const SESSION_FUND = NET.fund || 10000000; // ugnot sent to the game key for fees and storage (~100 actions)
+  const SESSION_FUND = NET.fund || 10000000; // ugnot sent to the game key for fees and storage (a few hundred actions)
   const SESSION_LOW = NET.low || 3000000;     // top up below this
   const POLL_MS = 2500;
-  const IDLE_REPORT_MS = 3000;        // tell the chain where you stopped
+  const IDLE_REPORT_MS = 20000;       // tell the chain where you stopped (each report is a paid tx)
 
   let provider, owner, sess, sessAddr, me = null;
   let queue = [], busy = false, reported = null, stillSince = 0, lastSessionCheck = 0;
@@ -49,14 +50,32 @@
     if (m.send) return { type: "/bank.MsgSend", value: { from_address: from, to_address: m.to, amount: m.amount } };
     return { type: "/vm.m_call", value: { caller: from, send: m.coins || "", pkg_path: NET.realm, func: m.func, args: m.args } };
   }
+  // The chain keeps the whole fee, even unused gas, so each tx is simulated
+  // first and pays for the gas it really needs (about 0.015-0.025 GNOT on
+  // mainnet). A tx the realm would refuse is not sent at all: no fee for it.
   async function signAndSend(wallet, from, msgs) {
-    const tx = { messages: msgs.map((m) => toProto(m, from)), fee: { gas_wanted: BigInt(NET.gasWanted), gas_fee: NET.gasFee + "ugnot" }, memo: "", signatures: [] };
-    const signed = await wallet.signTransaction(tx, GnoLib.decodeTxMessages);
+    const build = (gas, fee) => ({ messages: msgs.map((m) => toProto(m, from)), fee: { gas_wanted: BigInt(gas), gas_fee: fee + "ugnot" }, memo: "", signatures: [] });
+    let gas = NET.gasWanted, fee = NET.gasFee;
+    try {
+      const used = Number(await wallet.estimateGas(await wallet.signTransaction(build(gas, fee), GnoLib.decodeTxMessages)));
+      if (used > 0) {
+        gas = Math.ceil(used * 1.3);
+        fee = Math.ceil(gas * 1.2 / 1000); // minimum price is 1 ugnot per 1,000 gas; 20% headroom
+      }
+    } catch (e) {
+      // The chain answered and said no: do not send. Only a network failure falls back.
+      if ((e && e.log) || (/panic|abort|error|insufficient/i.test(String((e && e.message) || e)) && !/fetch|network|timeout/i.test(String(e && e.message)))) throw e;
+      // the simulation itself could not run: send with the safe default
+    }
+    const signed = await wallet.signTransaction(build(gas, fee), GnoLib.decodeTxMessages);
     return wallet.sendTransaction(signed, GnoLib.TransactionEndpoint.BROADCAST_TX_COMMIT);
   }
   // The realm's panic message, without the VM's stack trace.
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function errText(e) {
     const log = String((e && (e.log || e.message)) || e);
+    if (!(e && e.log) && /reject|denied|cancel/i.test(log)) return "You cancelled it in the wallet.";
+    if (/insufficient (coins|funds)/i.test(log)) return "Not enough GNOT for this. Add a little to your wallet (or refund the game key) and try again.";
     const m = log.match(/panic: ([^\n]+)/) || log.match(/Data: [^\n]*?"([^"\n]{3,})"/) || log.match(/^([^\n]{3,200})/);
     return m ? m[1].replace(/\\n.*/, "").trim() : "The transaction failed.";
   }
@@ -80,7 +99,7 @@
     const days = Math.floor(left / 86400000), hours = Math.floor(left / 3600000) % 24;
     const text = me.agentLive
       ? "🤖 an AI agent is playing " + me.name + " · " + NET.name + " · " + (days ? days + "d " : "") + hours + "h left "
-      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left <= 0 ? " · no key " : me.session === sessAddr ? " · game key " + (days ? days + "d " : "") + hours + "h left " : " · game key is in another browser ");
+      : (busy || queue.length ? "⏳ saving · " : "✓ on chain · ") + NET.name + " · " + me.name + (left <= 0 ? " · no key " : me.session === sessAddr ? " · game key " + (days ? days + "d " : "") + hours + "h left" + (lastBalance !== null ? ", " + (lastBalance / 1e6).toFixed(2) + " GNOT " : " ") : " · game key is in another browser ");
     // Update in place: rebuilding the button on every poll would swallow clicks.
     if (!modeText || !el.contains(modeText)) { el.textContent = ""; modeText = document.createTextNode(""); el.appendChild(modeText); }
     if (modeText.nodeValue !== text) modeText.nodeValue = text;
@@ -89,8 +108,8 @@
       if (!revokeBtn) {
         revokeBtn = document.createElement("button");
         revokeBtn.className = "mini";
-        revokeBtn.textContent = "revoke";
-        revokeBtn.title = "Revoke this browser's game key on chain";
+        revokeBtn.textContent = "end & refund";
+        revokeBtn.title = "Ends this browser's game key and sends its leftover GNOT back to your wallet";
         revokeBtn.onclick = () => window.HSChain.revoke();
       }
       el.appendChild(revokeBtn);
@@ -125,7 +144,11 @@
   }
 
   async function fetchLive() {
-    const out = await provider.getRenderOutput(NET.realm, "api/live/" + owner.address);
+    // A hung RPC call must not stop updates for good.
+    const out = await Promise.race([
+      provider.getRenderOutput(NET.realm, "api/live/" + owner.address),
+      new Promise((_, no) => setTimeout(() => no(new Error("the network is slow to answer")), 10000)),
+    ]);
     return JSON.parse(out);
   }
 
@@ -207,8 +230,9 @@
     if (S.at === me.at) reported = me.at ? [me.ix, me.iy] : [me.x, me.y];
   }
 
+  let pollFails = 0;
   async function refresh(force) {
-    try { apply(await fetchLive(), force); } catch (e) { setMode("⚠ cannot reach " + NET.name + ": " + errText(e)); return; }
+    try { apply(await fetchLive(), force); pollFails = 0; } catch (e) { pollFails++; setMode("⚠ cannot reach " + NET.name + ": " + errText(e)); return; }
     showMode();
   }
 
@@ -325,7 +349,7 @@
       };
       return;
     }
-    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and sends a little GNOT to the game key for network fees.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p>${WALLET_LINKS}<div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
+    openModal(`<h2>🔑 Start playing</h2><p>Approve one transaction in your wallet. It lets this browser play as <b>${me.name}</b> for ${SESSION_HOURS / 24} days without asking again, and tops up a game key in this browser with ${SESSION_FUND / 1e6} GNOT if it is low; the key pays the network fees (about 0.02 GNOT per action). Press <b>end &amp; refund</b> any time to get the rest back.</p><p>The game key cannot send your gold or items anywhere; only your own wallet can.</p>${WALLET_LINKS}<div class="err" id="err"></div><div class="actions"><button id="go">Approve</button></div>`);
     document.querySelector("#go").onclick = async () => {
       try { await ownerSign(await grantMsgs(), "approve the game key in your wallet"); closeModal(); toast("You are playing on chain. No more popups."); }
       catch (e) { document.querySelector("#err").textContent = errText(e); }
@@ -457,22 +481,15 @@
   }
 
   async function poll() {
+    // A hidden tab asks nothing; errors back off up to 20 s.
+    if (document.hidden) { setTimeout(poll, POLL_MS); return; }
     if (!busy && !queue.length) await refresh(false);
     if (me && Date.now() - lastSessionCheck > 60000) {
       lastSessionCheck = Date.now();
       lastBalance = await sessionBalance();
       if (!me.agentLive && (!sessionOk(me) || keyLow(lastBalance)) && !ownerBusy && document.querySelector("#modal").classList.contains("hidden")) askToStart();
     }
-    setTimeout(poll, POLL_MS);
-  }
-
-  // False only when the chain answers that the realm does not exist (yet).
-  async function realmLive() {
-    try {
-      const data = btoa(NET.realm + ":");
-      const r = await fetch(NET.rpc.replace(/:443$/, "") + '/abci_query?path="vm/qrender"&data="' + data + '"');
-      return !(await r.json()).result.response.ResponseBase.Error;
-    } catch { return true; } // network trouble is not proof of anything
+    setTimeout(poll, POLL_MS * Math.min(8, 2 ** pollFails));
   }
 
   // ------------------------------------------------------------ public
@@ -486,20 +503,19 @@
         try {
           apply(JSON.parse(await provider.getRenderOutput(NET.realm, "api/live/none")), true); // the world, no player
           if (!S.player) scale = Math.max(scale, 5);
-        } catch (e) {
-          // A new mainnet release waits for a Gno.land approver before it is live.
-          if (NET === NETWORKS.mainnet && !(await realmLive())) {
-            openModal(`<h2>⏳ Almost live on mainnet</h2><p>The mainnet release is waiting for approval by the Gno.land team. Until then, play the same game on the Onyx testnet with free faucet GNOT, or try the demo.</p><div class="actions"><a href="./"><button>Play the demo</button></a><a href="?chain=onyx"><button>Play on testnet</button></a></div>`);
-            setMode("Mainnet release awaiting approval");
-            return;
-          }
-          /* otherwise the wallet screen still works on an empty valley */
-        }
+        } catch (e) { /* the wallet screen still works on an empty valley */ }
         owner = await connectOwner();
         await loadSession(owner.address);
         apply(await fetchLive(), true);
       } catch (e) {
-        if (String(e.message) !== "no wallet") setMode("⚠ " + errText(e));
+        if (String(e.message) !== "no wallet") {
+          setMode("⚠ " + errText(e));
+          // Before joining the status bar is hidden, so say it where it can be seen.
+          if (!me) {
+            openModal(`<h2>⚠ Could not connect</h2><p>${esc(errText(e))}</p>${WALLET_LINKS}<div class="actions"><a href="./"><button>Play the demo</button></a><button id="retry">Try again</button></div>`);
+            document.querySelector("#retry").onclick = () => location.reload();
+          }
+        }
         return;
       }
       if (!me) { setMode("Not in the village yet · " + NET.name); openCreator(true); }
@@ -511,16 +527,21 @@
       setInterval(idleReport, 500);
       poll();
     },
+    fundGnot() { return SESSION_FUND / 1e6; },
     async join(name, look) {
       // Fancy wardrobe items are bought on chain later; arrive in plain clothes.
       const plain = { ...look };
       for (const slot of Object.keys(PREMIUM)) if (PREMIUM[slot][plain[slot]]) plain[slot] = 0;
+      openModal(`<h2>✍ Approve in your wallet</h2><p>One approval: <b>${esc(name)}</b> joins the village and ${SESSION_FUND / 1e6} GNOT goes to this browser's game key for fees.</p>`);
       try {
         await ownerSign([call("Join", [name]), call("SetLook", lookArgs(plain)), ...(await grantMsgs())], "approve joining in your wallet");
-        toast("Welcome, " + name + "! Chop trees in the valley, then press H to claim your own land.");
+        closeModal();
+        toast("Welcome, " + name + "! Chop trees in the valley. Later press H to claim your own land" + (ISL.price ? " (" + ISL.price / 1e6 + " GNOT)" : "") + ".");
       } catch (e) {
-        toast(errText(e), true);
-        openCreator(true);
+        closeModal();
+        openCreator(true, name, look);
+        const err = document.querySelector("#err");
+        if (err) err.textContent = errText(e);
       }
     },
     send(name, args, got) {

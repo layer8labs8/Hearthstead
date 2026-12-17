@@ -185,6 +185,9 @@
   // ------------------------------------------------------------ clicking / intent
   const baseIntent = intentFor;
   intentFor = function (x, y) {
+    // a creature under the cursor is a fight, even while holding a block
+    const fight = window.HSNight && window.HSNight.intent(x, y);
+    if (fight) return fight;
     const reach = RULES.buildReach;
     const m = activeMode();
     if (m !== null && (!ISLE || atHome())) {
@@ -358,8 +361,12 @@
       drawWall(x, y, b.k, night);
       return;
     }
-    paint(ctx, b.k, X, Y, ts, px, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
+    // Small props stand on the ground at a person's scale, not a whole tile's.
+    const s = PROP_SCALE[b.k] || 1;
+    paint(ctx, b.k, X + 8 * px * (1 - s), Y + 16 * px * (1 - s), ts * s, px * s, tMs, night, neighborsFor(x, y, b.k), x * 7 + y * 13);
   }
+  // torch, sign, lamp, campfire
+  const PROP_SCALE = { 10: 0.45, 13: 0.5, 3: 0.6, 11: 0.55 };
 
   // A tile is about five metres across, so a wall is drawn as a thin wall (about a
   // metre thick, as tall as a house wall) running through the middle of its tile
@@ -448,7 +455,8 @@
       groundXf(0);
     } else {
       g.globalAlpha = valid ? 0.62 : 0.34;
-      paint(g, m, X, Y, ts, px, tMs, night, neighborsFor(tx, ty, m), tx * 7 + ty * 13);
+      const s = PROP_SCALE[m] || 1; // same size as the placed prop
+      paint(g, m, X + 8 * px * (1 - s), Y + 16 * px * (1 - s), ts * s, px * s, tMs, night, neighborsFor(tx, ty, m), tx * 7 + ty * 13);
       g.globalAlpha = 1;
     }
     g.strokeStyle = !valid ? "rgba(255,110,100,.95)" : inReach ? "rgba(129,236,144,.95)" : "rgba(255,224,130,.95)";
@@ -633,7 +641,8 @@
         if (!b || !KINDS[b.k] || !KINDS[b.k].light) continue;
         const flick = b.k === 3 ? 1 : 0.93 + 0.08 * Math.sin(tMs / 95 + x * 7 + y * 13);
         const rad = (b.k === 11 ? 4.4 : b.k === 3 ? 3.8 : 3.2) * ts * flick;
-        lights.push({ cx: window.HSIso.top(x, y)[0] + 8 * px, cy: window.HSIso.top(x, y)[1] + (b.k === 3 ? 4 : 7) * px, rad, warm: b.k === 11 ? 0.22 : 0.16 });
+        const s = PROP_SCALE[b.k] || 1;
+        lights.push({ cx: window.HSIso.top(x, y)[0] + 8 * px, cy: window.HSIso.top(x, y)[1] + 16 * px * (1 - s) + (b.k === 3 ? 4 : 7) * px * s, rad, warm: b.k === 11 ? 0.22 : 0.16 });
       }
     }
     // 2. Lit building windows (Houses, Taverns, Town Halls, Chapels, Island house)
@@ -657,6 +666,13 @@
       lights.push({ cx: t[0] + 8 * px, cy: t[1] + 8 * px, rad: 3.4 * ts * (0.95 + 0.06 * Math.sin(tMs / 110 + c.x)), warm: 0.2 });
     }
     // 3. Soft lantern aura around the player (brighter when holding a light block!)
+    // night creatures carry a faint glow, so you can see what is coming
+    if (window.HSNight && !ISLE) {
+      for (const mob of window.HSNight.mobs()) {
+        const t = window.HSIso.top(mob.x, mob.y);
+        lights.push({ cx: t[0] + 8 * px, cy: t[1] + 8 * px, rad: 1.3 * ts, warm: mob.kind === 2 ? 0.02 : 0.08 });
+      }
+    }
     if (S.player) {
       const m = activeMode();
       const holdingLight = typeof m === "number" && KINDS[m] && KINDS[m].light;

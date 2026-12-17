@@ -124,7 +124,7 @@
   const STEPS = [
     { id: "chop", text: "Chop a tree: click a tree in the forest, or walk next to one and press <kbd>E</kbd>.", done: () => G.flags.chop, at: "valley", target: nearestTree },
     { id: "forage", text: "Press <kbd>F</kbd> to forage. Work costs stamina: watch the ⚡ bar at the top.", done: () => G.flags.forage, at: "valley" },
-    { id: "home", text: "Press <kbd>H</kbd> to claim your own land. A new piece of the island rises from the sea, with your camp in the middle.", done: () => G.flags.home || atHome(), target: null },
+    { id: "home", text: "Press <kbd>H</kbd> to claim your own land" + (LIVE ? " (" + D.island.price / 1e6 + " GNOT, optional)" : "") + ". A new piece of the island rises from the sea, with your camp in the middle.", done: () => G.flags.home || atHome(), target: null },
     { id: "chest", text: "Click your camp and open the daily chest. Come back every day for a bigger streak gift.", done: () => G.flags.chest || !chestState().ready, at: "home", target: () => { const l = myLand(); return l ? [l.x, l.y] : null; } },
     { id: "plot", text: "Press <kbd>L</kbd>, then click grass on your land to buy a plot of soil.", done: () => homePlots().length > 0, at: "home" },
     { id: "plant", text: "Press <kbd>P</kbd>, choose turnip, then click your plot to plant it.", done: () => G.flags.plant || homePlots().some((q) => q.crop >= 0), at: "home", target: () => { const q = homePlots()[0]; return q ? [q.x, q.y] : null; } },

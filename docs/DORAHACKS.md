@@ -39,7 +39,7 @@ Everyone shares one growing map: `ClaimLand()` raises a new 32×32 coastal cell 
 - **Mainnet realm path:** gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead
 - **Play Live (Adena, Gno.land mainnet):** https://layer8labs8.github.io/Hearthstead/
 - **Demo Mode (No Wallet Needed):** https://layer8labs8.github.io/Hearthstead/client/
-- **Realm on Onyx testnet (`gnoweb`):** https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead
+- **Realm on Onyx testnet, earlier build (`gnoweb`):** https://onyx.testnets.gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/v4/hearthstead
 - **GitHub Repository:** https://github.com/layer8labs8/Hearthstead
 - **Support:** layer8labs8@gmail.com
 - **DoraHacks Build:** https://dorahacks.io/build/54716

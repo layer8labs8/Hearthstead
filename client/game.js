@@ -690,6 +690,7 @@ addEventListener("keydown", (e) => {
   if (k === "e" || k === " ") actOnFacing();
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+addEventListener("blur", () => keys.clear()); // alt-tab must not leave a key held down
 canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
 canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
 canvas.addEventListener("wheel", (e) => { zoomBy(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
@@ -738,7 +739,7 @@ const MENU = [
   ["craft", "⚒️", "Craft", "R"], ["build", "🏗️", "Build", "B"], ["town", "🏛️", "Village", "M"], ["ledger", "📜", "Ledger", "J"],
   ["depot", "🎒", "Bag", "I"], ["plant", "🌱", "Seeds", "P"], ["plot", "🟫", "Plot", "L"], ["sail", "⛵", "Home", "H"],
   ["deep", "⛏️", "Mine", "X"], ["tasks", "📋", "Tasks", "Q"], ["leaders", "🏆", "Leaders", "K"], ["chat", "💬", "Say", "T"],
-  ["wardrobe", "👕", "Look", "C"], ["body", "💪", "Body", "U"], ["sfx", "🔊", "Sound", ""],
+  ["wardrobe", "👕", "Look", "C"], ["body", "💪", "Body", "U"], ["forage", "🧺", "Forage", "F"], ["sfx", "🔊", "Sound", ""],
 ];
 function openMenu() {
   if (!$("#modal").classList.contains("hidden")) { closeModal(); return; }
@@ -825,11 +826,12 @@ $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") { if
 
 const SLOTS = [["skin", 0], ["hair", 1], ["hairColor", 2], ["shirt", 3], ["pants", 3], ["hat", 4], ["gloves", 5], ["tool", 6]];
 const PREMIUM = { hat: { 4: "50 gold", 5: "Builder rank", 6: "Elder rank" }, gloves: { 2: "30 gold" } };
-function openCreator(first) {
-  const look = S.player ? { ...S.player.look } : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 };
+function openCreator(first, keepName, keepLook) {
+  const look = keepLook ? { ...keepLook } : S.player ? { ...S.player.look } : { skin: 0, hair: 0, hairColor: 0, shirt: 0, pants: 5, hat: 0, gloves: 0, tool: 1 };
   const rows = SLOTS.map(([slot, opt]) => `<div class="row"><label>${slot === "hairColor" ? "hair colour" : slot}</label><button data-s="${slot}" data-d="-1">◀</button><span class="val" id="v-${slot}"></span><button data-s="${slot}" data-d="1">▶</button></div>`).join("");
   openModal(`<h2>${first ? "🏡 Welcome to Hearthstead" : "👕 Your look"}</h2>
     <p>${first ? "An open world that every player builds together. Make your villager, then walk out into the valley." : "Fancy items cost gold or need a rank on chain; in demo mode you can try them all."}</p>
+    ${first && LIVE ? `<p class="lhint">Arriving is one wallet approval: you join, and ${window.HSChain.fundGnot()} GNOT goes to a game key in this browser that pays the fees (about 0.02 GNOT per action). Press <b>end &amp; refund</b> any time to get the rest back.</p>` : ""}
     <div class="creator"><canvas id="preview" width="200" height="260"></canvas><div>${first ? '<div class="row"><label>name</label><input id="name" type="text" maxlength="16" placeholder="3-16 letters"></div>' : ""}${rows}</div></div>
     <div class="err" id="err"></div>
     <div class="actions">${first ? "" : '<button id="cancel">Cancel</button>'}<button id="ok">${first ? "Arrive ➜" : "Wear it"}</button></div>`);
@@ -864,7 +866,9 @@ function openCreator(first) {
       const name = $("#name").value.trim();
       if (!/^[A-Za-z0-9_-]{3,16}$/.test(name)) { $("#err").textContent = "Names are 3-16 letters, digits, _ or -."; return; }
       if (!LIVE && NPC_NAMES.some((n) => n.toLowerCase() === name.toLowerCase())) { $("#err").textContent = "That name is taken."; return; }
+      closeModal(); // first, so the wallet-wait window that join opens stays up
       join(name, look);
+      return;
     } else {
       S.player.look = look;
       if (LIVE) window.HSChain.setLook(look);
@@ -874,6 +878,7 @@ function openCreator(first) {
   };
   draw();
   spin();
+  if (first && keepName) $("#name").value = keepName;
   if (first) setTimeout(() => $("#name").focus(), 50);
 }
 function join(name, look) {
@@ -1115,7 +1120,7 @@ function update(dt) {
     if ((n.at || "") !== (S.at || "")) continue;
     if (n.path.length) {
       const [tx, ty] = n.path[0];
-      const dx = tx - n.px, dy = ty - n.py, d = Math.hypot(dx, dy), step = 2.2 * dt;
+      const dx = tx - n.px, dy = ty - n.py, d = Math.hypot(dx, dy), step = (n.path.length > 6 ? 4.5 : 2.2) * dt; // far behind: catch up
       if (d <= step) { n.px = tx; n.py = ty; n.path.shift(); } else { n.px += dx / d * step; n.py += dy / d * step; }
       n.moving = true;
     } else {
@@ -1124,8 +1129,14 @@ function update(dt) {
         // a real player: walk to where the chain last saw them
         const [gx, gy] = n.goal;
         if (Math.round(n.px) !== gx || Math.round(n.py) !== gy) {
-          n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 2000) || [];
-          if (!n.path.length) { n.px = gx; n.py = gy; }
+          // A few path searches per frame, so a crowded poll does not freeze the game.
+          if (pathBudget <= 0) continue;
+          pathBudget--;
+          n.path = findPath(Math.round(n.px), Math.round(n.py), (x, y) => x === gx && y === gy, 800) || [];
+          if (!n.path.length) {
+            if (Math.hypot(gx - n.px, gy - n.py) < 20) n.path = [[gx, gy]]; // glide there
+            else { n.px = gx; n.py = gy; }
+          }
         }
         continue;
       }
@@ -1767,8 +1778,13 @@ function renderScene(tMs) {
           const im = window.HSArt.plant(season === 3 ? 0 : season === 2 ? 2 : 1, "wheat", night);
           for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) { const q = isoPt(x + fx, y + fy); ctx.drawImage(im, Math.round(q[0] - im.width / 2), Math.round(q[1] - im.height + 1)); }
         } else if (drawIsoProp(x, y, b, night, tMs, pal, palKey)) { /* drawn */ } else if (ISO_HOUSES[b.kind]) {
+          // like trees, a house in front of someone turns see-through
+          const behindH = people.filter((pp) => d > pp.vd && d - pp.vd < 4 && Math.abs((vx - vy) - pp.vs) < 2.2);
+          behindH.forEach((pp) => hidden.add(pp));
+          if (behindH.length) ctx.globalAlpha = behindH.some((pp) => pp.isPlayer) ? 0.35 : 0.55;
           const h3 = h3d ? window.HSWorld3D.house(ctx, b.kind, b.tier, cx, cy, ROT, A, night) : false;
           const chim = h3 ? (Array.isArray(h3) ? h3 : null) : drawIsoHouse(x, y, b, night, tMs);
+          ctx.globalAlpha = 1;
           if (chim) smoke(chim[0], chim[1], tMs + hash(x, y, 1) % 3000);
         } else ctx.drawImage(sprite(b.kind === K.HOUSE && b.tier >= 1 ? "manor" : D.kinds.sprites[b.kind], pal, palKey), X, Y, ts, ts);
         if (b.kind === K.WINDMILL) {
@@ -1803,6 +1819,7 @@ function renderScene(tMs) {
       const frame = po ? po.frame : v.moving ? 1 + Math.floor(tMs / 140) % 2 : 0;
       const bob = po ? po.dy * px : v.moving ? 0 : (Math.floor(tMs / 800) % 2) * px;
       const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
+      if (!pp.isPlayer && offView(cx, cy, ts)) continue; // off screen: skip the work
       let X = Math.round(cx - ts / 2), Y = Math.round(cy + A * 0.3 - ts) - 2 * px - bob;
       shadow(cx, cy + A * 0.12, (window.HS3D && window.HS3D.ready() ? 2.4 : 4) * px);
       const top3d = villager3d(v, cx, cy + A * 0.12, ts, pp.isPlayer, po);
@@ -1823,6 +1840,7 @@ function renderScene(tMs) {
     const v = pp.who;
     if (pp.draw) { ctx.globalAlpha = 0.6; pp.draw(tMs); ctx.globalAlpha = 1; continue; }
     const [cx, cy] = isoPt(v.px + 0.5, v.py + 0.5);
+    if (!pp.isPlayer && offView(cx, cy, ts)) continue;
     const X = Math.round(cx - ts / 2);
     let Y = Math.round(cy + A * 0.3 - ts) - 2 * px;
     ctx.globalAlpha = pp.isPlayer ? 0.7 : 0.5;
@@ -2122,7 +2140,10 @@ function frame(tMs) {
   }
   hideLoading(); // even if a frame failed, so the loading screen cannot stick
 }
+let pathBudget = 6;
+const offView = (cx, cy, ts) => cx < -2 * ts || cx > VIEW.w + 2 * ts || cy < -ts || cy > VIEW.h + 3 * ts;
 function stepFrame(tMs) {
+  pathBudget = 6;
   // Fixed small steps keep movement correct even when frames arrive slowly.
   let dt = Math.min(1, (tMs - last) / 1000);
   last = tMs;

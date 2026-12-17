@@ -114,25 +114,31 @@
   // Draw creature `m` standing at screen point (X, Y), the middle of its feet.
   function draw(m, X, Y, tMs) {
     const kind = m.kind, t = tMs / 1000;
+    // grow with the zoom, so a creature stands about as tall as a villager
+    const k = Math.max(1, Math.round((typeof scale === "number" ? scale : 3) / 3));
     let lift = 0, frame = Math.floor(tMs / 260 + m.x * 3) % 2;
-    if (kind === 0) lift = 5 + Math.sin(t * 3 + m.x) * 2; // wisps float
+    if (kind === 0) lift = (5 + Math.sin(t * 3 + m.x) * 2) * k; // wisps float
     if (kind === 1) frame = Math.floor(tMs / 120 + m.x * 3) % 2; // rootlings scuttle
     if (kind === 2) frame = Math.floor(tMs / 420 + m.x) % 2; // wardens trudge
     // a shadow that shrinks as a wisp rises
     ctx.fillStyle = "rgba(0,0,0,.3)";
-    ctx.beginPath(); ctx.ellipse(X, Y, kind === 2 ? 6 : 5 - lift * 0.3, kind === 2 ? 3 : 2.5 - lift * 0.15, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(X, Y, Math.max(1, (kind === 2 ? 6 : 5 - lift / k * 0.3) * k), Math.max(1, (kind === 2 ? 3 : 2.5 - lift / k * 0.15) * k), 0, 0, 7); ctx.fill();
     const im = img(kind, frame, m.flash > 0);
-    const left = Math.round(X - im.width / 2), top = Math.round(Y - im.height - lift + 1);
+    const w = im.width * k, h = im.height * k;
+    const left = Math.round(X - w / 2), top = Math.round(Y - h - lift + k);
     if (kind === 0 && !(m.flash > 0)) { // the flame lights up the ground around it
-      const g = ctx.createRadialGradient(X, top + 7, 1, X, top + 7, 14);
+      const g = ctx.createRadialGradient(X, top + 7 * k, k, X, top + 7 * k, 14 * k);
       g.addColorStop(0, "rgba(255,190,90,.45)"); g.addColorStop(1, "rgba(255,190,90,0)");
-      ctx.fillStyle = g; ctx.fillRect(X - 14, top - 7, 28, 28);
+      ctx.fillStyle = g; ctx.fillRect(X - 14 * k, top - 7 * k, 28 * k, 28 * k);
     }
     if (kind === 2 && !(m.flash > 0)) { // frost breath
       ctx.fillStyle = "rgba(225,245,255,.35)";
-      for (let i = 0; i < 3; i++) { const p = (t * 0.6 + i / 3) % 1; ctx.fillRect(Math.round(X - 4 + p * 8), Math.round(top + 4 - p * 6), 1, 1); }
+      for (let i = 0; i < 3; i++) { const p = (t * 0.6 + i / 3) % 1; ctx.fillRect(Math.round(X + (-4 + p * 8) * k), Math.round(top + (4 - p * 6) * k), k, k); }
     }
-    ctx.drawImage(im, left, top);
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false; // keep the pixel art crisp when scaled
+    ctx.drawImage(im, left, top, w, h);
+    ctx.imageSmoothingEnabled = smooth;
     return top;
   }
 

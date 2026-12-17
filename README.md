@@ -4,7 +4,7 @@
 
 **A living 3D village that runs inside a single Gno.land realm.**
 
-Rebuild a ruined valley together, raise new land out of the sea, delve into the cave below, trade and bank on chain, and uncover why everyone vanished forty winters ago. One wallet approval lasts **3 days** — no popups while you play.
+Rebuild a ruined valley together, raise new land out of the sea, delve into the cave below, trade and bank on chain, and uncover why everyone vanished forty winters ago. One wallet approval lasts **3 days** — no popups for everyday actions.
 
 [![Network](https://img.shields.io/badge/Gno.land-Mainnet-2e7d32?style=for-the-badge)](https://gno.land/r/g1kspgprpkgljvjz8wtpc7y2sqpupcfujtawpsge/hearthstead)
 [![Gno](https://img.shields.io/badge/Pure%20Gno%200.9-Stdlib%20Only-1e88e5?style=for-the-badge)](#what-lives-on-chain)
@@ -61,7 +61,7 @@ Rebuild a ruined valley together, raise new land out of the sea, delve into the 
 
 ## Play in a Minute
 
-1. Install the **[Adena](https://adena.app)** wallet and hold a little GNOT on mainnet (about 8 GNOT covers joining, the 3-day game key and its fees; each action costs 0.05 GNOT). To try it free, use the **[Onyx testnet](https://layer8labs8.github.io/Hearthstead/client/?chain=onyx)** with GNOT from the **[faucet](https://faucet.gno.land)**.
+1. Install the **[Adena](https://adena.app)** wallet and hold a little GNOT on mainnet (about 7 GNOT: 5 go to this browser's game key, which pays about 0.02 GNOT per action and gives the rest back when you press **end & refund**; 1 claims your own land if you want it). To try it free, use the **[Onyx testnet](https://layer8labs8.github.io/Hearthstead/client/?chain=onyx)** with GNOT from the **[faucet](https://faucet.gno.land)**.
 2. Open **[Hearthstead on Gno.land](https://layer8labs8.github.io/Hearthstead/)** (or **[Demo Mode](https://layer8labs8.github.io/Hearthstead/client/)** without a wallet).
 3. Design your 3D villager and approve **one** transaction. Your wallet authorizes a browser game key for **3 days**, so every step plays smoothly without popups.
 

@@ -5,6 +5,7 @@
   const MOBS = [
     { kind: 0, name: "Lantern Wisp", hp: 12, atk: 2, spd: 1.5 },
     { kind: 1, name: "Rootling", hp: 18, atk: 3, spd: 2.2 },
+    { kind: 2, name: "Rime Warden", hp: 30, atk: 4, spd: 1.2 }, // winter nights only
   ];
   const H = { hp: 20, max: 20, invuln: 0, swing: 0 };
   let mobs = [], spawnT = 4, fx = [];
@@ -32,7 +33,8 @@
       const x = Math.round(p.px + Math.cos(a) * r), y = Math.round(p.py + Math.sin(a) * r);
       const ter = terrainAt(x, y);
       if (!walkable(x, y) || (ter !== T.FOREST && ter !== T.GRASS) || lit(x, y)) continue;
-      const kind = ter === T.FOREST && Math.random() < 0.5 ? 1 : 0;
+      const roll = Math.random();
+      const kind = seasonAt(Date.now()) === 3 && roll < 0.2 ? 2 : roll < (ter === T.FOREST ? 0.6 : 0.3) ? 1 : 0;
       mobs.push({ ...MOBS[kind], maxHp: MOBS[kind].hp, x, y, kx: 0, ky: 0, flash: 0, hop: Math.random() * 6, fade: 0 });
       return;
     }
@@ -50,8 +52,11 @@
       sfx("chop");
       if (m.hp <= 0) {
         mobs.splice(i, 1);
-        if (m.kind === 0) { p.res[R.FOOD] += 2; p.res[R.GOLD] += 2; p.rep += 3; } else { p.iron += 2; p.res[R.GOLD] += 3; p.rep += 5; }
-        fx.push({ x: m.x + 0.5, y: m.y, text: m.kind === 0 ? "+2🍞 +2🪙" : "+2⚙️ +3🪙", color: "#ffe082", t0: performance.now() });
+        // the same loot the realm pays for DeepSlay
+        if (m.kind === 0) { p.res[R.FOOD] += 2; p.res[R.GOLD] += 2; p.rep += 3; }
+        else if (m.kind === 1) { p.iron += 2; p.res[R.GOLD] += 3; p.rep += 5; }
+        else { p.res[R.STONE] += 4; p.iron += 3; p.res[R.GOLD] += 5; p.rep += 8; }
+        fx.push({ x: m.x + 0.5, y: m.y, text: ["+2🍞 +2🪙", "+2⚙️ +3🪙", "+4🪨 +3⚙️ +5🪙"][m.kind], color: "#ffe082", t0: performance.now() });
         sfx("coin");
         if (window.HSBody) window.HSBody.slay(m.kind);
         if (LIVE && window.HSChain && window.HSChain.deepSlay) window.HSChain.deepSlay(m.kind); else save();
@@ -70,6 +75,9 @@
     const night = isNight();
     // hearts come back slowly when nothing is hurting you
     if (H.hp < H.max && H.invuln <= -6) { H.hp++; H.invuln = -5; }
+    fx = fx.filter((f) => performance.now() - f.t0 < 1200);
+    // creatures wait while a window (craft, ledger, chat…) is open
+    if (!document.querySelector("#modal").classList.contains("hidden")) return;
     if (night) {
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 5 + Math.random() * 4; spawn(); }

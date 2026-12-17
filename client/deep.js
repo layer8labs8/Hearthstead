@@ -720,6 +720,7 @@
     if (k >= "1" && k <= "9") { slot = Math.min(SLOTS.length - 1, Number(k) - 1); hotbar(); }
   }, true);
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  addEventListener("blur", () => keys.clear());
   canvas.addEventListener("mousemove", (e) => { mouse = { x: e.clientX, y: e.clientY, inside: true }; });
   canvas.addEventListener("mouseleave", () => { mouse.inside = false; });
   canvas.addEventListener("click", (e) => {

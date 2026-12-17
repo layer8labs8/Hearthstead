@@ -200,7 +200,7 @@ const sprites = new Map();
 // while the right one waits its turn, so old pixel art never flashes up
 const latest = new Map();
 let spent = 0, missed = false, lastMissed = true, loading = true;
-const BUDGET = 14; // ms of new sprites per frame; the rest wait for the next frames
+const BUDGET = 8; // ms of new sprites per frame; the rest wait for the next frames
 function stand(key, rot, night) {
   return latest.get(key + "|" + rot + "|" + (night ? 1 : 0)) || latest.get(key + "|" + rot + "|" + (night ? 0 : 1)) || latest.get(key);
 }
